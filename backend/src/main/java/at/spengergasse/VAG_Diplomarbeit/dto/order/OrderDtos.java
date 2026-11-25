@@ -1,0 +1,56 @@
+package at.spengergasse.VAG_Diplomarbeit.dto.order;
+
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+public final class OrderDtos {
+    private OrderDtos() {}
+
+    public enum TestOutcome { APPROVED, DECLINED, CANCELLED }
+    public enum StaffAction { ACCEPT, REJECT, CANCEL, SHIP, COMPLETE }
+
+    public record Item(
+            @NotNull @Positive Long artworkId,
+            @NotNull OrderTyp type,
+            LocalDate rentFrom,
+            LocalDate rentThrough) {}
+
+    public record CheckoutRequest(
+            @NotNull UUID requestId,
+            @NotEmpty @Size(max = 20) List<@NotNull @Valid Item> items,
+            @NotNull @PositiveOrZero @Digits(integer = 10, fraction = 2) BigDecimal expectedTotal,
+            @NotNull TestOutcome outcome) {}
+
+    public record UpdateRequest(@NotNull StaffAction action) {}
+
+    public record LineView(
+            long artworkId,
+            String title,
+            OrderTyp type,
+            LocalDate rentFrom,
+            LocalDate rentThrough,
+            BigDecimal amount) {}
+
+    public record OrderView(
+            long id,
+            long customerId,
+            LocalDate date,
+            OrderStatus status,
+            String paymentStatus,
+            BigDecimal total,
+            List<LineView> items) {}
+
+    public record CheckoutResult(TestOutcome outcome, OrderView order) {}
+}

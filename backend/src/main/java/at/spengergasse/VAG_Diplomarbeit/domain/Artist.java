@@ -52,7 +52,7 @@ public class Artist {
     }
 
     public Long getImageId() {
-        return this.imageEntity.getImageId();
+        return imageEntity == null ? null : imageEntity.getImageId();
     }
 
     /*public Artist(Long artistId, String firstname, String lastname, LocalDate birthdate, String phoneNumber, String bio, ImageEntity imageEntity) {

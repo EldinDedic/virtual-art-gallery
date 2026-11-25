@@ -12,12 +12,20 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
+import javax.imageio.ImageIO;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.LinkOption;
 import java.util.Arrays;
 
 @Service
@@ -39,14 +47,81 @@ public class ImageService {
     }
 
     public byte[] takeImage(Long imageId) throws IOException {
-        ImageEntity imageEntity = imageRepository.findById(imageId).orElseThrow(RuntimeException::new);
-        File fileImage = new File(imageEntity.getImgPath());
-
-        if(fileImage.isFile())return Files.readAllBytes(fileImage.toPath());
-        String filename=imageEntity.getImgPath().replace((char)92,'/');filename=filename.substring(filename.lastIndexOf('/')+1);
-        Path portable=Paths.get(uploadDirectoryrelativ).resolve(filename);if(Files.isRegularFile(portable))return Files.readAllBytes(portable);
-        try(var in=new org.springframework.core.io.ClassPathResource("static/icons/"+filename).getInputStream()){return in.readAllBytes();}
+        try (var stream = resolveImage(getPathImage(imageId)).getInputStream()) {
+            return stream.readAllBytes();
+        }
     }
+
+    private static final java.util.regex.Pattern STORED_IMAGE = java.util.regex.Pattern.compile(
+            "(?:artwork|artist|newsletter)_[0-9a-f-]{36}\\.image");
+    private static final int MAX_PIXELS = 16_000_000;
+    private static final long MAX_BYTES = 5L * 1024 * 1024;
+
+    public record GalleryImage(Resource resource, MediaType type, String etag) {}
+
+    public GalleryImage publicGalleryImage(long id) throws IOException {
+        String storedPath = imageRepository.findGalleryImagePath(id)
+                .orElseThrow(() -> new IOException("Image is unavailable"));
+        Resource image = resolveImage(storedPath);
+        byte[] prefix;
+        try (var input = image.getInputStream()) {
+            prefix = input.readNBytes(8);
+        }
+        if (prefix.length < 8) throw new IOException("Invalid image format");
+        MediaType type;
+        if ((prefix[0] & 0xff) == 0xff && (prefix[1] & 0xff) == 0xd8 && (prefix[2] & 0xff) == 0xff) {
+            type = MediaType.IMAGE_JPEG;
+        } else if (Arrays.equals(prefix, new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10})) {
+            type = MediaType.IMAGE_PNG;
+        } else {
+            throw new IOException("Invalid image format");
+        }
+        return new GalleryImage(image, type, "\"" + image.getFilename() + "\"");
+    }
+
+    private Resource resolveImage(String storedPath) throws IOException {
+        if (storedPath == null) throw new IOException("Invalid image reference");
+        String portable = storedPath.replace('\\', '/');
+        String name = portable.substring(portable.lastIndexOf('/') + 1);
+        if (name.equals("default-image.png") || name.equals("logo.png") || name.equals("VAG_LOGO.png")) {
+            return new ClassPathResource("static/vag-assets/artwork-placeholder.png");
+        }
+        Path image = storedImage(name);
+        if (!Files.isRegularFile(image, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Image is unavailable");
+        return new FileSystemResource(image);
+    }
+
+    private Path storedImage(String name) throws IOException {
+        if (!STORED_IMAGE.matcher(name).matches()) throw new IOException("Invalid image reference");
+        return Paths.get(uploadDirectoryrelativ).toAbsolutePath().normalize().resolve(name);
+    }
+
+    public MediaType validateUpload(MultipartFile file) {
+        if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Bild ist leer oder größer als 5 MB.");
+        }
+        try (var input = file.getInputStream(); var image = ImageIO.createImageInputStream(input)) {
+            if (image == null) throw new IOException("Missing image stream");
+            var readers = ImageIO.getImageReaders(image);
+            if (!readers.hasNext()) throw new IOException("Unsupported image format");
+            var reader = readers.next();
+            try {
+                reader.setInput(image, true, true);
+                var format = reader.getFormatName();
+                if ((!format.equalsIgnoreCase("JPEG") && !format.equalsIgnoreCase("PNG"))
+                        || (long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) {
+                    throw new IOException("Image format or dimensions are not allowed");
+                }
+                reader.read(0);
+                return format.equalsIgnoreCase("PNG") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException invalidImage) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Erlaubt sind gültige JPEG- oder PNG-Bilder bis 16 Megapixel.");
+        }
+    }
+
 
     public ImageEntity saveNewImagePathForArtwork(String imagePath, Artwork artwork){
         ImageEntity imageEntity = new ImageEntity();
@@ -71,34 +146,53 @@ public class ImageService {
     }
 
     public String saveFile(MultipartFile file, String prefix) throws IOException {
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Datei ist leer oder null");
-        }
-
-        String directoryPath = Paths.get(uploadDirectoryrelativ).toAbsolutePath().normalize().toString();
-        Files.createDirectories(Paths.get(directoryPath));
-
+        validateUpload(file);
         String fileName = prefix + "_" + java.util.UUID.randomUUID() + ".image";
-        Path filePath = Paths.get(directoryPath, fileName);
-
-        Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
-
+        Path filePath = storedImage(fileName);
+        Files.createDirectories(filePath.getParent());
+        try (var input = file.getInputStream()) {
+            Files.copy(input, filePath);
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) deleteQuietly(filePath);
+                }
+            });
+        }
         return filePath.toString();
     }
 
     public void deleteImage(Long imageId) {
 
         ImageEntity imageEntity= HelpMethods.getEntityFromOptional(imageRepository.findById(imageId));
-        String imagePath = imageEntity.getImgPath();
-        File file = new File(imagePath);
-        if (file.toPath().toAbsolutePath().normalize().startsWith(Paths.get(uploadDirectoryrelativ).toAbsolutePath().normalize()) && file.exists()) {
-            file.delete();
-        }
-
+        deleteStoredFileAfterCommit(imageEntity.getImgPath());
         imageRepository.delete(imageEntity);
     }
 
-    public  boolean isImageSame(MultipartFile newImage, byte[] existingImageBytes) throws IOException {
+    public void deleteStoredFileAfterCommit(String storedPath) {
+        try {
+            if (!(resolveImage(storedPath) instanceof FileSystemResource file)) return;
+            var path = file.getFile().toPath();
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void afterCommit() { deleteQuietly(path); }
+                });
+            }
+        } catch (IOException missingImage) {
+            // No stored file needs to be removed.
+        }
+    }
+
+    private void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException error) {
+            org.slf4j.LoggerFactory.getLogger(ImageService.class).warn("Eine lokale Bilddatei konnte nicht bereinigt werden.");
+        }
+    }
+
+    public boolean isImageSame(MultipartFile newImage, byte[] existingImageBytes) throws IOException {
         if (existingImageBytes == null || newImage == null || newImage.isEmpty()) {
             return false;
         }
@@ -107,6 +201,3 @@ public class ImageService {
         return Arrays.equals(newImageBytes, existingImageBytes);
     }
 }
-
-
-

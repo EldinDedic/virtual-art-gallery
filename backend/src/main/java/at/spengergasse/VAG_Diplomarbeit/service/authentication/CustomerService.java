@@ -41,11 +41,9 @@ public class CustomerService {
         newCustomer.setLastname(lastname);
         newCustomer.setBirthdate(birthdate);
         newCustomer.setPhoneNumber(phoneNumber);
-        Customer savedCustomer = customerRepository.save(newCustomer);
-        savedCustomer.setUser(user);
-        savedCustomer.setAddress(address);
-        System.out.println("Kunde '%s %s' erfolgreich hinzugefügt!".formatted(firstname, lastname));
-        return customerRepository.save(savedCustomer);
+        newCustomer.setUser(user);
+        newCustomer.setAddress(address);
+        return customerRepository.save(newCustomer);
     }
 
     public Customer update(Long userId,

@@ -31,7 +31,8 @@ services:
     ports:
       - "127.0.0.1:18086:80"
     depends_on:
-      - app
+      app:
+        condition: service_healthy
 
   app:
     profiles: [app]
@@ -40,7 +41,9 @@ services:
       - "127.0.0.1:28085:18085"
     environment:
       PORT: 18085
+      BIND_ADDRESS: 0.0.0.0
       SPRING_PROFILES_ACTIVE: local
+      PUBLIC_ORIGIN: http://localhost:18086
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env}
       MAIL_PORT: 1025
       MAIL_HOST: mail
@@ -53,6 +56,11 @@ services:
       DEFAULT_IMAGE: /app/default-image.png
     volumes:
       - ./backend/data:/app/data
+    healthcheck:
+      test: ["CMD", "bash", "-c", "true > /dev/tcp/127.0.0.1/18085"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     depends_on:
       db:
         condition: service_healthy

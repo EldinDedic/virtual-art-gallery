@@ -26,7 +26,7 @@ class AccountIntegrationTests {
  mvc.perform(post("/api/profile/password").with(user(u.getUsername()).roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON).content("{\"oldPassword\":\"testPassword123\",\"newPassword\":\"newPassword123\"}")).andExpect(status().isOk());
  }
  @Test void registrationAndLogin()throws Exception{
- mvc.perform(post("/api/public/register").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"migration-test-customer\",\"password\":\"testPassword123\",\"email\":\"fixture-3@example.test\",\"firstname\":\"Test\",\"lastname\":\"Customer\",\"birthdate\":\"1990-01-01\",\"street\":\"Teststraße\",\"houseNumber\":\"1\",\"zipCode\":1010,\"city\":\"Wien\",\"country\":\"Österreich\"}")).andExpect(status().isOk());
+ mvc.perform(post("/api/public/register").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"migration-test-customer\",\"password\":\"testPassword123\",\"privacyAcknowledged\":true,\"email\":\"fixture-3@example.test\",\"firstname\":\"Test\",\"lastname\":\"Customer\",\"birthdate\":\"1990-01-01\",\"street\":\"Teststraße\",\"houseNumber\":\"1\",\"zipCode\":1010,\"city\":\"Wien\",\"country\":\"Österreich\"}")).andExpect(status().isOk());
  mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"migration-test-customer\",\"password\":\"testPassword123\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isString());
  }
 }

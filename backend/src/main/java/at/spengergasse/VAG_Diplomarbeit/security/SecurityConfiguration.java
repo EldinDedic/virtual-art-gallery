@@ -1,28 +1,62 @@
 package at.spengergasse.VAG_Diplomarbeit.security;
+
 import at.spengergasse.VAG_Diplomarbeit.service.authentication.CustomUserDetailsService;
-import org.springframework.context.annotation.*;
-import org.springframework.security.authentication.*;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
 @Configuration
 public class SecurityConfiguration {
- private final CustomUserDetailsService users;
- public SecurityConfiguration(CustomUserDetailsService users){this.users=users;}
- @Bean PasswordEncoder passwordEncoder(){return new BCryptPasswordEncoder();}
- @Bean AuthenticationProvider authenticationProvider(){var p=new DaoAuthenticationProvider();p.setUserDetailsService(users);p.setPasswordEncoder(passwordEncoder());return p;}
- @Bean AuthenticationManager authenticationManager(AuthenticationConfiguration c)throws Exception{return c.getAuthenticationManager();}
- @Bean SecurityFilterChain chain(HttpSecurity h, JwtAuthenticationFilter jwt)throws Exception{
- return h.csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
- .authorizeHttpRequests(a->a.requestMatchers("/api/public/**","/vag-assets/**","/error").permitAll().requestMatchers("/api/admin/**").hasRole("ADMIN").anyRequest().authenticated())
- .exceptionHandling(e->e.authenticationEntryPoint((q,r,x)->r.sendError(401)))
- .authenticationProvider(authenticationProvider()).addFilterBefore(jwt,UsernamePasswordAuthenticationFilter.class).build();
- }
-}
+    private final CustomUserDetailsService users;
 
+    public SecurityConfiguration(CustomUserDetailsService users) {
+        this.users = users;
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    AuthenticationProvider authenticationProvider() {
+        var provider = new DaoAuthenticationProvider(users);
+        provider.setPasswordEncoder(passwordEncoder());
+        return provider;
+    }
+
+    @Bean
+    AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
+        return configuration.getAuthenticationManager();
+    }
+
+    @Bean
+    SecurityFilterChain chain(HttpSecurity http, JwtAuthenticationFilter jwt) throws Exception {
+        return http
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/public/**", "/vag-assets/**", "/error").permitAll()
+                        .requestMatchers("/api/orders", "/api/orders/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/staff/**", "/api/admin/artists", "/api/admin/artists/**",
+                                "/api/admin/artworks", "/api/admin/artworks/**", "/api/admin/newsletters",
+                                "/api/admin/newsletters/**").hasAnyRole("ADMIN", "EMPLOYEE")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/me", "/api/profile", "/api/profile/password", "/api/logout").authenticated()
+                        .anyRequest().denyAll())
+                .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, exception) ->
+                        response.sendError(401)))
+                .authenticationProvider(authenticationProvider())
+                .addFilterBefore(jwt, UsernamePasswordAuthenticationFilter.class)
+                .build();
+    }
+}

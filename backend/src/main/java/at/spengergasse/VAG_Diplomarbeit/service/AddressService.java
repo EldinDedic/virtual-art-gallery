@@ -28,7 +28,6 @@ public class AddressService {
         newAddress.setZipCode(zipCode);
         newAddress.setCity(city);
         newAddress.setCountry(country);
-        System.out.println("Addresse '%s %s' erfolgreich hinzugefügt!".formatted(street, houseNumber));
         return addressRepository.save(newAddress);
     }
 }

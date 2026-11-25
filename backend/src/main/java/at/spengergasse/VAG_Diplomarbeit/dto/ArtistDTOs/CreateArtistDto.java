@@ -8,6 +8,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Past;
 
 @AllArgsConstructor
 @NoArgsConstructor
@@ -17,14 +20,19 @@ public class CreateArtistDto {
 
     private Long artistId;
 
+    @NotBlank @Size(max = 255)
     private String firstname;
 
+    @NotBlank @Size(max = 255)
     private String lastname;
 
+    @Past
     private LocalDate birthdate;
 
+    @Size(max = 255)
     private String phoneNumber;
 
+    @Size(max = 255)
     private String bio;
 
     //private String companyName;
@@ -35,4 +43,3 @@ public class CreateArtistDto {
 
 
 }
-

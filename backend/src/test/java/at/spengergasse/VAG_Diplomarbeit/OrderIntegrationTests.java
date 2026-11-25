@@ -1,0 +1,139 @@
+package at.spengergasse.VAG_Diplomarbeit;
+
+import at.spengergasse.VAG_Diplomarbeit.domain.Artwork;
+import at.spengergasse.VAG_Diplomarbeit.domain.AvailabilityStatus;
+import at.spengergasse.VAG_Diplomarbeit.domain.authentication.Customer;
+import at.spengergasse.VAG_Diplomarbeit.domain.authentication.Role;
+import at.spengergasse.VAG_Diplomarbeit.domain.authentication.User;
+import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.authentication.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ActiveProfiles("test")
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class OrderIntegrationTests {
+    @Autowired private MockMvc mvc;
+    @Autowired private UserRepository users;
+    @Autowired private CustomerRepository customers;
+    @Autowired private ArtworkRepository artworks;
+
+    private Long artworkId;
+
+    @BeforeEach
+    void setup() {
+        createCustomer("owner");
+        createCustomer("other");
+        artworkId = artworks.save(Artwork.builder()
+                .title("Synthetisches Testwerk").availabilityStatus(AvailabilityStatus.BOTH)
+                .price(125).rentPrice(15).build()).getId();
+    }
+
+    @Test
+    void approvedCheckoutPersistsOnceAndIsVisibleOnlyInOwnerHistory() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        String approved = purchase(requestId, "APPROVED", 125);
+
+        mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(approved))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.order.total").value(125));
+        mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(approved))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("APPROVED"));
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/orders").with(user("other").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(post("/api/orders/checkout").with(user("other").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 125)))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void declinedAndCancelledScenariosCreateNoOrders() throws Exception {
+        for (var outcome : Set.of("DECLINED", "CANCELLED")) {
+            mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(purchase(UUID.randomUUID(), outcome, 125)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value(outcome));
+        }
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void rejectsClientPriceAndExcessiveRental() throws Exception {
+        mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 1)))
+                .andExpect(status().isConflict());
+
+        var from = LocalDate.now(ZoneId.of("Europe/Vienna"));
+        var longRental = """
+                {"requestId":"%s","outcome":"APPROVED","expectedTotal":465,
+                 "items":[{"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
+                """.formatted(UUID.randomUUID(), artworkId, from, from.plusDays(30));
+        mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(longRental))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlyStaffMayReadAndUpdateAllOrders() throws Exception {
+        var first = mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 125)))
+                .andExpect(status().isOk()).andReturn();
+        var id = com.jayway.jsonpath.JsonPath.read(first.getResponse().getContentAsString(), "$.order.id");
+        var action = "{\"action\":\"ACCEPT\"}";
+
+        mvc.perform(get("/api/staff/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/staff/orders/" + id).with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(action))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/staff/orders/" + id).with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(action))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSION"));
+    }
+
+    private void createCustomer(String username) {
+        var user = new User();
+        user.setUsername(username);
+        user.setEmail(username + "@example.test");
+        user.setRoles(Set.of(Role.CUSTOMER));
+        user.setUnlocked(true);
+        var customer = new Customer();
+        customer.setUser(users.save(user));
+        customer.setFirstname("Demo");
+        customer.setLastname("Kunde");
+        customers.save(customer);
+    }
+
+    private String purchase(UUID requestId, String outcome, int expectedTotal) {
+        return """
+                {"requestId":"%s","outcome":"%s","expectedTotal":%d,
+                 "items":[{"artworkId":%d,"type":"BUYING"}]}
+                """.formatted(requestId, outcome, expectedTotal, artworkId);
+    }
+}

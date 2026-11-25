@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
 import java.util.Set;
 
 @Getter
@@ -42,6 +43,26 @@ public class User {
     private Set<Role> roles;
 
     private boolean unlocked;
+
+    @JsonIgnore
+    @Column(name = "reset_token_hash", length = 64)
+    private String resetTokenHash;
+
+    @JsonIgnore
+    @Column(name = "reset_requested_at")
+    private Instant resetRequestedAt;
+
+    @JsonIgnore
+    @Column(name = "reset_expires_at")
+    private Instant resetExpiresAt;
+
+    @JsonIgnore
+    @Column(name = "privacy_notice_version", length = 20)
+    private String privacyNoticeVersion;
+
+    @JsonIgnore
+    @Column(name = "privacy_acknowledged_at")
+    private Instant privacyAcknowledgedAt;
 
     @Size(min = 10)
     @Column(name = "registration_number")

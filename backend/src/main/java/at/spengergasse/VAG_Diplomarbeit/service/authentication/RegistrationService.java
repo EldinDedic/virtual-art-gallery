@@ -37,6 +37,10 @@ public class RegistrationService {
                 customer.getPassword(),
                 customer.getEmail(),
                 Set.of(Role.CUSTOMER));
+        if (Boolean.TRUE.equals(customer.getPrivacyAcknowledged())) {
+            newUser.setPrivacyNoticeVersion("Demo-1");
+            newUser.setPrivacyAcknowledgedAt(java.time.Instant.now());
+        }
         Address newAddress = addressService.add(customer.getStreet(),
                 customer.getHouseNumber(),
                 customer.getZipCode(),

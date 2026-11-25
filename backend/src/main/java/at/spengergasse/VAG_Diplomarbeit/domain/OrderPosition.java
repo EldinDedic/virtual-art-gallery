@@ -10,6 +10,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -29,6 +30,12 @@ public class OrderPosition {
 
     private LocalDate rentStartTime;
     private LocalDate rentEndTime;
+
+    @Column(name = "artwork_title")
+    private String artworkTitle;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal amount;
 
     @ManyToOne
     @JoinColumn (name ="order_id")

@@ -22,5 +22,23 @@ class GalleryIntegrationTests {
  mvc.perform(get("/api/public/artists/"+id+"/artworks")).andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Testwerk")).andExpect(jsonPath("$[0].responseTechniqueDto.name").value("Öl"));
  mvc.perform(delete("/api/admin/artists/"+id).with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
  }
-}
 
+ @Test void publicImagesUseCacheAndInvalidUploadsAreRejected() throws Exception {
+   var output = new java.io.ByteArrayOutputStream();
+   javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8,8,java.awt.image.BufferedImage.TYPE_INT_RGB), "png", output);
+   var valid = new org.springframework.mock.web.MockMultipartFile("createImageDto.image", "fixture.png", "image/png", output.toByteArray());
+   var created = mvc.perform(multipart("/api/admin/artists").file(valid).with(user("editor").roles("EMPLOYEE"))
+           .param("firstname","Demo").param("lastname","Kunst").param("birthdate","1990-01-01"))
+       .andExpect(status().isOk()).andReturn();
+   var imageId = json.readTree(created.getResponse().getContentAsString()).path("imageEntity").path("imageId").asLong();
+   var path = "/api/public/gallery-images/" + imageId;
+   var image = mvc.perform(get(path)).andExpect(status().isOk())
+       .andExpect(content().contentType("image/png")).andReturn();
+   mvc.perform(get(path).header("If-None-Match", image.getResponse().getHeader("ETag")))
+       .andExpect(status().isNotModified());
+   var invalid = new org.springframework.mock.web.MockMultipartFile("createImageDto.image", "invalid.png", "image/png", new byte[]{1,2,3});
+   mvc.perform(multipart("/api/admin/artists").file(invalid).with(user("editor").roles("EMPLOYEE"))
+           .param("firstname","Demo").param("lastname","Kunst"))
+       .andExpect(status().isBadRequest());
+ }
+}

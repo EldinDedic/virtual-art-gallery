@@ -1,23 +1,16 @@
 package at.spengergasse.VAG_Diplomarbeit.security;
 
-import java.util.Random;
+import java.security.SecureRandom;
+import java.util.Base64;
 
-public class PasswordGenerator {
+public final class PasswordGenerator {
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private PasswordGenerator() {}
 
     public static String generatePassword() {
-        String upperCaseCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        String lowerCaseCharacters = "abcdefghijklmnopqrstuvwxyz";
-        String digits = "0123456789";
-
-        String values = upperCaseCharacters + lowerCaseCharacters + digits;
-
-        Random randomGenerator = new Random();
-
-        StringBuilder password = new StringBuilder();
-        for (int i = 0; i < 13; i++) {
-            password.append(values.
-                    charAt(randomGenerator.nextInt(values.length())));
-        }
-        return password.toString();
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

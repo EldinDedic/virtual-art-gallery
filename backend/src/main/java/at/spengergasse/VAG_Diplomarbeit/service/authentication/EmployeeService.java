@@ -33,10 +33,8 @@ public class EmployeeService {
         newEmployee.setFirstname(firstname);
         newEmployee.setLastname(lastname);
         newEmployee.setPhoneNumber(phoneNumber);
-        Employee savedEmployee = employeeRepository.save(newEmployee);
-        savedEmployee.setUser(user);
-        System.out.println("Mitarbeiter '%s %s' erfolgreich hinzugefügt!".formatted(firstname, lastname));
-        return employeeRepository.save(savedEmployee);
+        newEmployee.setUser(user);
+        return employeeRepository.save(newEmployee);
     }
 
     public long count() {

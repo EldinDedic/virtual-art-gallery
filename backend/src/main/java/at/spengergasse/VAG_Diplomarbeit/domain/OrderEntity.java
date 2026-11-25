@@ -9,7 +9,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 import java.util.List;
 
 @Entity
@@ -25,6 +27,12 @@ public class OrderEntity {
     private Long orderId;
 
     private LocalDate dateOfOrder;
+
+    @Column(name = "checkout_request_id")
+    private UUID checkoutRequestId;
+
+    @Column(name = "total_amount", precision = 12, scale = 2)
+    private BigDecimal totalAmount;
 
     @Column(length = 2)
     private OrderStatus orderStatus;

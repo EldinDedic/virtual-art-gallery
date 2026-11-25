@@ -34,7 +34,6 @@ public class MailService {
 
     public void sendSimpleMail(String to, String subject, String content, List<String> imagePaths) throws MessagingException {
 
-        String formattedContent = formatContent(content);
         MimeMessage mimeMessage = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
 
@@ -42,7 +41,7 @@ public class MailService {
         helper.setFrom(useEmail);
         helper.setTo(to);
         helper.setSubject(subject);
-        helper.setText(formattedContent, true);
+        helper.setText(content, false);
 
         if (imagePaths != null && !imagePaths.isEmpty()) {
             for (String imagePath : imagePaths) {
@@ -382,31 +381,13 @@ public class MailService {
         }
     }
 
-    public void sendPasswordRecoveryEmail(User user) throws MessagingException {
-        String username = user.getUsername();
-        String email = user.getEmail();
-        String registrationNumber = user.getRegistrationNumber();
-
-        if (InputValidation.isEmailValid(email)) {
-            StringBuilder formattedContent = new StringBuilder();
-            formattedContent.append("Sehr geehrte/r KundIn %s,<br><br>".formatted(username));
-            formattedContent.append("Um Ihr Passwort zu ändern, klicken Sie hier:<br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Passwort ändern</a><br><br>");
-            formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
-            formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
-
-            MimeMessage mimeMessage = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
-
-            helper.setFrom(useEmail);
-            helper.setTo(email);
-            helper.setSubject("Anfrage zur Passwortänderung");
-            helper.setText(formattedContent.toString(), true);
-
-            mailSender.send(mimeMessage);
-        } else {
-            System.err.println("Invalid Email, no E-Mail sent.");
-        }
+    public void sendPasswordResetLink(String email, String link) throws MessagingException {
+        MimeMessage message = mailSender.createMimeMessage();
+        var helper = new MimeMessageHelper(message, false, "UTF-8");
+        helper.setFrom(useEmail);
+        helper.setTo(email);
+        helper.setSubject("VAG-Passwort zurücksetzen");
+        helper.setText("Öffne diesen Link innerhalb von 15 Minuten, um ein neues Passwort zu setzen:\n" + link);
+        mailSender.send(message);
     }
 }
-

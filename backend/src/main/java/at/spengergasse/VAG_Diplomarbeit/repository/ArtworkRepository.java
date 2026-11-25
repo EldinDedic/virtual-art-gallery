@@ -1,11 +1,51 @@
 package at.spengergasse.VAG_Diplomarbeit.repository;
 
-
-
 import at.spengergasse.VAG_Diplomarbeit.domain.Artwork;
+import at.spengergasse.VAG_Diplomarbeit.domain.AvailabilityStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
-@Repository
-public interface ArtworkRepository extends JpaRepository<Artwork,Long> {
+import java.util.List;
+import java.util.Optional;
+
+public interface ArtworkRepository extends JpaRepository<Artwork, Long> {
+    interface GalleryArtwork {
+        Long getArtworkId();
+        String getTitle();
+        String getDescription();
+        double getPrice();
+        double getRentPrice();
+        String getSize();
+        String getCreationDate();
+        AvailabilityStatus getAvailabilityStatus();
+        Long getArtistId();
+        Long getImageId();
+        Long getTechniqueId();
+        String getTechniqueName();
+        String getTechniqueDescription();
+    }
+
+    String GALLERY_QUERY = """
+            select a.id as artworkId, a.title as title, a.description as description,
+                a.price as price, a.rentPrice as rentPrice, a.size as size, a.creationDate as creationDate,
+                a.availabilityStatus as availabilityStatus, artist.artistId as artistId, image.imageId as imageId,
+                technique.techniqueId as techniqueId, technique.name as techniqueName,
+                technique.techniqueDescription as techniqueDescription
+            from Artwork a
+            left join a.artist artist
+            left join a.imageEntity image
+            left join a.technique technique
+            """;
+
+    @Query(GALLERY_QUERY + "order by a.id")
+    List<GalleryArtwork> findGalleryArtworks();
+
+    @Query(GALLERY_QUERY + "where artist.artistId = :artistId order by a.id")
+    List<GalleryArtwork> findGalleryArtworksByArtist(long artistId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Artwork a where a.id = :id")
+    Optional<Artwork> findLockedById(long id);
 }

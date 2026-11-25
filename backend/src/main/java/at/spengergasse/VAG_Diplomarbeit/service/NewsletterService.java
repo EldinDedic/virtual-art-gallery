@@ -29,7 +29,6 @@ public class NewsletterService {
 
     public ResponseNewsletterDto createNewsletter(CreateNewsletterDto createNewsletterDto) throws IOException {
 
-        String defaultImagePath = "/path/to/default/image.jpg";
         Newsletter newsletter= Newsletter.builder()
                 .titel(createNewsletterDto.getTitel())
                 .description(createNewsletterDto.getDescription())
@@ -39,13 +38,8 @@ public class NewsletterService {
         List<ImageEntity> imageEntities = new ArrayList<>();
         if (createNewsletterDto.getImageDtoList() != null && !createNewsletterDto.getImageDtoList().isEmpty()) {
             for (CreateImageDto imageDto : createNewsletterDto.getImageDtoList()) {
-                String imagePath;
-                if (imageDto.getImage() != null && !imageDto.getImage().isEmpty()) {
-                    imagePath = imageService.saveFile(imageDto.getImage(), "newsletter");
-                } else {
-                    imagePath = defaultImagePath;
-                }
-
+                if (imageDto.getImage() == null || imageDto.getImage().isEmpty()) continue;
+                String imagePath = imageService.saveFile(imageDto.getImage(), "newsletter");
                 ImageEntity imageEntity = imageService.saveNewImagePathForNewsletter(imagePath, newsletter);
                 //imageEntity.setArtwork(artwork);
                 imageEntities.add(imageEntity);

@@ -14,5 +14,6 @@ public class ResponseImageDto {
     private Long imageId;
     private byte[] image;
     private String imagePath;
+    private String imageUrl;
 
 }

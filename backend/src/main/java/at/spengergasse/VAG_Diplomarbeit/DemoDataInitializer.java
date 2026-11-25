@@ -7,6 +7,8 @@ import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ByteArrayMultip
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.CreateImageDto;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.NewsArticleRepository;
+import at.spengergasse.VAG_Diplomarbeit.service.NewsService;
 import at.spengergasse.VAG_Diplomarbeit.service.ArtistService;
 import at.spengergasse.VAG_Diplomarbeit.service.ArtworkService;
 import lombok.RequiredArgsConstructor;
@@ -31,12 +33,18 @@ public class DemoDataInitializer implements CommandLineRunner {
     private final ArtworkService artworks;
     private final ArtistRepository artistRepository;
     private final ArtworkRepository artworkRepository;
+    private final NewsArticleRepository newsRepository;
+    private final NewsService news;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void run(String... args) throws IOException {
         if (artistRepository.count() != 0 || artworkRepository.count() != 0) {
             return;
+        }
+        if (newsRepository.count() == 0) {
+            news.save(null, new NewsService.Input("Farbstudien in der Demogalerie",
+                    "Entdecke fiktive Ateliers und ihre digital erzeugten Werke.", true));
         }
 
         for (int artistNumber = 1; artistNumber <= 5; artistNumber++) {

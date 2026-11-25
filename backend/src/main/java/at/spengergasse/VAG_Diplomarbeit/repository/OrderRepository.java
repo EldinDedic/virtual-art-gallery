@@ -1,0 +1,24 @@
+package at.spengergasse.VAG_Diplomarbeit.repository;
+
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderEntity;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
+    Optional<OrderEntity> findByCustomerIdAndCheckoutRequestId(long customerId, UUID requestId);
+
+    List<OrderEntity> findByCustomerUserUsernameOrderByOrderIdDesc(String username, Pageable page);
+
+    List<OrderEntity> findAllByOrderByOrderIdDesc(Pageable page);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from OrderEntity o where o.orderId = :id")
+    Optional<OrderEntity> findLockedById(long id);
+}

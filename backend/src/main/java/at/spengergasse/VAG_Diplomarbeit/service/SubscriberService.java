@@ -27,8 +27,10 @@ public class SubscriberService {
     private final NewsletterRepository newsletterRepository;
 
     public boolean createSubscribe(CreateSubscriberDto createSubscriberDto){
+        String email = createSubscriberDto.getSubscriberEmail().trim().toLowerCase(java.util.Locale.ROOT);
+        if (subscriberRepository.existsBySubscriberEmailIgnoreCase(email)) return true;
         Subscriber subscriber= Subscriber.builder()
-                .subscriberEmail(createSubscriberDto.getSubscriberEmail())
+                .subscriberEmail(email)
                 .subscribedAt(LocalDate.now())
                 .isActive(true)
                 .build();
@@ -51,4 +53,3 @@ public class SubscriberService {
         return true;
     }
 }
-

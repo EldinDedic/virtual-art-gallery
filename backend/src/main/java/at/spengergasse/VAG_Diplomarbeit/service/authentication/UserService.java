@@ -48,7 +48,6 @@ public class UserService {
         } else {
             newUser.setRegistrationNumber(RegistrationNumber.generateCustomerRegistrationNumber(username));
         }
-        System.out.println("Benutzer '%s' erfolgreich hinzugefügt!".formatted(username));
         return userRepository.save(newUser);
     }
 
@@ -66,7 +65,6 @@ public class UserService {
         } else {
             newUser.setRegistrationNumber(RegistrationNumber.generateCustomerRegistrationNumber(username));
         }
-        System.out.println("Benutzer '%s' erfolgreich hinzugefügt!".formatted(username));
         return userRepository.save(newUser);
     }
 
@@ -148,4 +146,3 @@ public class UserService {
         return userRepository.getUserByRegistrationNumber(registrationNumber);
     }
 }
-

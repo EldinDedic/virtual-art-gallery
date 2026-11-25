@@ -1,0 +1,104 @@
+import {CurrencyPipe} from '@angular/common';
+import {Component, computed, input, output} from '@angular/core';
+import {FormControl, ReactiveFormsModule} from '@angular/forms';
+import {CartLine, CheckoutResult, TestOutcome} from './order.model';
+
+@Component({
+  selector: 'vag-checkout',
+  imports: [CurrencyPipe, ReactiveFormsModule],
+  template: `
+    @if (result(); as payment) {
+      <section class="checkout-result" aria-live="polite">
+        @if (payment.order; as order) {
+          <h2>Testzahlung bestätigt</h2>
+          <p>Bestellung #{{order.id}} über {{order.total | currency:'EUR'}} wurde gespeichert.</p>
+          <button type="button" (click)="history.emit()">Zur Bestellungshistorie</button>
+        } @else if (payment.outcome === 'DECLINED') {
+          <p>Die Testzahlung wurde abgelehnt. Du kannst einen anderen Testfall wählen.</p>
+        } @else {
+          <p>Der Checkout wurde abgebrochen.</p>
+        }
+      </section>
+    }
+
+    @if (lines().length) {
+      <div class="checkout-layout">
+        <section class="checkout-summary" aria-labelledby="order-summary">
+          <h2 id="order-summary">Bestellübersicht</h2>
+          <ul>
+            @for (line of lines(); track line.artworkId) {
+              <li>
+                <div>
+                  <strong>{{line.title}}</strong>
+                  <p>
+                    @if (line.type === 'RENTING') {
+                      Leihe vom {{line.rentFrom}} bis {{line.rentThrough}}
+                    } @else { Kauf }
+                  </p>
+                  <button type="button" class="checkout-remove"
+                          [disabled]="pending()" (click)="removeLine.emit(line.artworkId)">
+                    Entfernen
+                  </button>
+                </div>
+                <span>{{line.amount | currency:'EUR'}}</span>
+              </li>
+            }
+          </ul>
+          <p class="checkout-total"><strong>Gesamt</strong> <strong>{{total() | currency:'EUR'}}</strong></p>
+        </section>
+
+        <section class="checkout-payment" aria-labelledby="demo-payment">
+          <h2 id="demo-payment">Demo-Zahlung</h2>
+          <p>Wähle einen Testfall. Es wird kein Geld abgebucht.</p>
+          <label for="test-outcome">Testfall</label>
+          <select id="test-outcome" [formControl]="outcome">
+            <option value="APPROVED">Zahlung genehmigt</option>
+            <option value="DECLINED">Zahlung abgelehnt</option>
+          </select>
+          <div class="checkout-actions">
+            <button type="button" class="checkout-confirm" [disabled]="pending()"
+                    (click)="submit.emit(outcome.value)">
+              {{pending() ? 'Wird geprüft …' : 'Testzahlung ausführen'}}
+            </button>
+            <button type="button" [disabled]="pending()" (click)="submit.emit('CANCELLED')">
+              Checkout abbrechen
+            </button>
+          </div>
+        </section>
+      </div>
+    } @else if (!result()) {
+      <p>Dein Warenkorb ist leer.</p>
+    }
+  `,
+  styles: `
+    :host { display: block; }
+    .checkout-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; }
+    .checkout-layout section, .checkout-result {
+      border: 1px solid #d9dfe2; border-radius: .75rem; padding: 1.5rem; background: white;
+    }
+    .checkout-summary { background: #eef4f2 !important; }
+    h2 { margin-top: 0; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #d9dfe2; padding: .85rem 0; }
+    li p { margin: .2rem 0; }
+    .checkout-remove { padding: .25rem .5rem; margin: .25rem 0 0; }
+    .checkout-total { display: flex; justify-content: space-between; margin-bottom: 0; }
+    select { display: block; width: 100%; max-width: none; margin-top: .35rem; }
+    .checkout-actions { display: grid; gap: .5rem; margin-top: 1rem; }
+    .checkout-actions button { width: 100%; margin: 0; }
+    .checkout-confirm { background: #1d554c; color: #fff; }
+    .checkout-result { margin-bottom: 1rem; }
+    @media (max-width: 700px) { .checkout-layout { grid-template-columns: 1fr; } }
+  `
+})
+export class CheckoutComponent {
+  readonly lines = input.required<CartLine[]>();
+  readonly pending = input(false);
+  readonly result = input<CheckoutResult | null>(null);
+  readonly removeLine = output<number>();
+  readonly submit = output<TestOutcome>();
+  readonly history = output<void>();
+
+  readonly outcome = new FormControl<TestOutcome>('APPROVED', {nonNullable: true});
+  readonly total = computed(() => this.lines().reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100);
+}

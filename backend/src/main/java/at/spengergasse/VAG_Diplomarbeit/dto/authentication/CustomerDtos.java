@@ -26,6 +26,7 @@ public class CustomerDtos {
         private Integer zipCode;
         private String city;
         private String country;
+        private Boolean privacyAcknowledged;
     }
 
     @Getter
