@@ -123,7 +123,7 @@ class App {
    this.page = 'login';
  }
 
- private endSession(): void {
+ private endSession(redirect = true): void {
    window.clearTimeout(this.expiryTimer);
    this.cart = [];
    this.orders = [];
@@ -134,7 +134,7 @@ class App {
    this.user = null;
    this.password = '';
    this.message = '';
-   this.load('artworks');
+   if (redirect) this.load('artworks');
  }
 
  private openPasswordReset(resetToken: string): void {
@@ -155,9 +155,8 @@ class App {
        this.passwordResetToken = '';
        this.draft = {};
        this.confirmation = '';
-       this.endSession();
-       this.page = 'login';
-       this.message = 'Das Passwort wurde geändert.';
+       this.endSession(false);
+       void this.router.navigate(['login'], {replaceUrl:true, state:{passwordResetComplete:true}});
      },
      error: () => { this.error = 'Der Link ist ungültig oder abgelaufen. Fordere bei Bedarf einen neuen Link an.'; }
    });
@@ -337,6 +336,7 @@ class App {
  }
 
  constructor() {
+   const resetComplete = this.router.currentNavigation()?.extras.state?.['passwordResetComplete'] === true;
    const token = this.route.snapshot.paramMap.get('token');
    if (token) {
      this.applyingRoute = true;
@@ -347,6 +347,7 @@ class App {
      this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params =>
        this.routeTo(params.get('view') ?? 'artworks'));
    }
+   if (resetComplete) this.message = 'Das Passwort wurde geändert.';
 
    const events = new AbortController();
    this.destroyRef.onDestroy(() => { events.abort(); window.clearTimeout(this.expiryTimer); });
