@@ -1,0 +1,40 @@
+# Secrets, credentials and local environment
+.env
+.env.*
+!.env.example
+**/application-secrets.properties
+**/application-private.properties
+*.p12
+*.pfx
+*.jks
+*.pem
+*.key
+
+# Angular / Node.js
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/coverage/
+npm-debug.log*
+
+# Java / IntelliJ
+**/target/
+.idea/
+*.iml
+.gradle/
+*.log
+
+# Runtime data
+backend/data/
+.DS_Store
+
+# Lokale Backups und Artefakte
+*.dump
+*.backup
+*.bak
+backups/
+backup/
+/01-Pflichtenheft-*.pdf
+
+# Originalbilder mit ungeklärten Nutzungsrechten bleiben lokal.
+/backend/src/main/resources/static/icons/

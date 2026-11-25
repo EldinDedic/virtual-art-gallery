@@ -1,0 +1,41 @@
+package at.spengergasse.VAG_Diplomarbeit.domain;
+
+
+
+
+import at.spengergasse.VAG_Diplomarbeit.repository.converter.OrderTypConverter;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDate;
+
+@Entity
+@AllArgsConstructor
+@NoArgsConstructor
+@Data
+@Builder
+@Table(name = "OrderPosition")
+public class OrderPosition {
+
+    @Id
+    @GeneratedValue (strategy = GenerationType.IDENTITY)
+    private Long orderPositionId;
+
+    @Column(length = 2)
+    private OrderTyp orderTyp;
+
+    private LocalDate rentStartTime;
+    private LocalDate rentEndTime;
+
+    @ManyToOne
+    @JoinColumn (name ="order_id")
+    private OrderEntity orderEntity;
+
+    @ManyToOne
+    @JoinColumn (name ="artwork_id")
+    private Artwork artwork;
+}
+

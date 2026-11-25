@@ -1,0 +1,7 @@
+target
+data
+.git
+
+src/main/resources/static/icons
+.env
+.env.*
