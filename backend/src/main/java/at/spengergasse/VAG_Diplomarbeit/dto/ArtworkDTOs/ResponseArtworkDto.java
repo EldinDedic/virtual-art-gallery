@@ -40,6 +40,7 @@ public class ResponseArtworkDto {
     private String size;
 
     private Long artistId;
+    private String artistName;
 
     private AvailabilityStatus availabilityStatus;
     //private ResponseImageDto imageDto;
