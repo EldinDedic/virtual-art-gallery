@@ -178,6 +178,38 @@ class App {
    });
  }
 
+ private changeOwnPassword(): void {
+   const {oldPassword, newPassword} = this.draft;
+   if (typeof newPassword !== 'string' || newPassword.length < 8 || new TextEncoder().encode(newPassword).length > 72) {
+     this.error = 'Das neue Passwort muss mindestens 8 Zeichen haben und darf höchstens 72 UTF-8-Bytes lang sein.';
+     return;
+   }
+   if (newPassword !== this.confirmation) {
+     this.error = 'Die Passwörter stimmen nicht überein.';
+     return;
+   }
+
+   this.busy = true;
+   this.message = '';
+   this.http.post('/api/profile/password', {oldPassword, newPassword})
+     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+       next: () => {
+         this.busy = false;
+         this.draft = {};
+         this.confirmation = '';
+         this.endSession(false);
+         this.page = 'login';
+         this.message = 'Das Passwort wurde geändert. Melde dich mit dem neuen Passwort an.';
+       },
+       error: (response: {status: number}) => {
+         this.busy = false;
+         if (response.status === 401) return;
+         this.error = response.status === 400 ? 'Das bisherige Passwort konnte nicht bestätigt werden.'
+           : 'Das Passwort konnte nicht geändert werden. Versuche es erneut.';
+       }
+     });
+ }
+
  private completePasswordReset(): void {
    if (this.draft.password !== this.confirmation) {
      this.error = 'Die Passwörter stimmen nicht überein.';
@@ -563,7 +595,7 @@ class App {
  openContact(){this.page='contact';this.draft={};this.attachments=[];this.fields=[{key:'email',label:'E-Mail',type:'email',required:true},{key:'message',label:'Nachricht (maximal 800 Zeichen)',required:true}];}
  contactFiles(e:Event){this.attachments=Array.from((e.target as HTMLInputElement).files||[]);}
  openPasswordHelp(view: 'password-help' | 'registration-confirmation' = 'password-help'){this.page=view;this.draft={};this.fields=[{key:'email',label:'Registrierte E-Mail-Adresse',type:'email',required:true}];}
- save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='profile'||this.page==='password'){if(this.page==='password'&&this.draft.newPassword!==this.confirmation){this.error='Die Passwörter stimmen nicht überein.';return;}this.busy=true;const password=this.page==='password';const url=password?'/api/profile/password':this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile';this.http.request(password?'POST':'PUT',url,{body:this.draft}).subscribe({next:()=>{this.busy=false;this.message='Änderungen gespeichert.';if(password){this.draft={};this.openProfile();}},error:()=>{this.busy=false;this.error='Änderung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}if(this.page==='register' && String(this.draft.password||'').length<8){this.error='Das Passwort muss mindestens 8 Zeichen enthalten.';return;}if(this.page==='register'&&this.draft.password!==this.confirmation){this.error='Die Passwörter stimmen nicht überein.';return;}this.busy=true;
+ save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.busy=true;const url=this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile';this.http.put(url,this.draft).subscribe({next:()=>{this.busy=false;this.message='Änderungen gespeichert.';},error:()=>{this.busy=false;this.error='Änderung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}if(this.page==='register' && String(this.draft.password||'').length<8){this.error='Das Passwort muss mindestens 8 Zeichen enthalten.';return;}if(this.page==='register'&&this.draft.password!==this.confirmation){this.error='Die Passwörter stimmen nicht überein.';return;}this.busy=true;
  if(this.page==='register'){this.http.post('/api/public/register',this.draft).subscribe({next:()=>{this.busy=false;this.draft={};this.page='login';this.message='Registrierung gespeichert. Bestätige dein Konto über den Link in der E-Mail.';},error:()=>{this.busy=false;this.error='Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}
  const data=new FormData();for(const f of this.fields)if(this.draft[f.key]!=null)data.append(f.key,String(this.draft[f.key]));if(this.kind==='artworks'){data.append('artistId',String(this.draft.artistId));data.append('availabilityStatus',this.draft.availabilityStatus);}if(this.draft.techniqueName){data.append('createTechniqueDto.name',this.draft.techniqueName);String(this.draft.materialNames||'').split(',').map(v=>v.trim()).filter(Boolean).forEach((v,i)=>data.append('createTechniqueDto.createMaterialDtoList['+i+'].name',v));}if(this.file)data.append('createImageDto.image',this.file);
  const url='/api/admin/'+this.kind+(this.editId?'/'+this.editId:'');this.http.request(this.editId?'PUT':'POST',url,{body:data}).subscribe({next:()=>{this.message='Eintrag gespeichert.';this.load(this.kind);},error:()=>{this.busy=false;this.error='Speichern fehlgeschlagen. Bitte prüfen Sie Ihre Angaben und Berechtigungen.';}});}
