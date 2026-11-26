@@ -31,7 +31,7 @@ public class Artwork {
     private double rentPrice;
     private String size;
 
-    @OneToMany(mappedBy = "artwork", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "artwork")
     private List<OrderPosition> orderPositions ;
 
     @ManyToOne

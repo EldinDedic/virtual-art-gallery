@@ -30,6 +30,7 @@ public class ArtistService {
     private final ArtistRepository artistRepository;
     private final at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository artworkRepository;
     private final ImageService imageService;
+    private final ArtworkService artworks;
 
     @Value("${mim.default.image}")
     private String defaultImagerelativ;
@@ -102,7 +103,17 @@ public class ArtistService {
                 .build();
     }
     @org.springframework.transaction.annotation.Transactional
-    public HttpStatus deleteArtist(Long id) { var artist=artistRepository.findById(id).orElseThrow();var works=artworkRepository.findAll().stream().filter(w->java.util.Objects.equals(w.getArtist().getArtistId(),id)).toList();artworkRepository.deleteAll(works);artworkRepository.flush();if(artist.getArtworkList()!=null)artist.getArtworkList().clear();artistRepository.delete(artist);artistRepository.flush();return HttpStatus.OK; }
+    public HttpStatus deleteArtist(Long id) {
+        var artist = artistRepository.findById(id).orElseThrow(
+                () -> new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND));
+        for (long artworkId : artworkRepository.findIdsByArtist(id)) {
+            artworks.deleteArtwork(artworkId);
+        }
+        if (artist.getArtworkList() != null) artist.getArtworkList().clear();
+        if (artist.getImageId() != null) imageService.deleteStoredFileAfterCommit(artist.getImageEntity());
+        artistRepository.delete(artist);
+        return HttpStatus.OK;
+    }
 
     public ResponseArtistDto updateArtist(UpdateArtistDto updateArtistDto) throws IOException {
 

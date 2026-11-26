@@ -10,6 +10,8 @@ import java.time.LocalDate;
 import java.util.Set;
 
 public interface OrderPositionRepository extends JpaRepository<OrderPosition, Long> {
+    boolean existsByArtworkId(long artworkId);
+
     @Query("""
             select count(p) from OrderPosition p
             where p.artwork.id = :artworkId

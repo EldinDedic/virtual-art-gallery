@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -72,6 +73,16 @@ class OrderIntegrationTests {
     }
 
     @Test
+    void staffCannotDeleteAnArtworkWithOrderHistory() throws Exception {
+        mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(purchase(UUID.randomUUID(), "APPROVED", 125)))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/admin/artworks/" + artworkId).with(user("staff").roles("EMPLOYEE")))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void declinedAndCancelledScenariosCreateNoOrders() throws Exception {
         for (var outcome : Set.of("DECLINED", "CANCELLED")) {
             mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
@@ -97,6 +108,21 @@ class OrderIntegrationTests {
         mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
                         .contentType(MediaType.APPLICATION_JSON).content(longRental))
                 .andExpect(status().isBadRequest());
+
+        var availability = "/api/orders/rental-availability/" + artworkId;
+        mvc.perform(get(availability).with(user("owner").roles("CUSTOMER"))
+                        .param("from", from.toString()).param("through", from.plusDays(29).toString()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(availability).with(user("owner").roles("CUSTOMER"))
+                        .param("from", from.toString()).param("through", from.plusDays(30).toString()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(purchase(UUID.randomUUID(), "APPROVED", 125)))
+                .andExpect(status().isOk());
+        mvc.perform(get(availability).with(user("other").roles("CUSTOMER"))
+                        .param("from", from.toString()).param("through", from.toString()))
+                .andExpect(status().isConflict());
     }
 
     @Test

@@ -53,6 +53,14 @@ public class OrderService {
     @Value("${vag.checkout.max-rental-days:30}")
     private int maxRentalDays;
 
+    @Transactional(readOnly = true)
+    public void checkRentalAvailability(long artworkId, LocalDate from, LocalDate through) {
+        var artwork = artworks.findById(artworkId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kunstwerk nicht gefunden."));
+        validateAvailability(artwork, new Item(artworkId, OrderTyp.RENTING, from, through),
+                LocalDate.now(BUSINESS_ZONE));
+    }
+
     @Transactional
     public CheckoutResult checkout(String username, CheckoutRequest request) {
         if (!demoEnabled) {

@@ -45,6 +45,9 @@ public interface ArtworkRepository extends JpaRepository<Artwork, Long> {
     @Query(GALLERY_QUERY + "where artist.artistId = :artistId order by a.id")
     List<GalleryArtwork> findGalleryArtworksByArtist(long artistId);
 
+    @Query("select a.id from Artwork a where a.artist.artistId = :artistId order by a.id")
+    List<Long> findIdsByArtist(long artistId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Artwork a where a.id = :id")
     Optional<Artwork> findLockedById(long id);

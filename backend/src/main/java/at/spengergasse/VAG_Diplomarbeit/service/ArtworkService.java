@@ -13,6 +13,9 @@ import at.spengergasse.VAG_Diplomarbeit.domain.ImageEntity;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -32,6 +35,7 @@ public class ArtworkService {
     private final ArtworkRepository artworkRepository;
     private final ArtistRepository artistRepository;
     private final ImageRepository imageRepository;
+    private final OrderPositionRepository orderPositions;
     private final ImageService imageService;
     private final TechniqueService techniqueService;
 
@@ -244,43 +248,17 @@ public class ArtworkService {
     }
 
 
-    public HttpStatus deleteArtwork (Long id)  {
-
-
-           /* if (id ==null){
-                NullParameterExeption.nullIdParameterExeption("deleteTest");
-            }
-            if (!testCategorieRepository.existsById(id)){
-                EmptyOptionalExeption.NoEntityInDBExeption("id");
-            }*/
-
-        //mailService.sendSimpleMail("fixture-1@example.test","Delete Artwork","You did it",null);
-        try {
-            Artwork artwork=HelpMethods.getEntityFromOptional(artworkRepository.findById(id));
-
-
-//            for (ImageEntity imageEntity : artwork.getImageEntityList()){
-//
-//                if (imageEntity !=null){
-//
-//                    imageService.deleteImage(imageEntity.getImageId());
-//                }
-//
-//            }
-
-            artworkRepository.deleteById(id);
-
-        }catch (Exception e){
-            throw new IllegalArgumentException("delete failed");
-            //throw EntityDeletionException.entityDeletionException("test");
+    @Transactional
+    public HttpStatus deleteArtwork(Long id) {
+        Artwork artwork = artworkRepository.findLockedById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (orderPositions.existsByArtworkId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Das Kunstwerk gehört zu einer Bestellung.");
         }
-
+        if (artwork.getImageEntity() != null) {
+            imageService.deleteStoredFileAfterCommit(artwork.getImageEntity().getImgPath());
+        }
+        artworkRepository.delete(artwork);
         return HttpStatus.OK;
-
-
-
-
     }
 }
-
-
