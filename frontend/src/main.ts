@@ -25,7 +25,7 @@ const auth: HttpInterceptorFn = (request, next) => {
     }})
   );
 };
-interface Field {key:string;label:string;type?:string;required?:boolean;profile?:boolean;maxLength?:number}
+interface Field {key:string;label:string;type?:string;required?:boolean;profile?:boolean;maxLength?:number;stacked?:boolean}
 const artistFields: Field[] = [
   {key:'firstname', label:'Vorname', maxLength:255},
   {key:'lastname', label:'Nachname', required:true, maxLength:255},
@@ -38,12 +38,12 @@ const artistFields: Field[] = [
   {key:'mainResidence', label:'Hauptwohnsitz', profile:true, maxLength:255},
   {key:'nationality', label:'Nationalität', profile:true, maxLength:255},
   {key:'occupation', label:'Beruf', profile:true, maxLength:255},
-  {key:'artMovement', label:'Kunstrichtung', profile:true, maxLength:255},
-  {key:'artStyle', label:'Kunststil', type:'textarea', profile:true, maxLength:2000},
-  {key:'preferredSubjects', label:'Bevorzugte Motive', type:'textarea', profile:true, maxLength:2000},
-  {key:'paintingTechniques', label:'Maltechnik', type:'textarea', profile:true, maxLength:2000},
-  {key:'activePeriod', label:'Schaffensperiode', profile:true, maxLength:255},
-  {key:'bio', label:'Biografie', type:'textarea', maxLength:255}
+  {key:'artMovement', label:'Kunstrichtung', profile:true, maxLength:255, stacked:true},
+  {key:'artStyle', label:'Kunststil', type:'textarea', profile:true, maxLength:2000, stacked:true},
+  {key:'preferredSubjects', label:'Bevorzugte Motive', type:'textarea', profile:true, maxLength:2000, stacked:true},
+  {key:'paintingTechniques', label:'Maltechnik', type:'textarea', profile:true, maxLength:2000, stacked:true},
+  {key:'activePeriod', label:'Schaffensperiode', profile:true, maxLength:255, stacked:true},
+  {key:'bio', label:'Biografie', type:'textarea', maxLength:255, stacked:true}
 ];
 interface GalleryImage {
   image?: string;
@@ -168,7 +168,7 @@ interface GalleryImage {
     <dl class="artist-profile" aria-label="Steckbrief">
       @for (field of artistProfileFields; track field.key) {
         @let value = profile[field.key]?.trim();
-        <div [class.artist-biography]="field.key === 'bio'">
+        <div [class.artist-profile-stacked]="field.stacked">
           <dt>{{field.label}}:</dt>
           <dd>{{field.type === 'date' && value ? (value | date:'d. MMMM y') : (value || '–')}}</dd>
         </div>
