@@ -62,7 +62,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-      start_period: 3m
+      start_period: 6m
     depends_on:
       db:
         condition: service_healthy

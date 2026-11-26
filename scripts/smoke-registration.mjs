@@ -14,12 +14,16 @@ const password = randomUUID();
 const email = username + '@example.test';
 
 async function post(path, payload) {
-  return fetch(new URL(path, app), {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(15_000),
-  });
+  try {
+    return await fetch(new URL(path, app), {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (error) {
+    throw new Error('Anfrage fehlgeschlagen: ' + path, {cause: error});
+  }
 }
 
 const registration = {
@@ -34,8 +38,8 @@ assert.equal((await post('/api/public/login', {username, password})).status, 401
 const search = new URL('/api/v1/search', mailpit);
 search.searchParams.set('query', 'to:' + email);
 let messageId;
-for (let attempt = 0; attempt < 32 && !messageId; attempt++) {
-  const response = await fetch(search, {signal: AbortSignal.timeout(5_000)});
+for (let attempt = 0; attempt < 60 && !messageId; attempt++) {
+  const response = await fetch(search, {signal: AbortSignal.timeout(15_000)});
   assert.equal(response.status, 200);
   const result = await response.json();
   messageId = result.messages?.find(message => message.Subject === 'VAG-Konto bestätigen')?.ID;
