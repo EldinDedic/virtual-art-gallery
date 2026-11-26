@@ -16,20 +16,14 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 
 @Service
 public class PasswordResetService {
     private static final Logger LOG = LoggerFactory.getLogger(PasswordResetService.class);
     private static final Duration VALIDITY = Duration.ofMinutes(15);
     private static final Duration REQUEST_INTERVAL = Duration.ofMinutes(1);
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserRepository users;
     private final PasswordEncoder passwords;
@@ -63,10 +57,8 @@ public class PasswordResetService {
             return;
         }
 
-        byte[] random = new byte[32];
-        RANDOM.nextBytes(random);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-        user.setResetTokenHash(hash(token));
+        String token = AccountToken.generate();
+        user.setResetTokenHash(AccountToken.hash(token));
         user.setResetRequestedAt(now);
         user.setResetExpiresAt(now.plus(VALIDITY));
         events.publishEvent(new ResetMail(user.getEmail(), publicOrigin + "/#/reset/" + token));
@@ -74,11 +66,11 @@ public class PasswordResetService {
 
     @Transactional
     public void complete(String token, String password) {
-        if (token == null || !token.matches("[A-Za-z0-9_-]{43}") || !validPassword(password)) {
+        if (!AccountToken.validFormat(token) || !validPassword(password)) {
             throw invalidReset();
         }
 
-        var user = users.findLockedByResetTokenHash(hash(token)).filter(account -> account.isUnlocked())
+        var user = users.findLockedByResetTokenHash(AccountToken.hash(token)).filter(account -> account.isUnlocked())
                 .orElseThrow(this::invalidReset);
         if (user.getResetExpiresAt() == null || !user.getResetExpiresAt().isAfter(Instant.now())) {
             throw invalidReset();
@@ -103,15 +95,6 @@ public class PasswordResetService {
                 LOG.warn("Passwort-Reset-E-Mail konnte nicht übergeben werden.");
             }
         });
-    }
-
-    private static String hash(String token) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException error) {
-            throw new IllegalStateException("SHA-256 is unavailable", error);
-        }
     }
 
     private ResponseStatusException invalidReset() {

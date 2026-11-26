@@ -7,6 +7,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import at.spengergasse.VAG_Diplomarbeit.service.mails.MailService;
 import at.spengergasse.VAG_Diplomarbeit.service.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.domain.authentication.*;
@@ -16,8 +18,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 @ActiveProfiles("test")
 @SpringBootTest(properties="vag.demo-data=false") @AutoConfigureMockMvc @Transactional
+@RecordApplicationEvents
 class AccountIntegrationTests {
  @Autowired MockMvc mvc; @Autowired UserService users; @Autowired EmployeeService employees;
+ @Autowired ApplicationEvents events;
  @MockBean MailService mail;
  @Test void employeeCanChangeOwnProfileButNotIdentity()throws Exception{
  var u=users.add("migration-test-employee","testPassword123","fixture-1@example.test",java.util.Set.of(Role.EMPLOYEE));employees.add(u,"Test","Employee","123");
@@ -26,7 +30,28 @@ class AccountIntegrationTests {
  mvc.perform(post("/api/profile/password").with(user(u.getUsername()).roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON).content("{\"oldPassword\":\"testPassword123\",\"newPassword\":\"newPassword123\"}")).andExpect(status().isOk());
  }
  @Test void registrationAndLogin()throws Exception{
- mvc.perform(post("/api/public/register").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"migration-test-customer\",\"password\":\"testPassword123\",\"privacyAcknowledged\":true,\"email\":\"fixture-3@example.test\",\"firstname\":\"Test\",\"lastname\":\"Customer\",\"birthdate\":\"1990-01-01\",\"street\":\"Teststraße\",\"houseNumber\":\"1\",\"zipCode\":1010,\"city\":\"Wien\",\"country\":\"Österreich\"}")).andExpect(status().isOk());
- mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"migration-test-customer\",\"password\":\"testPassword123\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isString());
+ String registration = """
+         {"username":"migration-test-customer","password":"testPassword123","privacyAcknowledged":true,
+          "email":"fixture-3@example.test","firstname":"Test","lastname":"Customer","birthdate":"1990-01-01",
+          "street":"Teststraße","houseNumber":"1","zipCode":1010,"city":"Wien","country":"Österreich"}
+         """;
+ String login = """
+         {"username":"migration-test-customer","password":"testPassword123"}
+         """;
+ mvc.perform(post("/api/public/register").contentType(MediaType.APPLICATION_JSON).content(registration))
+     .andExpect(status().isOk());
+ mvc.perform(post("/api/public/register").contentType(MediaType.APPLICATION_JSON).content(registration))
+     .andExpect(status().isConflict());
+ mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON).content(login))
+     .andExpect(status().is4xxClientError());
+ String link = events.stream(RegistrationService.ActivationMail.class).findFirst().orElseThrow().link();
+ String token = link.substring(link.lastIndexOf('/') + 1);
+ String confirmation = "{\"token\":\"" + token + "\"}";
+ mvc.perform(post("/api/public/activate").contentType(MediaType.APPLICATION_JSON).content(confirmation))
+     .andExpect(status().isOk());
+ mvc.perform(post("/api/public/activate").contentType(MediaType.APPLICATION_JSON).content(confirmation))
+     .andExpect(status().isBadRequest());
+ mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON).content(login))
+     .andExpect(status().isOk()).andExpect(jsonPath("$.token").isString());
  }
 }

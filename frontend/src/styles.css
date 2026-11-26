@@ -16,3 +16,15 @@ header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-con
 .privacy-confirmation { display: block; margin: 1rem 0; }
 .privacy-confirmation input { display: inline; width: auto; margin: 0 .35rem 0 0; }
 footer > a { margin-inline-start: .75rem; }
+
+header { display: block; padding: 0; background: #fff; }
+header nav { justify-content: center; margin: 0; padding: .25rem 5%; background: #b2899f; }
+header nav button:focus-visible, header nav button:hover { background: #ffffff55; }
+.vag-brand { display: grid; justify-items: center; gap: .2rem; padding: .85rem 1rem; }
+.vag-brand img { width: 64px; height: 64px; object-fit: contain; }
+.detail-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; }
+.detail-body img { width: 100%; }
+@media (max-width: 600px) {
+  .detail-body { grid-template-columns: 1fr; }
+  .vag-brand img { width: 52px; height: 52px; }
+}

@@ -15,6 +15,7 @@ import java.util.Map;
 public class ProfileController {
  private final at.spengergasse.VAG_Diplomarbeit.service.mails.MailService mail; private final at.spengergasse.VAG_Diplomarbeit.service.AddressService addresses; private final UserService users;private final CustomerService customers;private final EmployeeService employees;private final PasswordEncoder passwords;
  private final LoginSessionService sessions;
+ private final at.spengergasse.VAG_Diplomarbeit.repository.authentication.UserRepository accountRepository;
  private final PasswordResetService resets;
  private User user(Authentication a){return users.getUserByUsername(a.getName()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));}
  @GetMapping("/api/profile") Object profile(Authentication a){return profile(user(a));}
@@ -26,7 +27,9 @@ public class ProfileController {
  @PutMapping("/api/profile") @Transactional Object update(Authentication a,@RequestBody CustomerDtos.ProfileDto dto){var u=user(a);save(u,dto);return profile(u);}
  private void save(User u,CustomerDtos.ProfileDto dto){
  if(dto.getEmail()==null||!at.spengergasse.VAG_Diplomarbeit.security.InputValidation.isEmailValid(dto.getEmail()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
- boolean emailChanged=!u.getEmail().equals(dto.getEmail());u.setEmail(dto.getEmail());users.update(u);dto.setRegistrationNumber(u.getRegistrationNumber());dto.setUsername(u.getUsername());
+ boolean emailChanged=!u.getEmail().equals(dto.getEmail());
+ if(emailChanged && u.getActivationTokenHash()!=null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Konto steht die E-Mail-Bestätigung aus.");
+ u.setEmail(dto.getEmail());users.update(u);dto.setRegistrationNumber(u.getRegistrationNumber());dto.setUsername(u.getUsername());
  if(u.getRoles().contains(Role.CUSTOMER))customers.update(dto);
  else if(u.getRoles().contains(Role.EMPLOYEE))employees.update(u.getRegistrationNumber(),dto.getFirstname(),dto.getLastname(),dto.getPhoneNumber());
  if(emailChanged)notifyChange(u,false);
@@ -37,8 +40,8 @@ public class ProfileController {
  @GetMapping("/api/admin/accounts") Object accounts(){return users.getAll();}
  @GetMapping("/api/admin/accounts/{id}") Object account(@PathVariable Long id){return profile(users.get(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)));}
  @PostMapping("/api/admin/accounts/{id}/password-reset") void resetAccount(@PathVariable Long id){resets.request(users.get(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)).getEmail());}
- @PutMapping("/api/admin/accounts/{id}") @Transactional Object accountUpdate(@PathVariable Long id,@RequestBody CustomerDtos.ProfileDto dto){var u=users.get(id).orElseThrow();if(dto.getUsername()!=null&&!dto.getUsername().isBlank()){var existing=users.getUserByUsername(dto.getUsername());if(existing.isPresent()&&!existing.get().getId().equals(id))throw new ResponseStatusException(HttpStatus.CONFLICT);u.setUsername(dto.getUsername());}save(u,dto);return profile(u);}
- @PostMapping("/api/admin/accounts/{id}/lock") @Transactional void lock(Authentication a,@PathVariable Long id){var u=users.get(id).orElseThrow();if(u.getId().equals(user(a).getId()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);u.setUnlocked(!u.isUnlocked());u.setResetTokenHash(null);u.setResetExpiresAt(null);users.update(u);sessions.revokeAll(id);}
+ @PutMapping("/api/admin/accounts/{id}") @Transactional Object accountUpdate(@PathVariable Long id,@RequestBody CustomerDtos.ProfileDto dto){var u=accountRepository.findLockedById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));if(dto.getUsername()!=null&&!dto.getUsername().isBlank()){var existing=users.getUserByUsername(dto.getUsername());if(existing.isPresent()&&!existing.get().getId().equals(id))throw new ResponseStatusException(HttpStatus.CONFLICT);u.setUsername(dto.getUsername());}save(u,dto);return profile(u);}
+ @PostMapping("/api/admin/accounts/{id}/lock") @Transactional void lock(Authentication a,@PathVariable Long id){var u=accountRepository.findLockedById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));if(u.getId().equals(user(a).getId()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);if(u.getActivationTokenHash()!=null)throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Konto steht die E-Mail-Bestätigung aus.");u.setUnlocked(!u.isUnlocked());u.setResetTokenHash(null);u.setResetExpiresAt(null);users.update(u);sessions.revokeAll(id);}
  @PostMapping("/api/admin/accounts") @Transactional void createAccount(@RequestParam Role role,@RequestBody CustomerDtos.RegistrationDto dto)throws Exception{
  if(dto.getUsername()==null||dto.getUsername().isBlank()||dto.getEmail()==null||!at.spengergasse.VAG_Diplomarbeit.security.InputValidation.isEmailValid(dto.getEmail())||users.getUserByUsername(dto.getUsername()).isPresent()||users.getUserByEmail(dto.getEmail()).isPresent())throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
  String password=at.spengergasse.VAG_Diplomarbeit.security.PasswordGenerator.generatePassword();var u=users.add(dto.getUsername(),password,dto.getEmail(),java.util.Set.of(role));

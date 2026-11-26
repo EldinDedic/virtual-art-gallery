@@ -88,35 +88,14 @@ public class MailService {
 
     // --- Register and Account Management Emails vvv
 
-    public void sendRegistrationConfirmationMail(User user, Customer customer) throws MessagingException {
-
-        String firstname = customer.getFirstname();
-        String lastname = customer.getLastname();
-        String username = user.getUsername();
-        String email = user.getEmail();
-        String registrationNumber = user.getRegistrationNumber();
-
-        if (InputValidation.isEmailValid(email)) {
-            StringBuilder formattedContent = new StringBuilder();
-            formattedContent.append("Sehr geehrte/r Kunde/in %s %s,<br><br>".formatted(firstname, lastname));
-            formattedContent.append("Sie haben jetzt ein Konto auf Virtual Art Gallery.<br>");
-            formattedContent.append("Bitte loggen Sie sich ein.<br><br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;\">Zum Einloggen</a><br><br>");
-            formattedContent.append("Ihre Registrierungsnummer ist: %s".formatted(registrationNumber));
-            formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
-
-            MimeMessage mimeMessage = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
-
-            helper.setFrom(useEmail);
-            helper.setTo(email);
-            helper.setSubject("Willkommen bei VAG, %s!".formatted(username));
-            helper.setText(formattedContent.toString(), true);
-
-            mailSender.send(mimeMessage);
-        } else {
-            System.err.println("Invalid Email, no E-Mail sent.");
-        }
+    public void sendRegistrationActivationLink(String email, String link) throws MessagingException {
+        MimeMessage message = mailSender.createMimeMessage();
+        var helper = new MimeMessageHelper(message, false, "UTF-8");
+        helper.setFrom(useEmail);
+        helper.setTo(email);
+        helper.setSubject("VAG-Konto bestätigen");
+        helper.setText("Öffne diesen Link innerhalb von 24 Stunden, um dein Konto zu aktivieren:\n" + link);
+        mailSender.send(message);
     }
 
     public void sendNewCustomerConfirmationMailWithPassword(User user, String plainPassword, Customer customer) throws MessagingException {

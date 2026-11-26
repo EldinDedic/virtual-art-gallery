@@ -32,6 +32,14 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     @Query("select u from User u where u.resetTokenHash = :hash")
     Optional<User> findLockedByResetTokenHash(String hash);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.activationTokenHash = :hash")
+    Optional<User> findLockedByActivationTokenHash(String hash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findLockedById(long id);
+
     void deleteByUsername(String username);
 
     @Query("""

@@ -45,6 +45,14 @@ public class User {
     private boolean unlocked;
 
     @JsonIgnore
+    @Column(name = "activation_token_hash", length = 64)
+    private String activationTokenHash;
+
+    @JsonIgnore
+    @Column(name = "activation_expires_at")
+    private Instant activationExpiresAt;
+
+    @JsonIgnore
     @Column(name = "reset_token_hash", length = 64)
     private String resetTokenHash;
 

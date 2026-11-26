@@ -13,8 +13,18 @@ public class GalleryController {
  private final JwtService jwt;
  private final RegistrationService registration;
  private final PasswordResetService passwords;
+ private final org.springframework.boot.availability.ApplicationAvailability availability;
+ @GetMapping("/ready")
+ org.springframework.http.ResponseEntity<Void> ready() {
+     var status = availability.getReadinessState() == org.springframework.boot.availability.ReadinessState.ACCEPTING_TRAFFIC
+             ? org.springframework.http.HttpStatus.NO_CONTENT : org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
+     return org.springframework.http.ResponseEntity.status(status).build();
+ }
  public record ResetRequest(String email) {}
  public record ResetCompletion(String token, String password) {}
+ public record ActivationRequest(String token) {}
+ @PostMapping("/activate") void activate(@RequestBody ActivationRequest request) { registration.activate(request.token()); }
+ @PostMapping("/registration-confirmation") void resendActivation(@RequestBody ResetRequest request) { registration.resend(request.email()); }
  @PostMapping("/password-help") void passwordHelp(@RequestBody ResetRequest request) { passwords.request(request.email()); }
  @PostMapping("/password-reset") void passwordReset(@RequestBody ResetCompletion request) { passwords.complete(request.token(), request.password()); }
  @GetMapping("/artworks") Object artworks(){return gallery.artworks();}
