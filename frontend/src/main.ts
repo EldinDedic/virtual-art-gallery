@@ -48,7 +48,7 @@ const artistFields: Field[] = [
   {key:'nationality', label:'Nationalität', profile:true, maxLength:255},
   {key:'occupation', label:'Beruf', profile:true, maxLength:255},
   {key:'artMovement', label:'Kunstrichtung', profile:true, maxLength:255, stacked:true, commaSeparated:true},
-  {key:'artStyle', label:'Kunststil', type:'textarea', profile:true, maxLength:2000, stacked:true},
+  {key:'artStyle', label:'Kunststil', type:'textarea', profile:true, maxLength:2000, stacked:true, commaSeparated:true},
   {key:'preferredSubjects', label:'Bevorzugte Motive', type:'textarea', profile:true, maxLength:2000, stacked:true, commaSeparated:true},
   {key:'paintingTechniques', label:'Maltechnik', type:'textarea', profile:true, maxLength:2000, stacked:true, commaSeparated:true},
   {key:'activePeriod', label:'Schaffensperiode', profile:true, maxLength:255, stacked:true},
