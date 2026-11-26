@@ -25,7 +25,16 @@ const auth: HttpInterceptorFn = (request, next) => {
     }})
   );
 };
-interface Field {key:string;label:string;type?:string;required?:boolean;profile?:boolean;maxLength?:number;stacked?:boolean}
+interface Field {
+  key: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  profile?: boolean;
+  maxLength?: number;
+  stacked?: boolean;
+  commaSeparated?: boolean;
+}
 const artistFields: Field[] = [
   {key:'firstname', label:'Vorname', maxLength:255},
   {key:'lastname', label:'Nachname', required:true, maxLength:255},
@@ -38,10 +47,10 @@ const artistFields: Field[] = [
   {key:'mainResidence', label:'Hauptwohnsitz', profile:true, maxLength:255},
   {key:'nationality', label:'Nationalität', profile:true, maxLength:255},
   {key:'occupation', label:'Beruf', profile:true, maxLength:255},
-  {key:'artMovement', label:'Kunstrichtung', profile:true, maxLength:255, stacked:true},
+  {key:'artMovement', label:'Kunstrichtung', profile:true, maxLength:255, stacked:true, commaSeparated:true},
   {key:'artStyle', label:'Kunststil', type:'textarea', profile:true, maxLength:2000, stacked:true},
-  {key:'preferredSubjects', label:'Bevorzugte Motive', type:'textarea', profile:true, maxLength:2000, stacked:true},
-  {key:'paintingTechniques', label:'Maltechnik', type:'textarea', profile:true, maxLength:2000, stacked:true},
+  {key:'preferredSubjects', label:'Bevorzugte Motive', type:'textarea', profile:true, maxLength:2000, stacked:true, commaSeparated:true},
+  {key:'paintingTechniques', label:'Maltechnik', type:'textarea', profile:true, maxLength:2000, stacked:true, commaSeparated:true},
   {key:'activePeriod', label:'Schaffensperiode', profile:true, maxLength:255, stacked:true},
   {key:'bio', label:'Biografie', type:'textarea', maxLength:255, stacked:true}
 ];
@@ -167,7 +176,8 @@ interface GalleryImage {
   @if (artistProfile; as profile) {
     <dl class="artist-profile" aria-label="Steckbrief">
       @for (field of artistProfileFields; track field.key) {
-        @let value = profile[field.key]?.trim();
+        @let text = profile[field.key]?.trim();
+        @let value = text && field.commaSeparated ? formatProfileList(text) : text;
         <div [class.artist-profile-stacked]="field.stacked">
           <dt>{{field.label}}:</dt>
           <dd>{{field.type === 'date' && value ? (value | date:'d. MMMM y') : (value || '–')}}</dd>
@@ -310,6 +320,10 @@ class App {
 
  private hasRole(role: string): boolean {
    return !!this.user?.roles?.some((entry: {authority: string}) => entry.authority === 'ROLE_' + role);
+ }
+
+ formatProfileList(value: string): string {
+   return value.split(',').map(entry => entry.trim()).filter(Boolean).join('\n');
  }
 
  select(item: {artworkId?: number; artistId?: number}): void {
