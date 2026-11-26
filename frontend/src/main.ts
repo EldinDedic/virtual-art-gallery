@@ -25,7 +25,26 @@ const auth: HttpInterceptorFn = (request, next) => {
     }})
   );
 };
-interface Field {key:string;label:string;type?:string;required?:boolean}
+interface Field {key:string;label:string;type?:string;required?:boolean;profile?:boolean;maxLength?:number}
+const artistFields: Field[] = [
+  {key:'firstname', label:'Vorname', maxLength:255},
+  {key:'lastname', label:'Nachname', required:true, maxLength:255},
+  {key:'phoneNumber', label:'Telefon', type:'tel', maxLength:255},
+  {key:'email', label:'E-Mail', type:'email', profile:true, maxLength:254},
+  {key:'birthdate', label:'Geburtsdatum', type:'date'},
+  {key:'birthPlace', label:'Geburtsort', profile:true, maxLength:255},
+  {key:'deathDate', label:'Sterbedatum', type:'date', profile:true},
+  {key:'deathPlace', label:'Sterbeort', profile:true, maxLength:255},
+  {key:'mainResidence', label:'Hauptwohnsitz', profile:true, maxLength:255},
+  {key:'nationality', label:'Nationalität', profile:true, maxLength:255},
+  {key:'occupation', label:'Beruf', profile:true, maxLength:255},
+  {key:'artMovement', label:'Kunstrichtung', profile:true, maxLength:255},
+  {key:'artStyle', label:'Kunststil', type:'textarea', profile:true, maxLength:2000},
+  {key:'preferredSubjects', label:'Bevorzugte Motive', type:'textarea', profile:true, maxLength:2000},
+  {key:'paintingTechniques', label:'Maltechnik', type:'textarea', profile:true, maxLength:2000},
+  {key:'activePeriod', label:'Schaffensperiode', profile:true, maxLength:255},
+  {key:'bio', label:'Biografie', type:'textarea', maxLength:255}
+];
 interface GalleryImage {
   image?: string;
   imageUrl?: string;
@@ -39,7 +58,25 @@ interface GalleryImage {
 @if(page==='login'){<form #loginForm="ngForm" (ngSubmit)="login()"><label>Benutzername<input name="username" [(ngModel)]="username" required autocomplete="username"></label><label>Passwort<input name="password" [(ngModel)]="password" required type="password" autocomplete="current-password"></label><button [disabled]="loginForm.invalid || busy">Anmelden</button><button type="button" (click)="openPasswordHelp()">Passwort vergessen?</button><button type="button" (click)="openPasswordHelp('registration-confirmation')">Bestätigungslink anfordern</button></form>}
 @else if(page==='activate'){<p>Bestätige dein Konto, um dich mit deinem Benutzernamen anzumelden.</p><button (click)="confirmAccount()" [disabled]="busy || !activationToken">Konto bestätigen</button>}
 @else if(page==='terms'){<section class="legal-copy"><p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p></section>}
-@else if(page==='register'||page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){<form #editor="ngForm" (ngSubmit)="save()">@for(field of fields;track field.key){<label>{{field.label}}@if(['description','bio','message'].includes(field.key)){<textarea [name]="field.key" [(ngModel)]="draft[field.key]" [required]="!!field.required"></textarea>}@else{<input [name]="field.key" [(ngModel)]="draft[field.key]" [type]="field.type||'text'" [required]="!!field.required">}</label>}
+@else if(page==='register'||page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){
+<form #editor="ngForm" (ngSubmit)="save()">
+  @for (field of fields; track field.key) {
+    <label>{{field.label}}
+      @if (field.type === 'textarea' || ['description','bio','message'].includes(field.key)) {
+        <textarea [name]="field.key" [(ngModel)]="draft[field.key]" [required]="!!field.required"
+          [attr.maxlength]="field.maxLength ?? null"></textarea>
+      } @else {
+        <input [name]="field.key" [(ngModel)]="draft[field.key]" [type]="field.type || 'text'"
+          [required]="!!field.required" [attr.maxlength]="field.maxLength ?? null">
+      }
+    </label>
+    @if (page === 'edit' && kind === 'artists' && admin && field.key === 'email') {
+      <label class="artist-contact-visibility">
+        <input type="checkbox" name="contactPublic" [(ngModel)]="draft.contactPublic">
+        Telefon und E-Mail im öffentlichen Steckbrief anzeigen
+      </label>
+    }
+  }
 @if(page==='contact'||page==='newsletter'){<label>Bilder (maximal 5)<input type="file" accept="image/png,image/jpeg" multiple (change)="contactFiles($event)"></label>}@if(page==='register'||page==='password'||page==='reset'){<label>Passwort wiederholen<input name="confirmation" type="password" [(ngModel)]="confirmation" required></label>}
 @if(page==='edit'&&kind==='artworks'){<label>Künstler<select name="artistId" [(ngModel)]="draft.artistId" required><option [ngValue]="null">Bitte auswählen</option>@for(artist of artists;track artist.artistId){<option [ngValue]="artist.artistId">{{artist.fullName}}</option>}</select></label><label>Verfügbarkeit<select name="availabilityStatus" [(ngModel)]="draft.availabilityStatus"><option value="BOTH">Kaufen und mieten</option><option value="BUYING">Kaufen</option><option value="RENTING">Mieten</option><option value="NOT_AVAILABLE">Nicht verfügbar</option></select></label>}
 @if(page==='edit'){<label>Bild<input type="file" accept="image/png,image/jpeg" (change)="selectFile($event)"></label>}
@@ -107,12 +144,12 @@ interface GalleryImage {
     </select></label>
   </div>
 }<section class="grid">@for(item of filtered;track item.artworkId ?? item.artistId){<article><button class="image-button" (click)="select(item)" aria-label="Details ansehen"><img loading="lazy" decoding="async" [src]="picture(item, true)" (error)="useImageFallback($event, item)" [alt]="item.title || item.fullName"></button><h2>{{item.title || item.fullName}}</h2><p>{{item.description || item.bio}}</p>@if(item.price!=null){<p>{{item.price | currency:'EUR'}} · Miete {{item.rentPrice | currency:'EUR'}}</p><p>{{item.size}} · {{item.availabilityStatus}}</p>}@else{<button (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>}@if(staff){<div class="actions"><button (click)="edit(item)">Bearbeiten</button><button (click)="remove(item)">Löschen</button></div>}</article>}</section>@if(!filtered.length){<p>{{busy?'Daten werden geladen …':'Keine passenden Einträge vorhanden.'}}</p>}}
-@if(selected){<div class="detail-backdrop" (click)="selected=null"><section class="detail" [class.artwork-detail]="selected.artworkId != null" role="dialog" aria-modal="true" aria-label="Details" (click)="$event.stopPropagation()"><button (click)="selected=null">Schließen</button><div class="detail-body"><img [src]="picture(selected)" (error)="useImageFallback($event, selected)" [alt]="selected.title || selected.fullName"><div><h2>{{selected.title || selected.fullName}}</h2>
+@if(selected){<div class="detail-backdrop" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" aria-label="Details" (click)="$event.stopPropagation()"><button (click)="closeDetails()">Schließen</button><div class="detail-body"><img [src]="picture(selected)" (error)="useImageFallback($event, selected)" [alt]="selected.title || selected.fullName"><div><h2>{{selected.title || selected.fullName}}</h2>
 @if (selected.artworkId != null) {
   <p>Künstler: {{selected.artistName || 'Unbekannt'}}</p>
 }
-@let detailDescription = selected.artworkId ? selected.description : selected.bio;
-@if (detailDescription && (!selected.artworkId || detailDescription.trim() !== 'Kunstwerk aus der Virtual Art Gallery Beispielsammlung.')) {
+@let detailDescription = selected.description;
+@if (selected.artworkId != null && detailDescription && detailDescription.trim() !== 'Kunstwerk aus der Virtual Art Gallery Beispielsammlung.') {
   <p>{{detailDescription}}</p>
 }@if(selected.artworkId){<p>Entstehungsjahr: {{selected.creationDate}}</p><p>Maße: {{selected.size}}</p><p>Kaufpreis: {{selected.price|currency:'EUR'}} · Mietpreis: {{selected.rentPrice|currency:'EUR'}}</p><p>Technik: {{selected.responseTechniqueDto?.name || 'Unbekannt'}}</p>@if(customer){
   <div class="order-actions">
@@ -126,8 +163,29 @@ interface GalleryImage {
       @if(rentalError){<p role="alert">{{rentalError}}</p>}
     }
   </div>
-}}@else{<button (click)="artistWorks(selected.artistId);selected=null">Kunstwerke ansehen</button>}</div></div></section></div>}</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer>`})
+}} @else {
+  @if (artistProfile; as profile) {
+    <dl class="artist-profile" aria-label="Steckbrief">
+      @for (field of artistProfileFields; track field.key) {
+        @let value = profile[field.key]?.trim();
+        <div [class.artist-biography]="field.key === 'bio'">
+          <dt>{{field.label}}:</dt>
+          <dd>{{field.type === 'date' && value ? (value | date:'d. MMMM y') : (value || '–')}}</dd>
+        </div>
+      }
+    </dl>
+  } @else if (artistProfileError) {
+    <p role="alert">Der Steckbrief konnte nicht geladen werden.</p>
+  } @else {
+    <p role="status">Steckbrief wird geladen …</p>
+  }
+  <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
+}</div></div></section></div>}</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer>`})
 class App {
+ readonly artistProfileFields = artistFields;
+ artistProfile: Record<string, string | null> | null = null;
+ artistProfileError = false;
+ private artistProfileRequest?: import('rxjs').Subscription;
  sizeFilter = '';
  maxPrice: number | null = null;
  private listRequest?: import('rxjs').Subscription;
@@ -254,11 +312,28 @@ class App {
    return !!this.user?.roles?.some((entry: {authority: string}) => entry.authority === 'ROLE_' + role);
  }
 
- select(item: unknown): void {
+ select(item: {artworkId?: number; artistId?: number}): void {
+   this.artistProfileRequest?.unsubscribe();
+   this.artistProfile = null;
+   this.artistProfileError = false;
    this.selected = item;
    this.rentFrom = '';
    this.rentThrough = '';
    this.rentalError = '';
+   if (item.artworkId == null && item.artistId != null) {
+     this.artistProfileRequest = this.http.get<Record<string, string | null>>('/api/public/artists/' + item.artistId)
+       .pipe(takeUntilDestroyed(this.destroyRef))
+       .subscribe({
+         next: profile => this.artistProfile = profile,
+         error: () => this.artistProfileError = true
+       });
+   }
+ }
+
+ closeDetails(): void {
+   this.artistProfileRequest?.unsubscribe();
+   this.artistProfile = null;
+   this.selected = null;
  }
 
  addToCart(item: {artworkId: number; title: string; price: number; rentPrice: number}, type: OrderType): void {
@@ -578,11 +653,11 @@ class App {
    this.endSession();
  }
  openRegister(){this.page='register';this.draft={};this.confirmation='';this.fields=[{key:'username',label:'Benutzername',required:true},{key:'email',label:'E-Mail',type:'email',required:true},{key:'password',label:'Passwort',type:'password',required:true},...this.personalFields(),{key:'street',label:'Straße',required:true},{key:'houseNumber',label:'Hausnummer',required:true},{key:'zipCode',label:'Postleitzahl',type:'number',required:true},{key:'city',label:'Ort',required:true},{key:'country',label:'Land',required:true}];}
- personalFields(forArtist = false): Field[] {
+ personalFields(): Field[] {
    return [
-     {key:'firstname', label:'Vorname', required:!forArtist},
+     {key:'firstname', label:'Vorname', required:true},
      {key:'lastname', label:'Nachname', required:true},
-     {key:'birthdate', label:'Geburtsdatum', type:'date', required:!forArtist},
+     {key:'birthdate', label:'Geburtsdatum', type:'date', required:true},
      {key:'phoneNumber', label:'Telefon'}
    ];
  }
@@ -594,7 +669,14 @@ class App {
    });
    return;
  }
- this.kind=this.page;this.page='edit';this.draft=item?{...item}:{availabilityStatus:'BOTH',artistId:null};if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}this.editId=item?(item.artworkId||item.artistId):null;this.file=null;this.error='';this.fields=this.kind==='artists'?[...this.personalFields(true),{key:'bio',label:'Biografie'}]:[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Mietpreis',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
+ this.kind=this.page;this.page='edit';this.draft=item?{...item}:{availabilityStatus:'BOTH',artistId:null};this.editId=item?(item.artworkId||item.artistId):null;this.file=null;this.error='';
+ if (this.kind === 'artists') {
+   this.draft = {...this.draft, ...item?.profile, contactPublic: item?.profile?.contactPublic ?? false};
+   this.fields = artistFields;
+   return;
+ }
+ if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}
+ this.fields=[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Mietpreis',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
  selectFile(event:Event){this.file=(event.target as HTMLInputElement).files?.[0]||null;if(this.file&&this.file.size>5*1024*1024){this.error='Das Bild darf maximal 5 MB groß sein.';this.file=null;}}
  openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
  openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
@@ -611,7 +693,13 @@ class App {
  openPasswordHelp(view: 'password-help' | 'registration-confirmation' = 'password-help'){this.page=view;this.draft={};this.fields=[{key:'email',label:'Registrierte E-Mail-Adresse',type:'email',required:true}];}
  save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.busy=true;const url=this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile';this.http.put(url,this.draft).subscribe({next:()=>{this.busy=false;this.message='Änderungen gespeichert.';},error:()=>{this.busy=false;this.error='Änderung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}if(this.page==='register' && String(this.draft.password||'').length<8){this.error='Das Passwort muss mindestens 8 Zeichen enthalten.';return;}if(this.page==='register'&&this.draft.password!==this.confirmation){this.error='Die Passwörter stimmen nicht überein.';return;}this.busy=true;
  if(this.page==='register'){this.http.post('/api/public/register',this.draft).subscribe({next:()=>{this.busy=false;this.draft={};this.page='login';this.message='Registrierung gespeichert. Bestätige dein Konto über den Link in der E-Mail.';},error:()=>{this.busy=false;this.error='Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}
- const data=new FormData();for(const f of this.fields)if(this.draft[f.key]!=null)data.append(f.key,String(this.draft[f.key]));if(this.kind==='artworks'){data.append('artistId',String(this.draft.artistId));data.append('availabilityStatus',this.draft.availabilityStatus);}if(this.draft.techniqueName){data.append('createTechniqueDto.name',this.draft.techniqueName);String(this.draft.materialNames||'').split(',').map(v=>v.trim()).filter(Boolean).forEach((v,i)=>data.append('createTechniqueDto.createMaterialDtoList['+i+'].name',v));}if(this.file)data.append('createImageDto.image',this.file);
+ const data = new FormData();
+ for (const field of this.fields) {
+   const value = this.draft[field.key];
+   if (value != null) data.append(field.profile ? 'profile.' + field.key : field.key, String(value));
+ }
+ if (this.kind === 'artists' && this.admin) data.append('profile.contactPublic', String(this.draft.contactPublic));
+ if(this.kind==='artworks'){data.append('artistId',String(this.draft.artistId));data.append('availabilityStatus',this.draft.availabilityStatus);}if(this.draft.techniqueName){data.append('createTechniqueDto.name',this.draft.techniqueName);String(this.draft.materialNames||'').split(',').map(v=>v.trim()).filter(Boolean).forEach((v,i)=>data.append('createTechniqueDto.createMaterialDtoList['+i+'].name',v));}if(this.file)data.append('createImageDto.image',this.file);
  const url='/api/admin/'+this.kind+(this.editId?'/'+this.editId:'');this.http.request(this.editId?'PUT':'POST',url,{body:data}).subscribe({next:()=>{this.message='Eintrag gespeichert.';this.load(this.kind);},error:()=>{this.busy=false;this.error='Speichern fehlgeschlagen. Bitte prüfen Sie Ihre Angaben und Berechtigungen.';}});}
  remove(item:any){if(!confirm('Diesen Eintrag wirklich löschen?'))return;this.http.delete('/api/admin/'+this.page+'/'+(item.artworkId||item.artistId)).subscribe({next:()=>this.load(this.page),error:()=>this.error='Löschen nicht möglich. Der Eintrag wird möglicherweise noch verwendet.'});}
 }
