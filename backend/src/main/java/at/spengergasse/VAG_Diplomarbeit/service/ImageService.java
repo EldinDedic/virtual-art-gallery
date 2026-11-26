@@ -59,10 +59,16 @@ public class ImageService {
 
     public record GalleryImage(Resource resource, MediaType type, String etag) {}
 
-    public GalleryImage publicGalleryImage(long id) throws IOException {
+    public GalleryImage publicGalleryImage(long id, boolean preview) throws IOException {
         String storedPath = imageRepository.findGalleryImagePath(id)
                 .orElseThrow(() -> new IOException("Image is unavailable"));
         Resource image = resolveImage(storedPath);
+        if (preview && image instanceof FileSystemResource file) {
+            Path thumbnail = thumbnailPath(file.getFile().toPath());
+            if (Files.isRegularFile(thumbnail, LinkOption.NOFOLLOW_LINKS)) {
+                image = new FileSystemResource(thumbnail);
+            }
+        }
         byte[] prefix;
         try (var input = image.getInputStream()) {
             prefix = input.readNBytes(8);
@@ -150,13 +156,26 @@ public class ImageService {
         String fileName = prefix + "_" + java.util.UUID.randomUUID() + ".image";
         Path filePath = storedImage(fileName);
         Files.createDirectories(filePath.getParent());
-        try (var input = file.getInputStream()) {
-            Files.copy(input, filePath);
+        Path thumbnail = thumbnailPath(filePath);
+        try {
+            try (var input = file.getInputStream()) {
+                Files.copy(input, filePath);
+            }
+            if (!"newsletter".equals(prefix)) {
+                GalleryThumbnail.writeIfSmaller(filePath, thumbnail);
+            }
+        } catch (IOException | RuntimeException error) {
+            deleteQuietly(thumbnail);
+            deleteQuietly(filePath);
+            throw error;
         }
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCompletion(int status) {
-                    if (status != STATUS_COMMITTED) deleteQuietly(filePath);
+                    if (status != STATUS_COMMITTED) {
+                        deleteQuietly(thumbnail);
+                        deleteQuietly(filePath);
+                    }
                 }
             });
         }
@@ -176,12 +195,19 @@ public class ImageService {
             var path = file.getFile().toPath();
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override public void afterCommit() { deleteQuietly(path); }
+                    @Override public void afterCommit() {
+                        deleteQuietly(thumbnailPath(path));
+                        deleteQuietly(path);
+                    }
                 });
             }
         } catch (IOException missingImage) {
             // No stored file needs to be removed.
         }
+    }
+
+    private Path thumbnailPath(Path original) {
+        return original.getParent().resolve("thumbnails").resolve(original.getFileName() + ".jpg");
     }
 
     private void deleteQuietly(Path path) {

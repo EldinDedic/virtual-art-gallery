@@ -23,8 +23,17 @@ public class GalleryImageController {
 
     @GetMapping("/api/public/gallery-images/{id}")
     public ResponseEntity<Resource> image(@PathVariable long id, WebRequest request) {
+        return image(id, request, false);
+    }
+
+    @GetMapping("/api/public/gallery-images/{id}/thumbnail")
+    public ResponseEntity<Resource> thumbnail(@PathVariable long id, WebRequest request) {
+        return image(id, request, true);
+    }
+
+    private ResponseEntity<Resource> image(long id, WebRequest request, boolean preview) {
         try {
-            var image = images.publicGalleryImage(id);
+            var image = images.publicGalleryImage(id, preview);
             if (request.checkNotModified(image.etag())) {
                 return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
                         .cacheControl(CACHE).eTag(image.etag()).build();

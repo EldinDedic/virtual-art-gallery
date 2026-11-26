@@ -38,3 +38,4 @@ backup/
 
 # Originalbilder mit ungeklärten Nutzungsrechten bleiben lokal.
 /backend/src/main/resources/static/icons/
+/frontend/public/assets/vag/

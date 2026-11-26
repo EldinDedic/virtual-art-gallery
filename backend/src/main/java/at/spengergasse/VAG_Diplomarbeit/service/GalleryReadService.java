@@ -84,6 +84,7 @@ public class GalleryReadService {
         return ResponseImageDto.builder()
                 .imageId(imageId)
                 .imageUrl("/api/public/gallery-images/" + imageId)
+                .thumbnailUrl("/api/public/gallery-images/" + imageId + "/thumbnail")
                 .build();
     }
 }

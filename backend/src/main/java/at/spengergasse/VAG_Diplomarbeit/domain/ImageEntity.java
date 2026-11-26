@@ -29,8 +29,4 @@ public class ImageEntity {
 
     @OneToOne(mappedBy = "imageEntity")
     private Artist artist;
-
-    
-    @Column  // Optional: Ensures large image storage
-    private byte[] imageData;  //
 }

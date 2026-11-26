@@ -25,7 +25,12 @@ class GalleryIntegrationTests {
 
  @Test void publicImagesUseCacheAndInvalidUploadsAreRejected() throws Exception {
    var output = new java.io.ByteArrayOutputStream();
-   javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8,8,java.awt.image.BufferedImage.TYPE_INT_RGB), "png", output);
+   var source = new java.awt.image.BufferedImage(800, 400, java.awt.image.BufferedImage.TYPE_INT_RGB);
+   var random = new java.util.Random(178);
+   for (int y = 0; y < source.getHeight(); y++) {
+       for (int x = 0; x < source.getWidth(); x++) source.setRGB(x, y, random.nextInt());
+   }
+   javax.imageio.ImageIO.write(source, "png", output);
    var valid = new org.springframework.mock.web.MockMultipartFile("createImageDto.image", "fixture.png", "image/png", output.toByteArray());
    var created = mvc.perform(multipart("/api/admin/artists").file(valid).with(user("editor").roles("EMPLOYEE"))
            .param("firstname","Demo").param("lastname","Kunst").param("birthdate","1990-01-01"))
@@ -33,7 +38,17 @@ class GalleryIntegrationTests {
    var imageId = json.readTree(created.getResponse().getContentAsString()).path("imageEntity").path("imageId").asLong();
    var path = "/api/public/gallery-images/" + imageId;
    var image = mvc.perform(get(path)).andExpect(status().isOk())
-       .andExpect(content().contentType("image/png")).andReturn();
+       .andExpect(content().contentType("image/png")).andExpect(content().bytes(output.toByteArray())).andReturn();
+   var thumbnail = mvc.perform(get(path + "/thumbnail")).andExpect(status().isOk())
+       .andExpect(content().contentType("image/jpeg")).andReturn().getResponse();
+   var preview = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(thumbnail.getContentAsByteArray()));
+   org.junit.jupiter.api.Assertions.assertEquals(640, preview.getWidth());
+   org.junit.jupiter.api.Assertions.assertEquals(320, preview.getHeight());
+   mvc.perform(get(path + "/thumbnail").header("If-None-Match", image.getResponse().getHeader("ETag")))
+       .andExpect(status().isOk());
+   mvc.perform(get(path + "/thumbnail").header("If-None-Match", thumbnail.getHeader("ETag")))
+       .andExpect(status().isNotModified());
+   mvc.perform(get("/api/public/gallery-images/2147483647/thumbnail")).andExpect(status().isNotFound());
    mvc.perform(get(path).header("If-None-Match", image.getResponse().getHeader("ETag")))
        .andExpect(status().isNotModified());
    var invalid = new org.springframework.mock.web.MockMultipartFile("createImageDto.image", "invalid.png", "image/png", new byte[]{1,2,3});
