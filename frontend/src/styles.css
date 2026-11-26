@@ -5,6 +5,7 @@ header,footer{background:#b2899f;color:#171717}header button{background:transpar
 header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-content:flex-end;gap:4px}header nav button{padding:10px}main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}article{min-width:0}img{max-width:100%}footer{width:100%}@media(max-width:1000px){header nav{justify-content:flex-start;flex-basis:100%}}
 
 .gallery-filters { display: flex; flex-wrap: wrap; gap: 1rem; }
+button + .gallery-filters { margin-block-start: 1rem; }
 .gallery-filters label { flex: 1 1 12rem; }
 .order-actions { margin-top: 1rem; }
 .order-actions button { margin-bottom: .5rem; }
