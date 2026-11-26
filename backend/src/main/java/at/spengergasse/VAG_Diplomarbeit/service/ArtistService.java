@@ -3,6 +3,7 @@ package at.spengergasse.VAG_Diplomarbeit.service;
 
 
 import at.spengergasse.VAG_Diplomarbeit.domain.ImageEntity;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtistProfile;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.CreateArtistDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ResponseArtistDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.UpdateArtistDto;
@@ -14,12 +15,15 @@ import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -41,9 +45,9 @@ public class ArtistService {
                 .firstname(createArtistDto.getFirstname())
                 .lastname(createArtistDto.getLastname())
                 .birthdate(createArtistDto.getBirthdate())
-                .phoneNumber(createArtistDto.getPhoneNumber())
                 .bio(createArtistDto.getBio())
                 .build();
+        updateProfile(artist, createArtistDto.getProfile(), createArtistDto.getPhoneNumber());
 
         artistRepository.save(artist);
 
@@ -98,6 +102,7 @@ public class ArtistService {
                 .birthdate(artist.getBirthdate())
                 .phoneNumber(artist.getPhoneNumber())
                 .bio(artist.getBio())
+                .profile(artist.getProfile())
                 //.companyName(artist.getCompanyName())
                 //.studioName(artist.getStudioName())
                 .imageEntity(responseImageDto)
@@ -120,11 +125,11 @@ public class ArtistService {
 
         Artist artist= HelpMethods.getEntityFromOptional(artistRepository.findById(updateArtistDto.getId()));
 
+        updateProfile(artist, updateArtistDto.getProfile(), updateArtistDto.getPhoneNumber());
         artist.setFirstname(updateArtistDto.getFirstname());
         artist.setLastname(updateArtistDto.getLastname());
         artist.setBirthdate(updateArtistDto.getBirthdate());
         artist.setBio(updateArtistDto.getBio());
-        artist.setPhoneNumber(updateArtistDto.getPhoneNumber());
 
         var updateImage = updateArtistDto.getUpdateImageDto();
         if (updateImage != null && updateImage.getImage() != null) {
@@ -140,6 +145,25 @@ public class ArtistService {
         return fromEntityToDTO(artist);
     }
 
+    private void updateProfile(Artist artist, ArtistProfile submitted, String phoneNumber) {
+        ArtistProfile current = artist.getProfile();
+        ArtistProfile next = submitted == null ? current : submitted;
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean admin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
+        if (submitted == null || !admin) {
+            if (submitted != null && submitted.isContactPublic()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
+            // Approval applies to the contact values that an administrator approved.
+            next.setContactPublic(current.isContactPublic()
+                    && Objects.equals(current.getEmail(), next.getEmail())
+                    && Objects.equals(artist.getPhoneNumber(), phoneNumber));
+        }
+        artist.setProfile(next);
+        artist.setPhoneNumber(phoneNumber);
+    }
 }
 
 

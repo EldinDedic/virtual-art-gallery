@@ -1,5 +1,6 @@
 package at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs;
 
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtistProfile;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.UpdateImageDto;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
@@ -24,6 +25,7 @@ public class UpdateArtistDto {
     private String phoneNumber;
 
     private String bio;
+    private ArtistProfile profile;
 
     private String companyName;
 

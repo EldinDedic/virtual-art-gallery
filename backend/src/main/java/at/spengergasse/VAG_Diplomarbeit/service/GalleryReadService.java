@@ -1,6 +1,7 @@
 package at.spengergasse.VAG_Diplomarbeit.service;
 
 import at.spengergasse.VAG_Diplomarbeit.domain.Artist;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.PublicArtistProfileDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ResponseArtistDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.MaterialDTO.ResponseMaterialDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
@@ -11,8 +12,10 @@ import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository.GalleryArtwork;
 import at.spengergasse.VAG_Diplomarbeit.repository.TechniqueRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,19 @@ public class GalleryReadService {
 
     public List<ResponseArtistDto> artists() {
         return artists.findGalleryArtists().stream().map(this::artist).toList();
+    }
+
+    public PublicArtistProfileDto artistProfile(long artistId) {
+        Artist artist = artists.findById(artistId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var profile = artist.getProfile();
+        boolean contactPublic = profile.isContactPublic();
+        return new PublicArtistProfileDto(artist.getFirstname(), artist.getLastname(),
+                contactPublic ? artist.getPhoneNumber() : null, contactPublic ? profile.getEmail() : null,
+                artist.getBirthdate(), profile.getBirthPlace(), profile.getDeathDate(), profile.getDeathPlace(),
+                profile.getMainResidence(), profile.getNationality(), profile.getOccupation(), profile.getArtMovement(),
+                profile.getArtStyle(), profile.getPreferredSubjects(), profile.getPaintingTechniques(),
+                profile.getActivePeriod(), artist.getBio());
     }
 
     private List<ResponseArtworkDto> artworkViews(List<GalleryArtwork> rows) {

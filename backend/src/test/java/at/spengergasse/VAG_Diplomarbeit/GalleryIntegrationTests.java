@@ -7,6 +7,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
@@ -21,6 +23,77 @@ class GalleryIntegrationTests {
  mvc.perform(post("/api/admin/artworks").with(user("admin").roles("ADMIN")).param("title","Testwerk").param("artistId",id).param("availabilityStatus","BOTH").param("price","50").param("rentPrice","5").param("createTechniqueDto.name","Öl").param("createTechniqueDto.createMaterialDtoList[0].name","Leinwand")).andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Testwerk"));
  mvc.perform(get("/api/public/artists/"+id+"/artworks")).andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Testwerk")).andExpect(jsonPath("$[0].artistName").value("Ada Updated")).andExpect(jsonPath("$[0].responseTechniqueDto.name").value("Öl"));
  mvc.perform(delete("/api/admin/artists/"+id).with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+ }
+
+ @Test void artistProfileKeepsContactsPrivateUntilAdminApproval() throws Exception {
+   var created = mvc.perform(artistProfileForm(post("/api/admin/artists"), "Private Group", false)
+       .with(user("admin").roles("ADMIN")))
+       .andExpect(status().isOk()).andReturn();
+   var id = json.readTree(created.getResponse().getContentAsString()).path("artistId").asText();
+   var publicPath = "/api/public/artists/" + id;
+   var adminPath = "/api/admin/artists/" + id;
+
+   mvc.perform(get(adminPath)).andExpect(status().isUnauthorized());
+   mvc.perform(get(adminPath).with(user("admin").roles("ADMIN")))
+       .andExpect(status().isOk())
+       .andExpect(jsonPath("$.phoneNumber").value("000-0100"))
+       .andExpect(jsonPath("$.profile.email").value("atelier@example.invalid"))
+       .andExpect(jsonPath("$.profile.contactPublic").value(false));
+   mvc.perform(get(publicPath))
+       .andExpect(status().isOk())
+       .andExpect(header().string("Cache-Control", containsString("no-store")))
+       .andExpect(jsonPath("$.phoneNumber").doesNotExist())
+       .andExpect(jsonPath("$.email").doesNotExist())
+       .andExpect(jsonPath("$.birthdate").value("1890-01-02"))
+       .andExpect(jsonPath("$.deathDate").value("1970-01-02"))
+       .andExpect(jsonPath("$.birthPlace").value("Beispielstadt"))
+       .andExpect(jsonPath("$.paintingTechniques").value("Öl\nAquarell"))
+       .andExpect(jsonPath("$.artMovement").value("Private Group"));
+   mvc.perform(get("/api/public/artists"))
+       .andExpect(status().isOk())
+       .andExpect(jsonPath("$[0].profile").doesNotHaveJsonPath())
+       .andExpect(jsonPath("$[0].phoneNumber").doesNotExist());
+
+   mvc.perform(artistProfileForm(put(adminPath), "Public Group", true).with(user("admin").roles("ADMIN")))
+       .andExpect(status().isOk());
+   mvc.perform(get(publicPath).with(user("customer").roles("CUSTOMER")))
+       .andExpect(status().isOk())
+       .andExpect(jsonPath("$.phoneNumber").value("000-0100"))
+       .andExpect(jsonPath("$.email").value("atelier@example.invalid"))
+       .andExpect(jsonPath("$.artMovement").value("Public Group"));
+
+   mvc.perform(put(adminPath).with(user("editor").roles("EMPLOYEE"))
+       .param("lastname", "Fixture").param("phoneNumber", "000-0200"))
+       .andExpect(status().isOk())
+       .andExpect(jsonPath("$.profile.email").value("atelier@example.invalid"))
+       .andExpect(jsonPath("$.profile.contactPublic").value(false));
+   mvc.perform(get(publicPath))
+       .andExpect(status().isOk())
+       .andExpect(jsonPath("$.phoneNumber").doesNotExist())
+       .andExpect(jsonPath("$.email").doesNotExist());
+   mvc.perform(get("/api/public/artists/2147483647")).andExpect(status().isNotFound());
+ }
+
+ @Test void artistProfileRejectsInvalidEmailAndEmployeeApproval() throws Exception {
+   mvc.perform(post("/api/admin/artists").with(user("admin").roles("ADMIN"))
+       .param("lastname", "Fixture").param("profile.email", "invalid"))
+       .andExpect(status().isBadRequest());
+   mvc.perform(post("/api/admin/artists").with(user("editor").roles("EMPLOYEE"))
+       .param("lastname", "Fixture").param("profile.contactPublic", "true"))
+       .andExpect(status().isForbidden());
+ }
+
+ private MockHttpServletRequestBuilder artistProfileForm(MockHttpServletRequestBuilder request,
+                                                         String movement, boolean contactPublic) {
+   return request.param("firstname", "Ada").param("lastname", "Fixture")
+       .param("phoneNumber", "000-0100").param("birthdate", "1890-01-02")
+       .param("bio", "Fiktive Biografie für den Integrationstest.")
+       .param("profile.email", "atelier@example.invalid")
+       .param("profile.contactPublic", Boolean.toString(contactPublic))
+       .param("profile.birthPlace", "Beispielstadt")
+       .param("profile.deathDate", "1970-01-02")
+       .param("profile.artMovement", movement)
+       .param("profile.paintingTechniques", "Öl\nAquarell");
  }
 
  @Test void publicImagesUseCacheAndInvalidUploadsAreRejected() throws Exception {

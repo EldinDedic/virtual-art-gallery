@@ -1,7 +1,8 @@
 package at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs;
 
-import at.spengergasse.VAG_Diplomarbeit.domain.ImageEntity;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtistProfile;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.*;
 
 
@@ -21,6 +22,9 @@ public class ResponseArtistDto {
     private LocalDate birthdate;
     private String phoneNumber;
     private String bio;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private ArtistProfile profile;
 
     private ResponseImageDto imageEntity;
 

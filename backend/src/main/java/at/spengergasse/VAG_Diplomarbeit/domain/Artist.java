@@ -33,6 +33,10 @@ public class Artist {
 
     private String bio;
 
+    @Embedded
+    @Builder.Default
+    private ArtistProfile profile = new ArtistProfile();
+
 
     @OneToMany (mappedBy = "artist", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     private List<Artwork> artworkList;

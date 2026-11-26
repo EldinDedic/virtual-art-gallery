@@ -16,7 +16,7 @@ public class ManagementController {
  @GetMapping("/artists/{id}") Object artistDetails(@PathVariable Long id)throws Exception{return artists.getArtist(id);}
  @PostMapping("/artists") @Transactional(rollbackOn = Exception.class) Object createArtist(@Valid @ModelAttribute CreateArtistDto dto)throws Exception{return artists.createArtist(dto);}
  @PutMapping("/artists/{id}") @Transactional(rollbackOn = Exception.class) Object updateArtist(@PathVariable Long id,@Valid @ModelAttribute CreateArtistDto dto)throws Exception{
- return artists.updateArtist(UpdateArtistDto.builder().id(id).firstname(dto.getFirstname()).lastname(dto.getLastname()).birthdate(dto.getBirthdate()).phoneNumber(dto.getPhoneNumber()).bio(dto.getBio()).updateImageDto(dto.getCreateImageDto()==null?null:at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.UpdateImageDto.builder().image(dto.getCreateImageDto().getImage()).build()).build());
+ return artists.updateArtist(UpdateArtistDto.builder().id(id).firstname(dto.getFirstname()).lastname(dto.getLastname()).birthdate(dto.getBirthdate()).phoneNumber(dto.getPhoneNumber()).bio(dto.getBio()).profile(dto.getProfile()).updateImageDto(dto.getCreateImageDto()==null?null:at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.UpdateImageDto.builder().image(dto.getCreateImageDto().getImage()).build()).build());
  }
  @DeleteMapping("/artists/{id}") void deleteArtist(@PathVariable Long id){artists.deleteArtist(id);}
  @PostMapping("/artworks") @Transactional(rollbackOn = Exception.class) Object createArtwork(@Valid @ModelAttribute CreateArtworkDto dto)throws Exception{return artworks.createArtwork(dto);}
