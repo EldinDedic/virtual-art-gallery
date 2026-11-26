@@ -574,7 +574,14 @@ class App {
    this.endSession();
  }
  openRegister(){this.page='register';this.draft={};this.confirmation='';this.fields=[{key:'username',label:'Benutzername',required:true},{key:'email',label:'E-Mail',type:'email',required:true},{key:'password',label:'Passwort',type:'password',required:true},...this.personalFields(),{key:'street',label:'Straße',required:true},{key:'houseNumber',label:'Hausnummer',required:true},{key:'zipCode',label:'Postleitzahl',type:'number',required:true},{key:'city',label:'Ort',required:true},{key:'country',label:'Land',required:true}];}
- personalFields():Field[]{return [{key:'firstname',label:'Vorname',required:true},{key:'lastname',label:'Nachname',required:true},{key:'birthdate',label:'Geburtsdatum',type:'date',required:true},{key:'phoneNumber',label:'Telefon'}];}
+ personalFields(forArtist = false): Field[] {
+   return [
+     {key:'firstname', label:'Vorname', required:!forArtist},
+     {key:'lastname', label:'Nachname', required:true},
+     {key:'birthdate', label:'Geburtsdatum', type:'date', required:!forArtist},
+     {key:'phoneNumber', label:'Telefon'}
+   ];
+ }
  edit(item?:any, detailsLoaded=false){
  if(item && this.page==='artists' && !detailsLoaded){
    this.http.get('/api/admin/artists/'+item.artistId).subscribe({
@@ -583,7 +590,7 @@ class App {
    });
    return;
  }
- this.kind=this.page;this.page='edit';this.draft=item?{...item}:{availabilityStatus:'BOTH',artistId:null};if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}this.editId=item?(item.artworkId||item.artistId):null;this.file=null;this.error='';this.fields=this.kind==='artists'?[...this.personalFields(),{key:'bio',label:'Biografie'}]:[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Mietpreis',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
+ this.kind=this.page;this.page='edit';this.draft=item?{...item}:{availabilityStatus:'BOTH',artistId:null};if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}this.editId=item?(item.artworkId||item.artistId):null;this.file=null;this.error='';this.fields=this.kind==='artists'?[...this.personalFields(true),{key:'bio',label:'Biografie'}]:[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Mietpreis',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
  selectFile(event:Event){this.file=(event.target as HTMLInputElement).files?.[0]||null;if(this.file&&this.file.size>5*1024*1024){this.error='Das Bild darf maximal 5 MB groß sein.';this.file=null;}}
  openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
  openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}

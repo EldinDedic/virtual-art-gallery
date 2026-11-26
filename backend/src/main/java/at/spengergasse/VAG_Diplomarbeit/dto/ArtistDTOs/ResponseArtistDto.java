@@ -26,7 +26,7 @@ public class ResponseArtistDto {
 
 
 
-    public String getFullName(){
-        return getFirstname() + " " + getLastname();
+    public String getFullName() {
+        return (java.util.Objects.toString(firstname, "") + " " + java.util.Objects.toString(lastname, "")).strip();
     }
 }

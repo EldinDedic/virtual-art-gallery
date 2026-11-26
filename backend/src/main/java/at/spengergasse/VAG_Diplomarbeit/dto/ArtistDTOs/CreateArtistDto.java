@@ -20,7 +20,7 @@ public class CreateArtistDto {
 
     private Long artistId;
 
-    @NotBlank @Size(max = 255)
+    @Size(max = 255)
     private String firstname;
 
     @NotBlank @Size(max = 255)

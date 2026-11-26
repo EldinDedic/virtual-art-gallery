@@ -48,7 +48,7 @@ public class Artist {
     private ImageEntity imageEntity;
 
     public String getImageEntity() {
-        return this.imageEntity.getImgPath();
+        return imageEntity == null ? null : imageEntity.getImgPath();
     }
 
     public Long getImageId() {

@@ -1,5 +1,6 @@
 package at.spengergasse.VAG_Diplomarbeit;
 
+import at.spengergasse.VAG_Diplomarbeit.catalog.OriginalCatalogV8;
 import at.spengergasse.VAG_Diplomarbeit.domain.Artist;
 import at.spengergasse.VAG_Diplomarbeit.domain.Artwork;
 import at.spengergasse.VAG_Diplomarbeit.domain.AvailabilityStatus;
@@ -104,7 +105,11 @@ public class DemoDataInitializer implements CommandLineRunner {
             news.save(null, new NewsService.Input("Kunstwerke der Virtual Art Gallery",
                     "Entdecke die Werke der lokalen VAG-Beispielsammlung.", true));
         }
-        log.info("Originalkatalog mit 5 Künstlerporträts und 15 Kunstwerkbildern übernommen.");
+        artworks.flush();
+        if (!OriginalCatalogV8.enrich(database)) {
+            throw new IllegalStateException("Das importierte Demo-Schema entspricht nicht dem Originalkatalog.");
+        }
+        log.info("Originalkatalog mit 15 Kunstwerkbildern und Museumsdaten übernommen.");
     }
 
     private boolean isSyntheticCatalog(List<Artist> savedArtists, List<Artwork> savedArtworks) {

@@ -85,9 +85,10 @@ public class ArtistService {
 
     private ResponseArtistDto fromEntityToDTO(Artist artist) throws IOException {
 
-        ResponseImageDto responseImageDto=ResponseImageDto.builder()
-                .imageId(artist.getImageId())
-                .image(imageService.takeImage(artist.getImageId()))
+        Long imageId = artist.getImageId();
+        ResponseImageDto responseImageDto = imageId == null ? null : ResponseImageDto.builder()
+                .imageId(imageId)
+                .image(imageService.takeImage(imageId))
                 .build();
 
         return ResponseArtistDto.builder()
@@ -119,25 +120,19 @@ public class ArtistService {
 
         Artist artist= HelpMethods.getEntityFromOptional(artistRepository.findById(updateArtistDto.getId()));
 
-        String defaultImagePath = Paths.get(defaultImagerelativ).toAbsolutePath().normalize().toString();
-
         artist.setFirstname(updateArtistDto.getFirstname());
         artist.setLastname(updateArtistDto.getLastname());
         artist.setBirthdate(updateArtistDto.getBirthdate());
         artist.setBio(updateArtistDto.getBio());
         artist.setPhoneNumber(updateArtistDto.getPhoneNumber());
 
-        if (updateArtistDto.getUpdateImageDto()!=null) {
-            if (!imageService.isImageSame(updateArtistDto.getUpdateImageDto().getImage(), imageService.takeImage(artist.getImageId()))) {
-                String imagePath;
-                if (updateArtistDto.getUpdateImageDto() != null) {
-                    imagePath = imageService.saveFile(updateArtistDto.getUpdateImageDto().getImage(), "artist");
-                } else {
-                    imagePath = defaultImagePath;
-                }
-                ImageEntity imageEntity = imageService.saveNewImagePathForAritst(imagePath, artist);
-
-                artist.setImageEntity(imageEntity);
+        var updateImage = updateArtistDto.getUpdateImageDto();
+        if (updateImage != null && updateImage.getImage() != null) {
+            Long imageId = artist.getImageId();
+            byte[] currentImage = imageId == null ? null : imageService.takeImage(imageId);
+            if (!imageService.isImageSame(updateImage.getImage(), currentImage)) {
+                String imagePath = imageService.saveFile(updateImage.getImage(), "artist");
+                artist.setImageEntity(imageService.saveNewImagePathForAritst(imagePath, artist));
             }
         }
         artistRepository.save(artist);
