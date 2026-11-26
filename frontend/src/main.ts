@@ -152,7 +152,36 @@ interface GalleryImage {
       <option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option>
     </select></label>
   </div>
-}<section class="grid">@for(item of filtered;track item.artworkId ?? item.artistId){<article><button class="image-button" (click)="select(item)" aria-label="Details ansehen"><img loading="lazy" decoding="async" [src]="picture(item, true)" (error)="useImageFallback($event, item)" [alt]="item.title || item.fullName"></button><h2>{{item.title || item.fullName}}</h2><p>{{item.description || item.bio}}</p>@if(item.price!=null){<p>{{item.price | currency:'EUR'}} · Miete {{item.rentPrice | currency:'EUR'}}</p><p>{{item.size}} · {{item.availabilityStatus}}</p>}@else{<button (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>}@if(staff){<div class="actions"><button (click)="edit(item)">Bearbeiten</button><button (click)="remove(item)">Löschen</button></div>}</article>}</section>@if(!filtered.length){<p>{{busy?'Daten werden geladen …':'Keine passenden Einträge vorhanden.'}}</p>}}
+}
+<section class="grid" [class.artist-grid]="page === 'artists'">
+  @for (item of filtered; track item.artworkId ?? item.artistId) {
+    <article>
+      <div>
+        <button class="image-button" (click)="select(item)" aria-label="Details ansehen">
+          <img loading="lazy" decoding="async" [src]="picture(item, true)"
+            (error)="useImageFallback($event, item)" [alt]="item.title || item.fullName">
+        </button>
+        <h2>{{item.title || item.fullName}}</h2>
+        <p>{{item.description || item.bio}}</p>
+      </div>
+      @if (item.price != null) {
+        <p>{{item.price | currency:'EUR'}} · Miete {{item.rentPrice | currency:'EUR'}}</p>
+        <p>{{item.size}} · {{item.availabilityStatus}}</p>
+      } @else {
+        <button class="artist-works-button" (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>
+      }
+      @if (staff) {
+        <div class="actions">
+          <button (click)="edit(item)">Bearbeiten</button>
+          <button (click)="remove(item)">Löschen</button>
+        </div>
+      }
+    </article>
+  }
+</section>
+@if (!filtered.length) {
+  <p>{{busy?'Daten werden geladen …':'Keine passenden Einträge vorhanden.'}}</p>
+}}
 @if(selected){<div class="detail-backdrop" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" aria-label="Details" (click)="$event.stopPropagation()"><button (click)="closeDetails()">Schließen</button><div class="detail-body"><img [src]="picture(selected)" (error)="useImageFallback($event, selected)" [alt]="selected.title || selected.fullName"><div><h2>{{selected.title || selected.fullName}}</h2>
 @if (selected.artworkId != null) {
   <p>Künstler: {{selected.artistName || 'Unbekannt'}}</p>
