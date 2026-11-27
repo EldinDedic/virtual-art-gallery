@@ -185,8 +185,8 @@ interface GalleryImage {
         <div class="artwork-card-availability">
           <p><strong>Verfügbarkeit:</strong></p>
           <div class="artwork-card-options">
-            @if (canBuy) { <button type="button" (click)="select(item)">Kaufen</button> }
             @if (canRent) { <button type="button" (click)="select(item)">Mieten</button> }
+            @if (canBuy) { <button type="button" (click)="select(item)">Kaufen</button> }
             @if (!canBuy && !canRent) { <p>Nicht verfügbar</p> }
           </div>
         </div>
