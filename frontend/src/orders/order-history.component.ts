@@ -56,6 +56,7 @@ export class OrderHistoryComponent {
   };
 
   statusLabel(status: string): string {
+    if (status === 'PROCESSION' && this.staff()) return 'Bezahlt';
     return this.labels[status] ?? status;
   }
 }
