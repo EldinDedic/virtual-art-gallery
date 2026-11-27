@@ -62,7 +62,7 @@ header nav button:focus-visible, header nav button:hover { background: #ffffff55
 .artist-profile dt { flex: 0 0 auto; font-weight: 600; }
 .artist-profile dd { margin: 0; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .artist-profile > .artist-profile-stacked { display: block; margin-block-start: .85rem; }
-.artist-contact-visibility { display: flex; align-items: flex-start; gap: .5rem; }
+.artist-contact-visibility { display: flex; align-items: flex-start; gap: .5rem; margin-block-end: 24px; }
 .artist-contact-visibility input { width: auto; margin: .15rem 0 0; }
 @media (max-width: 600px) {
   .detail-body, .artwork-detail .detail-body, .artist-detail .detail-body { grid-template-columns: minmax(0, 1fr); }
