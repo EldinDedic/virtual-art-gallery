@@ -10,6 +10,7 @@ import {tap} from 'rxjs';
 import {CheckoutComponent} from './orders/checkout.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
+import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {CartLine, CheckoutResult, OrderType, OrderView, StaffAction, TestOutcome} from './orders/order.model';
 const auth: HttpInterceptorFn = (request, next) => {
   const sessionToken = sessionStorage.getItem('vag-token');
@@ -60,7 +61,7 @@ interface GalleryImage {
   thumbnailUrl?: string;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent],template:`
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent],template:`
 <header><nav><button (click)="load('artworks')">Galerie</button><button (click)="openGallery('BUYING')">Kunst kaufen</button><button (click)="openGallery('RENTING')">Kunst leihen</button><button (click)="load('artists')">Künstler</button><button (click)="page='news'">Kunstnews</button><button (click)="openContact()">Kontakt</button>@if(user){<button (click)="openProfile()">Mein Profil</button>@if(customer){<button (click)="openCheckout()">Warenkorb ({{cart.length}})</button><button (click)="loadOrders(false)">Meine Bestellungen</button>}@if(staff){<button (click)="loadOrders(true)">Bestellungen verwalten</button>}@if(admin){<button (click)="loadAccounts()">Konten</button>}@if(staff){<button (click)="page='staff-news'">Kunstnews verwalten</button><button (click)="loadNewsletters()">Newsletter</button>}<span>{{user.username}}</span><button (click)="logout()">Abmelden</button>}@else{<button (click)="page='login'">Anmelden</button><button (click)="openRegister()">Registrieren</button>}</nav><div class="vag-brand"><img #brandLogo src="/assets/vag/VAG_LOGO.png" alt="" (error)="brandLogo.hidden = true"><strong>Virtual Art Gallery</strong></div></header>
 <main><h1>{{page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
@@ -116,6 +117,7 @@ interface GalleryImage {
     <p><strong>Datenschutzhinweis für die lokale VAG-Demo</strong> · Version Demo-1</p>
     <p>Verwende fiktive Namen, Adressen und E-Mail-Adressen. Zur Erprobung der Funktionen speichert die lokale Datenbank Angaben zu deinem Testkonto, deine Bestellungen und die Bestätigung dieses Hinweises.</p>
     <p>Passwörter werden als BCrypt-Hashes gespeichert. Der Browser hält die Anmeldesitzung im Sitzungsspeicher. Der lokale Test-Mailserver Mailpit nimmt Registrierungs-, Kontakt- und Reset-Nachrichten entgegen.</p>
+    <p>Die Werkdetails verwenden ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme zu speichern und wiederzuerkennen. Das Cookie gilt ein Jahr. Die Sternbewertungen werden ohne Kontozuordnung gespeichert. Öffentlich sichtbar sind der Durchschnitt und die Anzahl der Stimmen.</p>
     <p>Im Checkout wählst du einen Testausgang. Die Demo erfasst keine Karten- oder Bankdaten.</p>
   </section>
 }
@@ -213,7 +215,9 @@ interface GalleryImage {
 @let detailDescription = selected.description;
 @if (selected.artworkId != null && detailDescription && detailDescription.trim() !== 'Kunstwerk aus der Virtual Art Gallery Beispielsammlung.') {
   <p>{{detailDescription}}</p>
-}@if(selected.artworkId){<p>Entstehungsjahr: {{selected.creationDate}}</p><p>Maße: {{selected.size}}</p><p>Kaufpreis: {{selected.price|currency:'EUR'}} – Miete pro Monat {{selected.rentPrice|currency:'EUR'}}</p><p>Technik: {{selected.responseTechniqueDto?.name || 'Unbekannt'}}</p>@if(customer){
+}@if(selected.artworkId){<p>Entstehungsjahr: {{selected.creationDate}}</p><p>Maße: {{selected.size}}</p><p>Kaufpreis: {{selected.price|currency:'EUR'}} – Miete pro Monat {{selected.rentPrice|currency:'EUR'}}</p><p>Technik: {{selected.responseTechniqueDto?.name || 'Unbekannt'}}</p>
+  <vag-artwork-rating [artworkId]="selected.artworkId" />
+  @if(customer){
   <div class="order-actions">
     @if(selected.availabilityStatus==='BUYING'||selected.availabilityStatus==='BOTH'){
       <button (click)="addToCart(selected,'BUYING')">Zum Kauf in den Warenkorb</button>

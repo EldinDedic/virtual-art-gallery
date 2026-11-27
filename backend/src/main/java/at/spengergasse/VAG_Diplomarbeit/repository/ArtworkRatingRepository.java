@@ -1,0 +1,25 @@
+package at.spengergasse.VAG_Diplomarbeit.repository;
+
+import at.spengergasse.VAG_Diplomarbeit.domain.Artwork;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkRating;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ArtworkRatingSummary;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.Optional;
+import java.util.UUID;
+
+public interface ArtworkRatingRepository extends JpaRepository<ArtworkRating, Long> {
+    Optional<ArtworkRating> findByArtworkAndVisitorId(Artwork artwork, UUID visitorId);
+
+    @Query("""
+            select new at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ArtworkRatingSummary(
+                avg(rating.stars), count(rating.id),
+                max(case when rating.visitorId = :visitorId then rating.stars else null end))
+            from Artwork artwork
+            left join ArtworkRating rating on rating.artwork = artwork
+            where artwork.id = :artworkId
+            group by artwork.id
+            """)
+    Optional<ArtworkRatingSummary> findSummary(long artworkId, UUID visitorId);
+}
