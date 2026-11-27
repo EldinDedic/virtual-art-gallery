@@ -43,10 +43,10 @@ public interface ArtworkRepository extends JpaRepository<Artwork, Long> {
             left join a.technique technique
             """;
 
-    @Query(GALLERY_QUERY + "order by a.id")
+    @Query(GALLERY_QUERY + "order by a.id desc")
     List<GalleryArtwork> findGalleryArtworks();
 
-    @Query(GALLERY_QUERY + "where artist.artistId = :artistId order by a.id")
+    @Query(GALLERY_QUERY + "where artist.artistId = :artistId order by a.id desc")
     List<GalleryArtwork> findGalleryArtworksByArtist(long artistId);
 
     @Query("select a.id from Artwork a where a.artist.artistId = :artistId order by a.id")

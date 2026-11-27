@@ -45,6 +45,27 @@ class GalleryIntegrationTests {
  mvc.perform(delete("/api/admin/artists/"+id).with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
  }
 
+ @Test void galleryListsNewArtworksFirstIncludingWhenFilteredByArtist() throws Exception {
+   var artistId = imageTestArtist();
+   var otherArtistId = imageTestArtist();
+   var admin = user("admin").roles("ADMIN");
+   var titles = new String[]{"Altes Werk", "Anderer Künstler", "Neues Werk"};
+   var artistIds = new String[]{artistId, otherArtistId, artistId};
+   for (int index = 0; index < titles.length; index++) {
+       mvc.perform(post("/api/admin/artworks").with(admin)
+           .param("title", titles[index]).param("artistId", artistIds[index]).param("availabilityStatus", "BOTH"))
+           .andExpect(status().isOk());
+   }
+   mvc.perform(get("/api/public/artworks")).andExpect(status().isOk())
+       .andExpect(jsonPath("$[0].title").value(titles[2]))
+       .andExpect(jsonPath("$[1].title").value(titles[1]))
+       .andExpect(jsonPath("$[2].title").value(titles[0]));
+   mvc.perform(get("/api/public/artists/" + artistId + "/artworks")).andExpect(status().isOk())
+       .andExpect(jsonPath("$.length()").value(2))
+       .andExpect(jsonPath("$[0].title").value(titles[2]))
+       .andExpect(jsonPath("$[1].title").value(titles[0]));
+ }
+
  @Test void artistProfileKeepsContactsPrivateUntilAdminApproval() throws Exception {
    var created = mvc.perform(artistProfileForm(post("/api/admin/artists"), "Private Group", false)
        .with(user("admin").roles("ADMIN")))
