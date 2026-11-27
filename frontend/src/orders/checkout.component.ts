@@ -1,6 +1,7 @@
 import {CurrencyPipe} from '@angular/common';
 import {Component, computed, input, output} from '@angular/core';
 import {FormControl, ReactiveFormsModule} from '@angular/forms';
+import {CartRentalPeriod} from './cart';
 import {CartLine, CheckoutResult, TestOutcome} from './order.model';
 
 @Component({
@@ -30,21 +31,39 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
               <li>
                 <div>
                   <strong>{{line.title}}</strong>
-                  <p>
-                    @if (line.type === 'RENTING') {
-                      Leihe vom {{line.rentFrom}} bis {{line.rentThrough}}
-                    } @else { Kauf }
-                  </p>
+                  @if (line.type === 'BUYING') {
+                    <p>Kauf</p>
+                  } @else if (line.rentFrom && line.rentThrough) {
+                    <p>Leihe vom {{line.rentFrom}} bis {{line.rentThrough}}</p>
+                    <button type="button" class="checkout-remove"
+                            [disabled]="pending()" (click)="editRental.emit(line.artworkId)">
+                      Zeitraum ändern
+                    </button>
+                  } @else {
+                    <fieldset class="checkout-rental" [disabled]="pending()">
+                      <legend>Mietzeitraum</legend>
+                      <label>Leihe von<input #from type="date" [min]="today()"></label>
+                      <label>Leihe bis<input #through type="date" [min]="from.value || today()"></label>
+                      <button type="button" class="checkout-remove"
+                              (click)="setRental.emit({artworkId: line.artworkId, from: from.value, through: through.value})">
+                        Zeitraum übernehmen
+                      </button>
+                    </fieldset>
+                  }
                   <button type="button" class="checkout-remove"
                           [disabled]="pending()" (click)="removeLine.emit(line.artworkId)">
                     Entfernen
                   </button>
                 </div>
-                <span>{{line.amount | currency:'EUR'}}</span>
+                @if (line.type === 'BUYING' || (line.rentFrom && line.rentThrough)) {
+                  <span>{{line.amount | currency:'EUR'}}</span>
+                }
               </li>
             }
           </ul>
-          <p class="checkout-total"><strong>Gesamt</strong> <strong>{{total() | currency:'EUR'}}</strong></p>
+          @if (!missingRentalDates()) {
+            <p class="checkout-total"><strong>Gesamt</strong> <strong>{{total() | currency:'EUR'}}</strong></p>
+          }
         </section>
 
         <section class="checkout-payment" aria-labelledby="demo-payment">
@@ -56,7 +75,8 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
             <option value="DECLINED">Zahlung abgelehnt</option>
           </select>
           <div class="checkout-actions">
-            <button type="button" class="checkout-confirm" [disabled]="pending()"
+            @if (missingRentalDates()) { <p>Wähle zuerst den Zeitraum für jedes Mietwerk.</p> }
+            <button type="button" class="checkout-confirm" [disabled]="pending() || missingRentalDates()"
                     (click)="submit.emit(outcome.value)">
               {{pending() ? 'Wird geprüft …' : 'Testzahlung ausführen'}}
             </button>
@@ -82,6 +102,9 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
     li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #d9dfe2; padding: .85rem 0; }
     li p { margin: .2rem 0; }
     .checkout-remove { padding: .25rem .5rem; margin: .25rem 0 0; }
+    .checkout-rental { margin: .5rem 0; padding: 0; border: 0; }
+    .checkout-rental legend { font-weight: 600; padding: 0; margin-block-end: .4rem; }
+    .checkout-rental input { margin: .25rem 0 .55rem; }
     .checkout-total { display: flex; justify-content: space-between; margin-bottom: 0; }
     select { display: block; width: 100%; max-width: none; margin-top: .35rem; }
     .checkout-actions { display: grid; gap: .5rem; margin-top: 1rem; }
@@ -94,11 +117,17 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
 export class CheckoutComponent {
   readonly lines = input.required<CartLine[]>();
   readonly pending = input(false);
+  readonly today = input.required<string>();
   readonly result = input<CheckoutResult | null>(null);
   readonly removeLine = output<number>();
+  readonly setRental = output<CartRentalPeriod>();
+  readonly editRental = output<number>();
   readonly submit = output<TestOutcome>();
   readonly history = output<void>();
 
   readonly outcome = new FormControl<TestOutcome>('APPROVED', {nonNullable: true});
   readonly total = computed(() => this.lines().reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100);
+  readonly missingRentalDates = computed(() => this.lines().some(
+    line => line.type === 'RENTING' && (!line.rentFrom || !line.rentThrough)
+  ));
 }

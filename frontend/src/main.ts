@@ -11,7 +11,9 @@ import {CheckoutComponent} from './orders/checkout.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
-import {CartLine, CheckoutResult, OrderType, OrderView, StaffAction, TestOutcome} from './orders/order.model';
+import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
+  createCartItem, readGuestSelection, saveGuestSelection, withRentalPeriod} from './orders/cart';
+import {CheckoutResult, OrderType, OrderView, StaffAction, TestOutcome} from './orders/order.model';
 const auth: HttpInterceptorFn = (request, next) => {
   const sessionToken = sessionStorage.getItem('vag-token');
   const url = new URL(request.url, window.location.origin);
@@ -98,7 +100,11 @@ interface GalleryImage {
      <input type="checkbox" name="privacyAcknowledged" [(ngModel)]="draft.privacyAcknowledged" required>
      Ich akzeptiere die <a href="#/terms" target="_blank" rel="noopener">Nutzungsbedingungen der Demo</a> und habe den <a href="#/privacy" target="_blank" rel="noopener">Datenschutzhinweis der Demo</a> gelesen.
    </label>
- }<button [disabled]="editor.invalid || busy">{{page==='register'?'Registrieren':'Speichern'}}</button> <button type="button" (click)="load(kind)">Abbrechen</button></form>}
+ }<button [disabled]="editor.invalid || busy">{{page==='register'?'Registrieren':'Speichern'}}</button> <button type="button" (click)="load(kind)">Abbrechen</button>
+ @if (page === 'register' && guestSelection.length) {
+   <p>Bereits registriert? <a href="#/login" (click)="$event.preventDefault(); page='login'">Jetzt anmelden</a></p>
+ }
+ </form>}
 @else if(page==='newsletters'){<button (click)="newNewsletter()">Newsletter erstellen</button>@for(news of items;track news.id){<article><h2>{{news.titel}}</h2><p>{{news.description}}</p><button (click)="sendNewsletter(news.id)">An Abonnenten senden</button></article>}}
 @else if(page==='accounts'){<button (click)="createAccount('CUSTOMER')">Kunde anlegen</button><button (click)="createAccount('EMPLOYEE')">Mitarbeiter anlegen</button><button (click)="createAccount('ADMIN')">Administrator anlegen</button><table><thead><tr><th>Benutzername</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>@for(account of items;track account.id){<tr><td>{{account.username}}</td><td>{{account.email}}</td><td>{{account.roles.join(', ')}}</td><td>{{account.unlocked?'Aktiv':'Gesperrt'}}</td><td><button (click)="openProfile(account)">Bearbeiten</button><button [disabled]="account.username===user.username" (click)="lock(account)">{{account.unlocked?'Sperren':'Entsperren'}}</button><button [disabled]="account.username===user.username" (click)="deleteAccount(account)">Löschen</button></td></tr>}</tbody></table>}
 @else if(page==='imprint'){
@@ -130,8 +136,16 @@ interface GalleryImage {
 }
 @else if(page==='news'||page==='staff-news'){<vag-news [staff]="page==='staff-news'" />}
 @else if(page==='checkout'){
-  <vag-checkout [lines]="cart" [pending]="checkoutPending" [result]="checkoutResult"
-    (removeLine)="removeFromCart($event)" (submit)="checkout($event)" (history)="loadOrders(false)" />
+  @if (restoringCart) {
+    <p role="status">Deine Auswahl wird geladen …</p>
+  } @else {
+    @if (customer && guestSelection.length) {
+      <button type="button" (click)="restoreGallerySelection()" [disabled]="checkoutPending || rentalPending">Auswahl übernehmen</button>
+    }
+    <vag-checkout [lines]="cart" [pending]="checkoutPending || rentalPending" [today]="rentalToday" [result]="checkoutResult"
+      (removeLine)="removeFromCart($event)" (setRental)="setCartRentalPeriod($event)" (editRental)="editCartRentalPeriod($event)"
+      (submit)="checkout($event)" (history)="loadOrders(false)" />
+  }
 }
 @else if(page==='orders'||page==='staff-orders'){
   <vag-order-history [orders]="orders" [pending]="checkoutPending" [staff]="page==='staff-orders'" (update)="updateOrder($event)" />
@@ -149,10 +163,15 @@ interface GalleryImage {
       <option value="">Alle Maße</option>@for(size of artworkSizes;track size){<option [value]="size">{{size}}</option>}
     </select></label>
     <label>Preis bis (EUR)<input type="number" min="0" [(ngModel)]="maxPrice"></label>
-    <label>Sortieren<select [(ngModel)]="gallerySort">
-      <option value="">Standard</option><option value="title">Titel A bis Z</option>
-      <option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option>
-    </select></label>
+    <div class="gallery-sort">
+      @if (hasGallerySelection) {
+        <button type="button" class="gallery-acquire" (click)="acquireSelectedWorks()">Bilder erwerben</button>
+      }
+      <label>Sortieren<select [(ngModel)]="gallerySort">
+        <option value="">Standard</option><option value="title">Titel A bis Z</option>
+        <option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option>
+      </select></label>
+    </div>
   </div>
 }
 <section class="grid" [class.artist-grid]="page === 'artists'">
@@ -185,11 +204,18 @@ interface GalleryImage {
         </div>
         @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
         @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
+        @let selection = selectedOrderType(item.artworkId);
         <div class="artwork-card-availability">
           <p><strong>Verfügbarkeit:</strong></p>
           <div class="artwork-card-options">
-            @if (canRent) { <button type="button" (click)="select(item)">Mieten</button> }
-            @if (canBuy) { <button type="button" (click)="select(item)">Kaufen</button> }
+            @if (canRent) {
+              <button type="button" [attr.aria-pressed]="selection === 'RENTING'"
+                      (click)="toggleGallerySelection(item, 'RENTING')">Mieten</button>
+            }
+            @if (canBuy) {
+              <button type="button" [attr.aria-pressed]="selection === 'BUYING'"
+                      (click)="toggleGallerySelection(item, 'BUYING')">Kaufen</button>
+            }
             @if (!canBuy && !canRent) { <p>Nicht verfügbar</p> }
           </div>
         </div>
@@ -279,6 +305,7 @@ class App {
    window.clearTimeout(this.expiryTimer);
    this.closeDetails();
    this.cart = [];
+   this.restoringCart = false;
    this.orders = [];
    this.checkoutResult = null;
    this.checkoutPending = false;
@@ -364,7 +391,9 @@ class App {
  }
 
  private checkoutRequestId: string | null = null;
- cart: CartLine[] = [];
+ cart: CartItem[] = [];
+ guestSelection = readGuestSelection();
+ restoringCart = false;
  orders: OrderView[] = [];
  checkoutPending = false;
  checkoutResult: CheckoutResult | null = null;
@@ -378,6 +407,94 @@ class App {
 
  get customer(): boolean { return this.hasRole('CUSTOMER'); }
  get staff(): boolean { return this.hasRole('ADMIN') || this.hasRole('EMPLOYEE'); }
+
+ get hasGallerySelection(): boolean {
+   if (this.customer) return this.cart.length > 0 || this.guestSelection.length > 0;
+   return !this.user && this.guestSelection.length > 0;
+ }
+
+ selectedOrderType(artworkId: number): OrderType | undefined {
+   const selection = this.customer ? this.cart : this.user ? [] : this.guestSelection;
+   return selection.find(item => item.artworkId === artworkId)?.type;
+ }
+
+ toggleGallerySelection(artwork: ArtworkOffer, type: OrderType): void {
+   if (this.user && !this.customer) {
+     this.select(artwork);
+     return;
+   }
+   if (this.checkoutPending || this.rentalPending || this.restoringCart) return;
+
+   this.error = '';
+   const selection = this.customer ? this.cart : this.guestSelection;
+   const selectedType = this.selectedOrderType(artwork.artworkId);
+   if (!selectedType && selection.length >= CART_LIMIT) {
+     this.error = 'Du kannst höchstens 20 Werke auswählen.';
+     return;
+   }
+   if (this.customer) {
+     const items = this.cart.filter(line => line.artworkId !== artwork.artworkId);
+     if (selectedType !== type) items.push(createCartItem(artwork, type));
+     this.setCart(items);
+   } else {
+     const items = this.guestSelection.filter(line => line.artworkId !== artwork.artworkId);
+     if (selectedType !== type) items.push({artworkId: artwork.artworkId, type});
+     this.setGuestSelection(items);
+   }
+ }
+
+ acquireSelectedWorks(): void {
+   if (!this.hasGallerySelection || this.checkoutPending || this.rentalPending) return;
+   this.message = '';
+   if (this.customer) this.openCheckout();
+   else this.openRegister();
+ }
+
+ private setGuestSelection(selection: CartSelection[]): void {
+   this.guestSelection = selection;
+   try {
+     saveGuestSelection(selection);
+   } catch {
+     this.error = 'Die Auswahl konnte nicht im Browser gespeichert werden. Sie bleibt in diesem Tab verfügbar.';
+   }
+ }
+
+ restoreGallerySelection(): void {
+   if (!this.customer || !this.guestSelection.length || this.restoringCart || this.checkoutPending || this.rentalPending) return;
+   const customer = this.user;
+   this.error = '';
+   this.restoringCart = true;
+   this.http.get<ArtworkOffer[]>('/api/public/artworks').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+     next: artworks => {
+       if (this.user !== customer) return;
+       this.restoringCart = false;
+       const offers = new Map(artworks.map(artwork => [artwork.artworkId, artwork]));
+       const items = [...this.cart];
+       const remaining: CartSelection[] = [];
+       let unavailable = false;
+       for (const selection of this.guestSelection) {
+         if (items.some(line => line.artworkId === selection.artworkId)) continue;
+         const artwork = offers.get(selection.artworkId);
+         if (!artwork || (artwork.availabilityStatus !== selection.type && artwork.availabilityStatus !== 'BOTH')) {
+           unavailable = true;
+         } else if (items.length >= CART_LIMIT) {
+           remaining.push(selection);
+         } else {
+           items.push(createCartItem(artwork, selection.type));
+         }
+       }
+       this.setCart(items);
+       this.setGuestSelection(remaining);
+       if (unavailable) this.message = 'Mindestens ein ausgewähltes Werk ist nicht mehr wie gewünscht verfügbar.';
+       if (remaining.length) this.error = 'Der Warenkorb ist voll. Entferne ein Werk, um die restliche Auswahl zu übernehmen.';
+     },
+     error: () => {
+       if (this.user !== customer) return;
+       this.restoringCart = false;
+       this.error = 'Die Auswahl konnte nicht geladen werden. Versuche es erneut.';
+     }
+   });
+ }
 
  private hasRole(role: string): boolean {
    return !!this.user?.roles?.some((entry: {authority: string}) => entry.authority === 'ROLE_' + role);
@@ -417,79 +534,115 @@ class App {
    this.selected = null;
  }
 
- addToCart(item: {artworkId: number; title: string; price: number; rentPrice: number}, type: OrderType): void {
+ addToCart(item: ArtworkOffer, type: OrderType): void {
    if (!this.customer || this.checkoutPending || this.rentalPending) return;
    this.message = '';
    this.error = '';
    this.rentalError = '';
-   if (this.cart.length >= 20 || this.cart.some(line => line.artworkId === item.artworkId)) {
+   if (this.cart.length >= CART_LIMIT || this.cart.some(line => line.artworkId === item.artworkId)) {
      this.selected = null;
      this.error = 'Dieses Werk ist bereits im Warenkorb oder der Warenkorb ist voll.';
      return;
    }
-   const renting = type === 'RENTING';
-   const from = this.rentFrom;
-   const through = this.rentThrough;
-   const days = renting ? (Date.parse(through) - Date.parse(from)) / 86400000 + 1 : 1;
-   if (!Number.isInteger(days) || days < 1 || days > 30) {
-     this.rentalError = 'Wähle für die Leihe einen Zeitraum von 1 bis 30 Tagen.';
+   const line = createCartItem(item, type);
+   if (type === 'BUYING') {
+     this.storeCartLine(line);
      return;
    }
-   const price = renting ? item.rentPrice : item.price;
-   const unitCents = Math.round((price + Number.EPSILON) * 100);
-   const line: CartLine = {
-     artworkId: item.artworkId, title: item.title, type,
-     rentFrom: renting ? from : null,
-     rentThrough: renting ? through : null,
-     amount: unitCents * days / 100
-   };
-   if (!renting) {
-     this.storeCartLine(line);
+   const from = this.rentFrom;
+   const through = this.rentThrough;
+   const rental = withRentalPeriod(line, from, through, this.rentalToday);
+   if (!rental) {
+     this.rentalError = 'Wähle für die Leihe einen Zeitraum von 1 bis 30 Tagen.';
      return;
    }
    this.rentalPending = true;
    const selected = this.selected;
-   this.http.get<void>('/api/orders/rental-availability/' + item.artworkId, {params:{from, through}})
+   this.checkRentalAvailability({artworkId: item.artworkId, from, through})
      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
        next: () => {
          this.rentalPending = false;
          if (this.selected === selected && this.customer && this.rentFrom === from && this.rentThrough === through) {
-           this.storeCartLine(line);
+           this.storeCartLine(rental);
          }
        },
        error: (response: {status: number}) => {
          this.rentalPending = false;
          if (this.selected === selected) {
-           this.rentalError = response.status === 409 ? 'Das Werk ist in diesem Zeitraum nicht verfügbar.'
-             : 'Der Mietzeitraum konnte nicht geprüft werden. Prüfe deine Angaben und versuche es erneut.';
+           this.rentalError = this.rentalAvailabilityMessage(response.status);
          }
        }
      });
  }
 
- private storeCartLine(line: CartLine): void {
-   this.selected = null;
-   this.cart = [...this.cart, line];
-   this.checkoutRequestId = null;
-   this.checkoutResult = null;
+ private storeCartLine(line: CartItem): void {
+   this.closeDetails();
+   this.setCart([...this.cart, line]);
    this.message = 'Werk zum Warenkorb hinzugefügt.';
  }
 
- openCheckout(): void {
-   this.selected = null;
-   this.message = '';
-   this.page = 'checkout';
- }
-
- removeFromCart(artworkId: number): void {
-   if (this.checkoutPending) return;
-   this.cart = this.cart.filter(line => line.artworkId !== artworkId);
+ private setCart(items: CartItem[]): void {
+   this.cart = items;
    this.checkoutRequestId = null;
    this.checkoutResult = null;
  }
 
+ private checkRentalAvailability({artworkId, from, through}: CartRentalPeriod) {
+   return this.http.get<void>('/api/orders/rental-availability/' + artworkId, {params:{from, through}});
+ }
+
+ private rentalAvailabilityMessage(status: number): string {
+   return status === 409 ? 'Das Werk ist in diesem Zeitraum nicht verfügbar.'
+     : 'Der Mietzeitraum konnte nicht geprüft werden. Prüfe deine Angaben und versuche es erneut.';
+ }
+
+ setCartRentalPeriod(period: CartRentalPeriod): void {
+   if (!this.customer || this.checkoutPending || this.rentalPending) return;
+   const line = this.cart.find(item => item.artworkId === period.artworkId && item.type === 'RENTING');
+   if (!line) return;
+   this.error = '';
+   const rental = withRentalPeriod(line, period.from, period.through, this.rentalToday);
+   if (!rental) {
+     this.error = 'Wähle für die Leihe einen Zeitraum von 1 bis 30 Tagen ab heute.';
+     return;
+   }
+   this.rentalPending = true;
+   this.checkRentalAvailability(period).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+     next: () => {
+       this.rentalPending = false;
+       if (this.cart.includes(line)) this.setCart(this.cart.map(item => item === line ? rental : item));
+     },
+     error: (response: {status: number}) => {
+       this.rentalPending = false;
+       if (this.page === 'checkout' && this.cart.includes(line)) this.error = this.rentalAvailabilityMessage(response.status);
+     }
+   });
+ }
+
+ editCartRentalPeriod(artworkId: number): void {
+   if (!this.customer || this.checkoutPending || this.rentalPending) return;
+   this.error = '';
+   this.setCart(this.cart.map(line => line.artworkId === artworkId && line.type === 'RENTING'
+     ? {...line, rentFrom: null, rentThrough: null, amount: 0} : line));
+ }
+
+ openCheckout(): void {
+   if (!this.customer) return;
+   this.closeDetails();
+   this.message = '';
+   this.page = 'checkout';
+   this.restoreGallerySelection();
+ }
+
+ removeFromCart(artworkId: number): void {
+   if (this.checkoutPending || this.rentalPending) return;
+   this.error = '';
+   this.setCart(this.cart.filter(line => line.artworkId !== artworkId));
+ }
+
  checkout(outcome: TestOutcome): void {
-   if (!this.customer || !this.cart.length || this.checkoutPending) return;
+   if (!this.customer || !this.cart.length || this.checkoutPending || this.rentalPending || this.restoringCart) return;
+   if (outcome !== 'CANCELLED' && this.cart.some(line => line.type === 'RENTING' && (!line.rentFrom || !line.rentThrough))) return;
    this.error = '';
    this.checkoutPending = true;
    this.checkoutRequestId ??= crypto.randomUUID();
@@ -625,6 +778,9 @@ class App {
    const events = new AbortController();
    this.destroyRef.onDestroy(() => { events.abort(); window.clearTimeout(this.expiryTimer); });
    window.addEventListener('vag:session-expired', () => this.expireSession(), {signal:events.signal});
+   window.addEventListener('storage', event => {
+     if (event.key === GUEST_SELECTION_KEY || event.key === null) this.guestSelection = readGuestSelection();
+   }, {signal:events.signal});
    window.addEventListener('pointerdown', () => this.recordActivity(), {passive:true, signal:events.signal});
    window.addEventListener('keydown', () => this.recordActivity(), {signal:events.signal});
    if (!token && sessionStorage.getItem('vag-token')) {
@@ -733,7 +889,29 @@ class App {
  private placeholder(item: {artworkId?: number}): string {
    return item.artworkId ? '/assets/vag/default_artwork.png' : '/assets/vag/artist_default.png';
  }
- login(){this.busy=true;this.error='';this.http.post<any>('/api/public/login',{username:this.username,password:this.password}).subscribe({next:x=>{sessionStorage.setItem('vag-token',x.token);this.user=x;this.recordActivity();this.password='';this.message='Angemeldet als '+x.username;this.load('artworks');},error:()=>{this.busy=false;this.error='Anmeldung fehlgeschlagen.';}});}
+ login(): void {
+   this.busy = true;
+   this.error = '';
+   this.http.post<any>('/api/public/login', {username: this.username, password: this.password})
+     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+       next: user => {
+         sessionStorage.setItem('vag-token', user.token);
+         this.user = user;
+         this.recordActivity();
+         this.password = '';
+         this.busy = false;
+         if (this.customer && this.guestSelection.length) this.openCheckout();
+         else {
+           this.message = 'Angemeldet als ' + user.username;
+           this.load('artworks');
+         }
+       },
+       error: () => {
+         this.busy = false;
+         this.error = 'Anmeldung fehlgeschlagen.';
+       }
+     });
+ }
  logout() {
    if (sessionStorage.getItem('vag-token')) {
      this.http.post('/api/logout', {}).subscribe({error: () => {}});
