@@ -62,7 +62,7 @@ button + .gallery-filters + .grid { margin-block-start: 0; }
 .artwork-card-availability { display: grid; align-content: start; gap: .3rem; line-height: 1.35; }
 .artwork-card-options { display: flex; flex-wrap: wrap; gap: .5rem; }
 .artwork-card-options button { padding-inline: 1rem; }
-.gallery-acquire, .artwork-card-options button[aria-pressed="true"] { background: #76B829; color: #171717; }
+.gallery-acquire, .artwork-card-options button[aria-pressed="true"] { background: #B0CA0B; color: #171717; }
 .order-actions { margin-top: 1rem; }
 .order-actions button { margin-bottom: .5rem; }
 
