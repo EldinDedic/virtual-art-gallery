@@ -15,8 +15,10 @@ button + .gallery-filters + .grid { margin-block-start: 0; }
 .artwork-card .gallery-card-content > h2 { margin: .85rem 0 1rem; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
 .artwork-card-details { line-height: 1.35; }
 .artwork-card-details p, .artwork-card-availability p { margin: 0; }
+.artwork-card-credit + p { margin-block-start: 1lh; }
 .artwork-card-details p:last-child { margin-block-end: calc(1lh + .3rem); }
 .artwork-card-credit { color: #737373; }
+.artwork-card-year { display: inline-block; max-inline-size: 100%; }
 .artwork-card-availability { display: grid; align-content: start; gap: .3rem; line-height: 1.35; }
 .artwork-card-options { display: flex; flex-wrap: wrap; gap: .5rem; }
 .artwork-card-options button { padding-inline: 1rem; }

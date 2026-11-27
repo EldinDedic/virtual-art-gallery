@@ -172,7 +172,11 @@ interface GalleryImage {
         @let year = artworkYear(item.creationDate);
         <div class="artwork-card-details">
           @if (artist || year) {
-            <p class="artwork-card-credit">{{artist}}{{artist && year ? ' · ' : ''}}{{year}}</p>
+            <p class="artwork-card-credit">
+              {{artist}}{{artist && year ? ' ' : ''}}@if (year) {
+                <span class="artwork-card-year">{{artist ? '· ' : ''}}{{year}}</span>
+              }
+            </p>
           }
           @if (item.description?.trim(); as description) { <p>{{description}}</p> }
         </div>
