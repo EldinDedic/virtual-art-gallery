@@ -150,7 +150,16 @@ interface GalleryImage {
 @else if(page==='orders'||page==='staff-orders'){
   <vag-order-history [orders]="orders" [pending]="checkoutPending" [staff]="page==='staff-orders'" (update)="updateOrder($event)" />
 }
-@else {<input aria-label="Suchen" placeholder="Suchen …" [(ngModel)]="search">@if(staff){<button (click)="edit()">{{page==='artists'?'Künstler anlegen':'Kunstwerk anlegen'}}</button>}
+@else {
+@let showAcquireSlot = page === 'artworks' && (!user || customer);
+<div [class.gallery-search-row]="showAcquireSlot">
+  <input aria-label="Suchen" placeholder="Suchen …" [(ngModel)]="search">
+  @if (showAcquireSlot) {
+    <button type="button" class="gallery-acquire" [class.gallery-acquire-hidden]="!hasGallerySelection"
+            (click)="acquireSelectedWorks()">Bilder erwerben</button>
+  }
+</div>
+@if(staff){<button (click)="edit()">{{page==='artists'?'Künstler anlegen':'Kunstwerk anlegen'}}</button>}
 @if(page==='artworks'){
   <div class="gallery-filters">
     <label>Verfügbarkeit<select [(ngModel)]="availability">
@@ -163,15 +172,10 @@ interface GalleryImage {
       <option value="">Alle Maße</option>@for(size of artworkSizes;track size){<option [value]="size">{{size}}</option>}
     </select></label>
     <label>Preis bis (EUR)<input type="number" min="0" [(ngModel)]="maxPrice"></label>
-    <div class="gallery-sort">
-      @if (hasGallerySelection) {
-        <button type="button" class="gallery-acquire" (click)="acquireSelectedWorks()">Bilder erwerben</button>
-      }
-      <label>Sortieren<select [(ngModel)]="gallerySort">
-        <option value="">Standard</option><option value="title">Titel A bis Z</option>
-        <option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option>
-      </select></label>
-    </div>
+    <label>Sortieren<select [(ngModel)]="gallerySort">
+      <option value="">Standard</option><option value="title">Titel A bis Z</option>
+      <option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option>
+    </select></label>
   </div>
 }
 <section class="grid" [class.artist-grid]="page === 'artists'">
