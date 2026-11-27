@@ -165,7 +165,7 @@ interface GalleryImage {
         <h2>{{item.title || item.fullName}}</h2>
         <p>{{item.description || item.bio}}</p>
         @if (item.price != null) {
-          <p>{{item.price | currency:'EUR'}} · Miete {{item.rentPrice | currency:'EUR'}}</p>
+          <p>{{item.price | currency:'EUR'}} – Miete pro Monat {{item.rentPrice | currency:'EUR'}}</p>
           <p>{{item.size}} · {{item.availabilityStatus}}</p>
         }
       </div>
@@ -191,7 +191,7 @@ interface GalleryImage {
 @let detailDescription = selected.description;
 @if (selected.artworkId != null && detailDescription && detailDescription.trim() !== 'Kunstwerk aus der Virtual Art Gallery Beispielsammlung.') {
   <p>{{detailDescription}}</p>
-}@if(selected.artworkId){<p>Entstehungsjahr: {{selected.creationDate}}</p><p>Maße: {{selected.size}}</p><p>Kaufpreis: {{selected.price|currency:'EUR'}} · Mietpreis: {{selected.rentPrice|currency:'EUR'}}</p><p>Technik: {{selected.responseTechniqueDto?.name || 'Unbekannt'}}</p>@if(customer){
+}@if(selected.artworkId){<p>Entstehungsjahr: {{selected.creationDate}}</p><p>Maße: {{selected.size}}</p><p>Kaufpreis: {{selected.price|currency:'EUR'}} – Miete pro Monat {{selected.rentPrice|currency:'EUR'}}</p><p>Technik: {{selected.responseTechniqueDto?.name || 'Unbekannt'}}</p>@if(customer){
   <div class="order-actions">
     @if(selected.availabilityStatus==='BUYING'||selected.availabilityStatus==='BOTH'){
       <button (click)="addToCart(selected,'BUYING')">Zum Kauf in den Warenkorb</button>
@@ -733,7 +733,7 @@ class App {
    return;
  }
  if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}
- this.fields=[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Mietpreis',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
+ this.fields=[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Miete pro Monat',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
  selectFile(event:Event){this.file=(event.target as HTMLInputElement).files?.[0]||null;if(this.file&&this.file.size>5*1024*1024){this.error='Das Bild darf maximal 5 MB groß sein.';this.file=null;}}
  openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
  openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
