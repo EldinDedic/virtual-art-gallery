@@ -8,6 +8,8 @@ import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.TechniqueDTO.ResponseTechniqueDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRatingRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRatingRepository.GalleryAverage;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository.GalleryArtwork;
 import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
@@ -31,6 +33,7 @@ public class GalleryReadService {
     private final ArtistRepository artists;
     private final TechniqueRepository techniques;
     private final ImageRepository images;
+    private final ArtworkRatingRepository ratings;
 
     public List<ResponseArtworkDto> artworks() {
         return artworkViews(artworks.findGalleryArtworks());
@@ -73,6 +76,10 @@ public class GalleryReadService {
     }
 
     private List<ResponseArtworkDto> artworkViews(List<GalleryArtwork> rows) {
+        if (rows.isEmpty()) return List.of();
+
+        var averages = ratings.findGalleryAverages(rows.stream().map(GalleryArtwork::getArtworkId).toList())
+                .stream().collect(Collectors.toMap(GalleryAverage::getArtworkId, GalleryAverage::getAverage));
         var techniqueIds = rows.stream().map(GalleryArtwork::getTechniqueId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<Long, List<ResponseMaterialDto>> materials = techniqueIds.isEmpty() ? Map.of()
@@ -80,10 +87,11 @@ public class GalleryReadService {
                         TechniqueRepository.GalleryMaterial::getTechniqueId,
                         Collectors.mapping(row -> new ResponseMaterialDto(row.getMaterialId(), row.getName()),
                                 Collectors.toList())));
-        return rows.stream().map(row -> artwork(row, materials)).toList();
+        return rows.stream().map(row -> artwork(row, materials, averages.get(row.getArtworkId()))).toList();
     }
 
-    private ResponseArtworkDto artwork(GalleryArtwork row, Map<Long, List<ResponseMaterialDto>> materials) {
+    private ResponseArtworkDto artwork(GalleryArtwork row, Map<Long, List<ResponseMaterialDto>> materials,
+                                       Double ratingAverage) {
         Long techniqueId = row.getTechniqueId();
         return ResponseArtworkDto.builder()
                 .artworkId(row.getArtworkId())
@@ -92,6 +100,7 @@ public class GalleryReadService {
                 .price(row.getPrice())
                 .rentPrice(row.getRentPrice())
                 .size(row.getSize())
+                .ratingAverage(ratingAverage)
                 .creationDate(row.getCreationDate())
                 .availabilityStatus(row.getAvailabilityStatus())
                 .artistId(row.getArtistId())

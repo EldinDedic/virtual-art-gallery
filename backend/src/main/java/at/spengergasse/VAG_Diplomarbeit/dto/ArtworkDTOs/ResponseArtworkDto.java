@@ -38,6 +38,7 @@ public class ResponseArtworkDto {
     private String creationDate;
     private double rentPrice;
     private String size;
+    private Double ratingAverage;
 
     private Long artistId;
     private String artistName;

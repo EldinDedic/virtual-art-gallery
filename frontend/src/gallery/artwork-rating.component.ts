@@ -1,6 +1,6 @@
 import {DecimalPipe} from '@angular/common';
 import {HttpClient, HttpErrorResponse} from '@angular/common/http';
-import {Component, DestroyRef, inject, input, OnInit} from '@angular/core';
+import {Component, DestroyRef, inject, input, OnInit, output} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 
 interface RatingSummary {
@@ -61,6 +61,7 @@ interface RatingSummary {
 })
 export class ArtworkRatingComponent implements OnInit {
   readonly artworkId = input.required<number>();
+  readonly ratingAverageChange = output<number | null>();
   readonly starValues = [1, 2, 3, 4, 5];
   summary: RatingSummary | null = null;
   saving = false;
@@ -96,6 +97,7 @@ export class ArtworkRatingComponent implements OnInit {
         this.summary = summary;
         this.saved = true;
         this.saving = false;
+        this.ratingAverageChange.emit(summary.average);
       },
       error: (response: HttpErrorResponse) => {
         this.saving = false;

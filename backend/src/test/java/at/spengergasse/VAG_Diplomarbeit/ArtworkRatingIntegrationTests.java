@@ -1,6 +1,9 @@
 package at.spengergasse.VAG_Diplomarbeit;
 
+import at.spengergasse.VAG_Diplomarbeit.domain.Artist;
 import at.spengergasse.VAG_Diplomarbeit.domain.Artwork;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkRating;
+import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRatingRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import jakarta.servlet.http.Cookie;
@@ -13,6 +16,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -29,6 +35,7 @@ class ArtworkRatingIntegrationTests {
     @Autowired MockMvc mvc;
     @Autowired ArtworkRepository artworks;
     @Autowired ArtworkRatingRepository ratings;
+    @Autowired ArtistRepository artists;
 
     @Test
     void guestsCanRateAndReplaceTheirOwnVote() throws Exception {
@@ -68,6 +75,27 @@ class ArtworkRatingIntegrationTests {
                 .andExpect(jsonPath("$.count").value(2))
                 .andExpect(jsonPath("$.ownStars").doesNotExist())
                 .andExpect(jsonPath("$.visitorId").doesNotExist());
+    }
+
+    @Test
+    void galleryAndArtistWorksIncludeTheAverageOfRatedWorks() throws Exception {
+        var artist = artists.save(Artist.builder().lastname("Bewertungstest").build());
+        var rated = artworks.save(Artwork.builder().title("Bewertetes Werk").artist(artist).build());
+        var unrated = artworks.save(Artwork.builder().title("Werk ohne Bewertung").artist(artist).build());
+        var other = artworks.save(Artwork.builder().title("Weiteres Werk").build());
+        ratings.saveAll(List.of(new ArtworkRating(rated, UUID.randomUUID(), 2),
+                new ArtworkRating(rated, UUID.randomUUID(), 5), new ArtworkRating(other, UUID.randomUUID(), 4)));
+
+        mvc.perform(get("/api/public/artworks")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].ratingAverage").value(4.0))
+                .andExpect(jsonPath("$[1].artworkId").value(unrated.getId()))
+                .andExpect(jsonPath("$[1].ratingAverage").doesNotExist())
+                .andExpect(jsonPath("$[2].artworkId").value(rated.getId()))
+                .andExpect(jsonPath("$[2].ratingAverage").value(3.5));
+        mvc.perform(get("/api/public/artists/" + artist.getArtistId() + "/artworks")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].ratingAverage").doesNotExist())
+                .andExpect(jsonPath("$[1].ratingAverage").value(3.5));
     }
 
     @Test

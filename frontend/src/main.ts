@@ -183,6 +183,8 @@ interface GalleryImage {
     <label>Sortieren<select [(ngModel)]="gallerySort">
       <option value="">Standard</option><option value="title">Titel A bis Z</option>
       <option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option>
+      <option value="rating-asc">Bewertung aufsteigend</option>
+      <option value="rating-desc">Bewertung absteigend</option>
     </select></label>
   </div>
 }
@@ -261,7 +263,7 @@ interface GalleryImage {
 @if (selected.artworkId != null && detailDescription && detailDescription.trim() !== 'Kunstwerk aus der Virtual Art Gallery Beispielsammlung.') {
   <p>{{detailDescription}}</p>
 }@if(selected.artworkId){<p>Entstehungsjahr: {{selected.creationDate}}</p><p>Maße: {{selected.size}}</p><p>Kaufpreis: {{selected.price|currency:'EUR'}} – Miete pro Monat {{selected.rentPrice|currency:'EUR'}}</p><p>Technik: {{selected.responseTechniqueDto?.name || 'Unbekannt'}}</p>
-  <vag-artwork-rating [artworkId]="selected.artworkId" />
+  <vag-artwork-rating [artworkId]="selected.artworkId" (ratingAverageChange)="updateGalleryRating(selected.artworkId, $event)" />
   @if(customer){
   <div class="order-actions">
     @if(selected.availabilityStatus==='BUYING'||selected.availabilityStatus==='BOTH'){
@@ -846,7 +848,23 @@ class App {
    if (this.gallerySort === 'price-asc') return result.sort((first,second) => this.galleryPrice(first)-this.galleryPrice(second));
    if (this.gallerySort === 'price-desc') return result.sort((first,second) => this.galleryPrice(second)-this.galleryPrice(first));
    if (this.gallerySort === 'title') return result.sort((first,second) => first.title.localeCompare(second.title,'de'));
+   if (this.gallerySort === 'rating-asc' || this.gallerySort === 'rating-desc') {
+     const direction = this.gallerySort === 'rating-asc' ? 1 : -1;
+     return result.sort((first, second) => {
+       const firstAverage: number | null | undefined = first.ratingAverage;
+       const secondAverage: number | null | undefined = second.ratingAverage;
+       const newerFirst = second.artworkId - first.artworkId;
+       if (firstAverage == null) return secondAverage == null ? newerFirst : 1;
+       if (secondAverage == null) return -1;
+       return direction * (firstAverage - secondAverage) || newerFirst;
+     });
+   }
    return result;
+ }
+
+ updateGalleryRating(artworkId: number, average: number | null): void {
+   const artwork = this.items.find(item => item.artworkId === artworkId);
+   if (artwork) artwork.ratingAverage = average;
  }
 
  private galleryPrice(item: {price: number; rentPrice: number}): number {
