@@ -12,6 +12,7 @@ import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
+import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
 import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
   createCartItem, readGuestSelection, saveGuestSelection, withRentalPeriod} from './orders/cart';
 import {CheckoutResult, OrderType, OrderView, StaffAction, TestOutcome} from './orders/order.model';
@@ -64,7 +65,7 @@ interface GalleryImage {
   thumbnailUrl?: string;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkImageViewerComponent],template:`
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent],template:`
 <header><nav><button (click)="load('artworks')">Galerie</button><button (click)="openGallery('BUYING')">Kunst kaufen</button><button (click)="openGallery('RENTING')">Kunst leihen</button><button (click)="load('artists')">Künstler</button><button (click)="page='news'">Kunstnews</button><button (click)="openContact()">Kontakt</button>@if(user){<button (click)="openProfile()">Mein Profil</button>@if(customer){<button (click)="openCheckout()">Warenkorb ({{cart.length}})</button><button (click)="loadOrders(false)">Meine Bestellungen</button>}@if(staff){<button (click)="loadOrders(true)">Bestellungen verwalten</button>}@if(admin){<button (click)="loadAccounts()">Konten</button>}@if(staff){<button (click)="page='staff-news'">Kunstnews verwalten</button><button (click)="loadNewsletters()">Newsletter</button>}<span>{{user.username}}</span><button (click)="logout()">Abmelden</button>}@else{<button (click)="page='login'">Anmelden</button><button (click)="openRegister()">Registrieren</button>}</nav><div class="vag-brand"><img #brandLogo src="/assets/vag/VAG_LOGO.png" alt="" (error)="brandLogo.hidden = true"><strong>Virtual Art Gallery</strong></div></header>
 <main><h1>{{page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
@@ -93,13 +94,10 @@ interface GalleryImage {
 @if(page==='contact'||page==='newsletter'){<label>Bilder (maximal 5)<input type="file" accept="image/png,image/jpeg" multiple (change)="contactFiles($event)"></label>}@if(page==='register'||page==='password'||page==='reset'){<label>Passwort wiederholen<input name="confirmation" type="password" [(ngModel)]="confirmation" required></label>}
 @if(page==='edit'&&kind==='artworks'){<label>Künstler<select name="artistId" [(ngModel)]="draft.artistId" required><option [ngValue]="null">Bitte auswählen</option>@for(artist of artists;track artist.artistId){<option [ngValue]="artist.artistId">{{artist.fullName}}</option>}</select></label><label>Verfügbarkeit<select name="availabilityStatus" [(ngModel)]="draft.availabilityStatus"><option value="BOTH">Kaufen und mieten</option><option value="BUYING">Kaufen</option><option value="RENTING">Mieten</option><option value="NOT_AVAILABLE">Nicht verfügbar</option></select></label>}
 @if(page==='edit'){
-  <label>{{kind === 'artworks' ? 'Hauptbild' : 'Bild'}}<input type="file" accept="image/png,image/jpeg" (change)="selectFile($event)"></label>
   @if (kind === 'artworks') {
-    <label>Weitere Werkbilder
-      <small>Bis zu vier zusätzliche JPEG- oder PNG-Bilder pro Werk, je bis 5 MB. Bereits hinterlegt: {{storedAdditionalImageCount}}.</small>
-      <input type="file" accept="image/png,image/jpeg" multiple
-             [disabled]="storedAdditionalImageCount >= 4 || busy" (change)="selectAdditionalImages($event)">
-    </label>
+    <vag-artwork-image-editor [artworkId]="editId" [saving]="busy" (selectionChange)="artworkImageChanges = $event" />
+  } @else {
+    <label>Bild<input type="file" accept="image/png,image/jpeg" (change)="selectFile($event)"></label>
   }
 }
 @if(page==='profile'&&!accountId){<button type="button" (click)="openPassword()">Passwort ändern</button>}@if(page==='newsletter'){
@@ -299,8 +297,7 @@ interface GalleryImage {
   <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
 }</div></div></section></div>}</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer>`})
 class App {
- storedAdditionalImageCount = 0;
- private additionalImageFiles: File[] = [];
+ artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: []};
  readonly artistProfileFields = artistFields;
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;
@@ -959,43 +956,15 @@ class App {
    return;
  }
  this.kind=this.page;this.page='edit';this.draft=item?{...item}:{availabilityStatus:'BOTH',artistId:null};this.editId=item?(item.artworkId||item.artistId):null;this.file=null;this.error='';
- this.storedAdditionalImageCount = 0;
- this.additionalImageFiles = [];
+ this.artworkImageChanges = {files: [], removedImageIds: []};
  if (this.kind === 'artists') {
    this.draft = {...this.draft, ...item?.profile, contactPublic: item?.profile?.contactPublic ?? false};
    this.fields = artistFields;
    return;
  }
  if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}
- if (this.editId !== null) {
-   const artworkId = this.editId;
-   this.http.get<GalleryImage[]>('/api/public/artworks/' + artworkId + '/additional-images')
-     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-       next: images => {
-         if (this.page === 'edit' && this.kind === 'artworks' && this.editId === artworkId) {
-           this.storedAdditionalImageCount = images.length;
-         }
-       },
-       error: () => {}
-     });
- }
  this.fields=[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Miete pro Monat',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
  selectFile(event:Event){this.file=(event.target as HTMLInputElement).files?.[0]||null;if(this.file&&this.file.size>5*1024*1024){this.error='Das Bild darf maximal 5 MB groß sein.';this.file=null;}}
- selectAdditionalImages(event: Event): void {
-   const input = event.target as HTMLInputElement;
-   const files = Array.from(input.files ?? []);
-   this.error = '';
-   this.additionalImageFiles = [];
-   if (this.storedAdditionalImageCount + files.length > 4) {
-     this.error = 'Pro Werk sind höchstens vier zusätzliche Bilder möglich.';
-   } else if (files.some(file => !file.size || file.size > 5 * 1024 * 1024)) {
-     this.error = 'Jedes zusätzliche Bild muss zwischen 1 Byte und 5 MB groß sein.';
-   } else {
-     this.additionalImageFiles = files;
-     return;
-   }
-   input.value = '';
- }
  openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
  openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
  loadAccounts(){this.page='accounts';this.fetch('/api/admin/accounts');}
@@ -1020,7 +989,8 @@ class App {
  if (this.kind === 'artworks') {
    data.append('artistId', String(this.draft.artistId));
    data.append('availabilityStatus', this.draft.availabilityStatus);
-   for (const file of this.additionalImageFiles) data.append('additionalImages', file);
+   for (const file of this.artworkImageChanges.files) data.append('additionalImages', file);
+   for (const id of this.artworkImageChanges.removedImageIds) data.append('removedImageIds', String(id));
  }
  if(this.draft.techniqueName){data.append('createTechniqueDto.name',this.draft.techniqueName);String(this.draft.materialNames||'').split(',').map(v=>v.trim()).filter(Boolean).forEach((v,i)=>data.append('createTechniqueDto.createMaterialDtoList['+i+'].name',v));}if(this.file)data.append('createImageDto.image',this.file);
  const url='/api/admin/'+this.kind+(this.editId?'/'+this.editId:'');this.http.request(this.editId?'PUT':'POST',url,{body:data}).subscribe({next:()=>{this.message='Eintrag gespeichert.';this.load(this.kind);},error:()=>{this.busy=false;this.error='Speichern fehlgeschlagen. Bitte prüfen Sie Ihre Angaben und Berechtigungen.';}});}

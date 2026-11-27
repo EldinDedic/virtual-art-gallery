@@ -233,6 +233,62 @@ class GalleryIntegrationTests {
        .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
  }
 
+ @Test void artworkImageEditorAddsUploadsAndPromotesTheNextImageOnlyAfterDeletion() throws Exception {
+   var artistId = imageTestArtist();
+   var admin = user("admin").roles("ADMIN");
+   var created = mvc.perform(artworkImageForm(multipart("/api/admin/artworks")
+       .file(imageFile("additionalImages", 0x671233)), artistId).with(admin))
+       .andExpect(status().isOk()).andReturn();
+   long id = json.readTree(created.getResponse().getContentAsString()).path("artworkId").asLong();
+   var path = "/api/admin/artworks/" + id;
+   var original = mvc.perform(get(path + "/images").with(admin))
+       .andExpect(jsonPath("$[0].main").value(true))
+       .andExpect(jsonPath("$[0].originalFilename").value("fixture.png")).andReturn();
+   long originalId = json.readTree(original.getResponse().getContentAsString()).get(0).path("imageId").asLong();
+
+   var legacyFile = new MockMultipartFile("createImageDto.image", "C:\\fakepath\\Detail.png", "image/png",
+       imageFile("additionalImages", 0x971a8c).getBytes());
+   mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, path).file(legacyFile), artistId).with(admin))
+       .andExpect(status().isOk()).andExpect(jsonPath("$.imageDtoList.imageId").value(originalId));
+   var appended = mvc.perform(get(path + "/images").with(admin))
+       .andExpect(jsonPath("$.length()").value(2))
+       .andExpect(jsonPath("$[1].originalFilename").value("Detail.png"))
+       .andExpect(jsonPath("$[1].main").value(false)).andReturn();
+   long detailId = json.readTree(appended.getResponse().getContentAsString()).get(1).path("imageId").asLong();
+   mvc.perform(get(path + "/images").with(user("visitor").roles("CUSTOMER"))).andExpect(status().isForbidden());
+
+   mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, path)
+       .file(imageFile("additionalImages", 0x3a4ad1)), artistId)
+       .param("removedImageIds", Long.toString(originalId)).with(admin))
+       .andExpect(status().isOk()).andExpect(jsonPath("$.imageDtoList.imageId").value(detailId));
+   mvc.perform(get(path + "/images").with(admin))
+       .andExpect(jsonPath("$.length()").value(2))
+       .andExpect(jsonPath("$[0].imageId").value(detailId))
+       .andExpect(jsonPath("$[0].main").value(true))
+       .andExpect(jsonPath("$[1].main").value(false));
+   mvc.perform(get("/api/public/gallery-images/" + originalId)).andExpect(status().isNotFound());
+   mvc.perform(get("/api/public/artworks/" + id + "/additional-images"))
+       .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].originalFilename").doesNotExist());
+ }
+
+ @Test void removingAnImageFromAnotherArtworkIsRejected() throws Exception {
+   var artistId = imageTestArtist();
+   var admin = user("admin").roles("ADMIN");
+   long[] ids = new long[2];
+   long foreignImageId = -1;
+   for (int index = 0; index < ids.length; index++) {
+       var created = mvc.perform(artworkImageForm(multipart("/api/admin/artworks")
+           .file(imageFile("additionalImages", 0xef102a)), artistId).with(admin))
+           .andExpect(status().isOk()).andReturn();
+       var artwork = json.readTree(created.getResponse().getContentAsString());
+       ids[index] = artwork.path("artworkId").asLong();
+       foreignImageId = artwork.path("imageDtoList").path("imageId").asLong();
+   }
+   mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, "/api/admin/artworks/" + ids[0]), artistId)
+       .param("removedImageIds", Long.toString(foreignImageId)).with(admin)).andExpect(status().isBadRequest());
+   mvc.perform(get("/api/public/gallery-images/" + foreignImageId)).andExpect(status().isOk());
+ }
+
  private String imageTestArtist() throws Exception {
    var created = mvc.perform(post("/api/admin/artists").with(user("admin").roles("ADMIN"))
        .param("lastname", "Bildertest")).andExpect(status().isOk()).andReturn();

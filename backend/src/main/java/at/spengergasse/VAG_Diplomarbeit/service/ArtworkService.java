@@ -4,6 +4,7 @@ package at.spengergasse.VAG_Diplomarbeit.service;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.CreateArtworkDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.TechniqueDTO.ResponseTechniqueDto;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ArtworkImageEditorDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.CreateImageDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
 import at.spengergasse.VAG_Diplomarbeit.service.helpMethode.HelpMethods;
@@ -45,17 +46,11 @@ public class ArtworkService {
 
     @Transactional(rollbackFor = IOException.class)
     public ResponseArtworkDto createArtwork(CreateArtworkDto createArtworkDto) throws IOException {
-        String defaultImagePath = java.nio.file.Paths.get(defaultImage).toAbsolutePath().normalize().toString();
-
-
-
-        // Schritt 1: Artwork erstellen und speichern
         Artwork artwork = Artwork.builder()
                 .title(createArtworkDto.getTitle())
                 .description(createArtworkDto.getDescription())
                 .price(createArtworkDto.getPrice())
-                //.creationDate(HelpMethods.convertToDate(createArtworkDto.getCreationDate()))
-                .creationDate((createArtworkDto.getCreationDate()))
+                .creationDate(createArtworkDto.getCreationDate())
                 .rentPrice(createArtworkDto.getRentPrice())
                 .size(createArtworkDto.getSize())
                 .artist(HelpMethods.getEntityFromOptional(artistRepository.findById(createArtworkDto.getArtistId())))
@@ -63,77 +58,73 @@ public class ArtworkService {
                 .build();
 
         artwork = artworkRepository.save(artwork);
-
-
-//        List<ImageEntity> imageEntities = new ArrayList<>();
-//        if (createArtworkDto.getImageDtoList() != null && !createArtworkDto.getImageDtoList().isEmpty()) {
-//            for (CreateImageDto imageDto : createArtworkDto.getImageDtoList()) {
-//                String imagePath;
-//                if (imageDto.getImage() != null && !imageDto.getImage().isEmpty()) {
-//                    imagePath = imageService.saveFile(imageDto.getImage(), "artwork");
-//                } else {
-//                    imagePath = defaultImagePath;
-//                }
-//
-//
-//                ImageEntity imageEntity = imageService.saveNewImagePathForArtwork(imagePath, artwork);
-//                imageEntities.add(imageEntity);
-//            }
-//        }
-//        artwork.setImageEntityList(imageEntities);
-
-        String imagePath;
-        if (createArtworkDto.getCreateImageDto() != null && createArtworkDto.getCreateImageDto().getImage() != null) {
-            imagePath = imageService.saveFile(createArtworkDto.getCreateImageDto().getImage(), "artwork");
-        } else {
-            imagePath = defaultImagePath;
-        }
-
-        ImageEntity imageEntity = imageService.saveNewImagePathForArtwork(imagePath, artwork);
-        artwork.setImageEntity(imageEntity);
-
-
-        if (createArtworkDto.getCreateTechniqueDto()!=null) {
+        updateArtworkImages(artwork, createArtworkDto);
+        if (createArtworkDto.getCreateTechniqueDto() != null) {
             ResponseTechniqueDto responseTechniqueDto = techniqueService.saveNewTechnique(createArtworkDto.getCreateTechniqueDto());
             artwork.setTechnique(techniqueService.fromTechDtoToEntity(responseTechniqueDto));
         }
         artworkRepository.save(artwork);
-        addDetailImages(artwork, createArtworkDto.getAdditionalImages());
-
-        //Artwork artwork = fromDTOToEnity(createArtworkDto);
-
-        // Artwork speichern
-        //artworkRepository.save(artwork);
-
-
         return getArtworkWithImages(artwork.getId());
     }
 
-    public void addDetailImages(Artwork artwork, List<MultipartFile> files) throws IOException {
-        if (files == null || files.isEmpty()) return;
-
-        var main = artwork.getImageEntity();
-        boolean useFirstAsMain = main == null || imageService.isPlaceholderImage(main.getImgPath());
-        int detailStart = useFirstAsMain ? 1 : 0;
-        int existing = imageRepository.countByArtwork_IdAndArtworkDetailImageTrue(artwork.getId());
-        if (existing + files.size() - detailStart > CreateArtworkDto.MAX_ADDITIONAL_IMAGES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pro Werk sind höchstens vier zusätzliche Bilder möglich.");
-        }
-        if (useFirstAsMain) replaceMainImage(artwork, files.getFirst());
-        for (MultipartFile file : files.subList(detailStart, files.size())) {
-            String path = imageService.saveFile(file, "artwork");
-            imageService.saveNewImagePathForArtwork(path, artwork, true);
-        }
+    @Transactional(readOnly = true)
+    public List<ArtworkImageEditorDto> imagesForEditing(long artworkId) {
+        var artwork = artworkRepository.findById(artworkId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return storedImages(artwork).stream().map(image -> new ArtworkImageEditorDto(
+                image.getImageId(), image.getOriginalFilename(),
+                "/api/public/gallery-images/" + image.getImageId() + "/thumbnail",
+                !image.isArtworkDetailImage())).toList();
     }
 
-    public void replaceMainImage(Artwork artwork, MultipartFile file) throws IOException {
-        String path = imageService.saveFile(file, "artwork");
+    private List<ImageEntity> storedImages(Artwork artwork) {
         var main = artwork.getImageEntity();
-        if (main == null) {
+        List<ImageEntity> result = new ArrayList<>();
+        if (main != null && !imageService.isPlaceholderImage(main.getImgPath())) {
+            result.add(main);
+        }
+        result.addAll(imageRepository.findByArtwork_IdAndArtworkDetailImageTrueOrderByImageId(artwork.getId()));
+        return result;
+    }
+
+    public void updateArtworkImages(Artwork artwork, CreateArtworkDto dto) throws IOException {
+        var previousMain = artwork.getImageEntity();
+        List<MultipartFile> uploads = new ArrayList<>();
+        if (dto.getCreateImageDto() != null && dto.getCreateImageDto().getImage() != null) {
+            uploads.add(dto.getCreateImageDto().getImage());
+        }
+        if (dto.getAdditionalImages() != null) uploads.addAll(dto.getAdditionalImages());
+        Set<Long> removals = dto.getRemovedImageIds() == null ? Set.of() : new HashSet<>(dto.getRemovedImageIds());
+        if (previousMain != null && uploads.isEmpty() && removals.isEmpty()) return;
+
+        var stored = storedImages(artwork);
+        var removed = stored.stream().filter(image -> removals.contains(image.getImageId())).toList();
+        if (removed.size() != removals.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Die zum Löschen markierten Bilder gehören nicht zu diesem Werk.");
+        }
+        var retained = new ArrayList<>(stored);
+        retained.removeAll(removed);
+        if (retained.size() + uploads.size() > CreateArtworkDto.MAX_IMAGES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pro Werk sind höchstens fünf Bilder möglich.");
+        }
+
+        for (MultipartFile file : uploads) {
+            retained.add(imageService.saveArtworkUpload(file, artwork));
+        }
+        boolean hasPlaceholder = previousMain != null && imageService.isPlaceholderImage(previousMain.getImgPath());
+        if (!retained.isEmpty()) {
+            var main = retained.getFirst();
+            main.setArtworkDetailImage(false);
+            artwork.setImageEntity(main);
+            if (hasPlaceholder) imageRepository.delete(previousMain);
+        } else if (!hasPlaceholder) {
+            String path = java.nio.file.Paths.get(defaultImage).toAbsolutePath().normalize().toString();
             artwork.setImageEntity(imageService.saveNewImagePathForArtwork(path, artwork));
-        } else {
-            imageService.deleteStoredFileAfterCommit(main.getImgPath());
-            main.setImgPath(path);
+        }
+
+        for (var image : removed) {
+            imageService.deleteStoredFileAfterCommit(image.getImgPath());
+            imageRepository.delete(image);
         }
     }
 
@@ -289,7 +280,7 @@ public class ArtworkService {
         if (artwork.getImageEntity() != null) {
             imageService.deleteStoredFileAfterCommit(artwork.getImageEntity().getImgPath());
         }
-        var detailImages = imageRepository.findByArtwork_IdAndArtworkDetailImageTrue(id);
+        var detailImages = imageRepository.findByArtwork_IdAndArtworkDetailImageTrueOrderByImageId(id);
         detailImages.forEach(image -> imageService.deleteStoredFileAfterCommit(image.getImgPath()));
         imageRepository.deleteAll(detailImages);
         artworkRepository.delete(artwork);

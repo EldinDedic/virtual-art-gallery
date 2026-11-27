@@ -151,6 +151,18 @@ public class ImageService {
         imageRepository.save(imageEntity);
         return imageEntity;
     }
+
+    ImageEntity saveArtworkUpload(MultipartFile file, Artwork artwork) throws IOException {
+        var image = saveNewImagePathForArtwork(saveFile(file, "artwork"), artwork, true);
+        String filename = file.getOriginalFilename();
+        if (filename != null) {
+            String name = imageName(filename).replaceAll("[\\p{Cntrl}\\p{Cf}]", "").strip();
+            if (!name.isEmpty() && !name.equals(".") && !name.equals("..") && name.length() <= 255) {
+                image.setOriginalFilename(name);
+            }
+        }
+        return image;
+    }
     public ImageEntity saveNewImagePathForNewsletter(String imagePath, Newsletter newsletter){
         ImageEntity imageEntity = new ImageEntity();
         imageEntity.setImgPath(imagePath);

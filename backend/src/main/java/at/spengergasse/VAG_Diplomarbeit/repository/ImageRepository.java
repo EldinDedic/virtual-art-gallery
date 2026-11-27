@@ -8,9 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ImageRepository extends JpaRepository<ImageEntity,Long> {
-    int countByArtwork_IdAndArtworkDetailImageTrue(long artworkId);
-
-    List<ImageEntity> findByArtwork_IdAndArtworkDetailImageTrue(long artworkId);
+    List<ImageEntity> findByArtwork_IdAndArtworkDetailImageTrueOrderByImageId(long artworkId);
 
     @Query("""
             select i.imageId from ImageEntity i

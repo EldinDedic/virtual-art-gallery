@@ -18,7 +18,7 @@ import java.util.List;
 @Data
 @Builder
 public class CreateArtworkDto {
-    public static final int MAX_ADDITIONAL_IMAGES = 4;
+    public static final int MAX_IMAGES = 5;
 
     @NotBlank @Size(max = 255)
     private String title;
@@ -41,8 +41,11 @@ public class CreateArtworkDto {
 
     private CreateImageDto createImageDto;
 
-    @Size(max = MAX_ADDITIONAL_IMAGES)
+    @Size(max = MAX_IMAGES)
     private List<MultipartFile> additionalImages;
+
+    @Size(max = MAX_IMAGES)
+    private List<@NotNull @Positive Long> removedImageIds;
 
     private CreateTechniqueDto createTechniqueDto;
 

@@ -26,6 +26,9 @@ public class ImageEntity {
     @Column(name = "artwork_detail_image", nullable = false)
     private boolean artworkDetailImage;
 
+    @Column(name = "original_filename", length = 255)
+    private String originalFilename;
+
     @ManyToOne
     @JoinColumn (name = "newletter_id")
     private Newsletter newsletter;
