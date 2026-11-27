@@ -16,6 +16,7 @@ import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
 
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,7 @@ public class ArtworkService {
     private final MailService mailService;
     @org.springframework.beans.factory.annotation.Value("${mim.default.image}") private String defaultImage;
 
+    @Transactional(rollbackFor = IOException.class)
     public ResponseArtworkDto createArtwork(CreateArtworkDto createArtworkDto) throws IOException {
         String defaultImagePath = java.nio.file.Paths.get(defaultImage).toAbsolutePath().normalize().toString();
 
@@ -96,6 +98,7 @@ public class ArtworkService {
             artwork.setTechnique(techniqueService.fromTechDtoToEntity(responseTechniqueDto));
         }
         artworkRepository.save(artwork);
+        addDetailImages(artwork, createArtworkDto.getAdditionalImages());
 
         //Artwork artwork = fromDTOToEnity(createArtworkDto);
 
@@ -104,6 +107,34 @@ public class ArtworkService {
 
 
         return getArtworkWithImages(artwork.getId());
+    }
+
+    public void addDetailImages(Artwork artwork, List<MultipartFile> files) throws IOException {
+        if (files == null || files.isEmpty()) return;
+
+        var main = artwork.getImageEntity();
+        boolean useFirstAsMain = main == null || imageService.isPlaceholderImage(main.getImgPath());
+        int detailStart = useFirstAsMain ? 1 : 0;
+        int existing = imageRepository.countByArtwork_IdAndArtworkDetailImageTrue(artwork.getId());
+        if (existing + files.size() - detailStart > CreateArtworkDto.MAX_ADDITIONAL_IMAGES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pro Werk sind höchstens vier zusätzliche Bilder möglich.");
+        }
+        if (useFirstAsMain) replaceMainImage(artwork, files.getFirst());
+        for (MultipartFile file : files.subList(detailStart, files.size())) {
+            String path = imageService.saveFile(file, "artwork");
+            imageService.saveNewImagePathForArtwork(path, artwork, true);
+        }
+    }
+
+    public void replaceMainImage(Artwork artwork, MultipartFile file) throws IOException {
+        String path = imageService.saveFile(file, "artwork");
+        var main = artwork.getImageEntity();
+        if (main == null) {
+            artwork.setImageEntity(imageService.saveNewImagePathForArtwork(path, artwork));
+        } else {
+            imageService.deleteStoredFileAfterCommit(main.getImgPath());
+            main.setImgPath(path);
+        }
     }
 
     public ResponseArtworkDto getArtworkWithImages(Long artworkId) {
@@ -258,6 +289,9 @@ public class ArtworkService {
         if (artwork.getImageEntity() != null) {
             imageService.deleteStoredFileAfterCommit(artwork.getImageEntity().getImgPath());
         }
+        var detailImages = imageRepository.findByArtwork_IdAndArtworkDetailImageTrue(id);
+        detailImages.forEach(image -> imageService.deleteStoredFileAfterCommit(image.getImgPath()));
+        imageRepository.deleteAll(detailImages);
         artworkRepository.delete(artwork);
         return HttpStatus.OK;
     }

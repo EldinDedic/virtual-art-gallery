@@ -68,11 +68,6 @@ header nav button:focus-visible, header nav button:hover { background: #ffffff55
   grid-template-columns: minmax(0, 7fr) minmax(16rem, 3fr);
   margin-block-start: 1rem;
 }
-.artwork-detail .detail-body img {
-  height: auto;
-  max-height: 70dvh;
-  margin: 0;
-}
 .artist-detail { max-width: 72rem; }
 .artist-detail .detail-body {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);

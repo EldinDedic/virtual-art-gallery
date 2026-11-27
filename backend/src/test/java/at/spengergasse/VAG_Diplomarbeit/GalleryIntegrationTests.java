@@ -1,6 +1,11 @@
 package at.spengergasse.VAG_Diplomarbeit;
+import at.spengergasse.VAG_Diplomarbeit.domain.ImageEntity;
+import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -16,6 +21,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @SpringBootTest @AutoConfigureMockMvc @Transactional
 class GalleryIntegrationTests {
  @Autowired MockMvc mvc; @Autowired ObjectMapper json;
+ @Autowired ArtworkRepository artworks;
+ @Autowired ImageRepository images;
  @Test void adminCanCreateEditAndReadArtistAndArtwork()throws Exception{
  var result=mvc.perform(post("/api/admin/artists").with(user("admin").roles("ADMIN")).param("firstname","Ada").param("lastname","Original").param("birthdate","1990-01-01").param("bio","Test" )).andExpect(status().isOk()).andReturn();
  String id=json.readTree(result.getResponse().getContentAsString()).get("artistId").asText();
@@ -153,5 +160,94 @@ class GalleryIntegrationTests {
    mvc.perform(multipart("/api/admin/artists").file(invalid).with(user("editor").roles("EMPLOYEE"))
            .param("firstname","Demo").param("lastname","Kunst"))
        .andExpect(status().isBadRequest());
+ }
+
+ @Test void additionalArtworkImagesAreOrderedAndOlderImageLinksStayPrivate() throws Exception {
+   var artistId = imageTestArtist();
+   var created = mvc.perform(artworkImageForm(multipart("/api/admin/artworks")
+           .file(imageFile("createImageDto.image", 0xff9230))
+           .file(imageFile("additionalImages", 0x188ceb))
+           .file(imageFile("additionalImages", 0xc43ee1)), artistId).with(user("admin").roles("ADMIN")))
+       .andExpect(status().isOk()).andReturn();
+   var artwork = json.readTree(created.getResponse().getContentAsString());
+   long id = artwork.path("artworkId").asLong();
+   long mainImageId = artwork.path("imageDtoList").path("imageId").asLong();
+   var detailPath = "/api/public/artworks/" + id + "/additional-images";
+   var response = mvc.perform(get(detailPath)).andExpect(status().isOk())
+       .andExpect(jsonPath("$.length()").value(2))
+       .andExpect(jsonPath("$[0].imagePath").doesNotExist()).andReturn();
+   var extras = json.readTree(response.getResponse().getContentAsString());
+   long first = extras.get(0).path("imageId").asLong();
+   long second = extras.get(1).path("imageId").asLong();
+   org.junit.jupiter.api.Assertions.assertTrue(mainImageId < first && first < second);
+   mvc.perform(get(extras.get(0).path("imageUrl").asText()))
+       .andExpect(status().isOk()).andExpect(content().contentType("image/png"))
+       .andExpect(content().bytes(imageFile("additionalImages", 0x188ceb).getBytes()));
+   mvc.perform(get("/api/public/artworks"))
+       .andExpect(jsonPath("$[0].imageDtoList.imageId").value(mainImageId))
+       .andExpect(jsonPath("$[0].additionalImages").doesNotExist());
+
+   var oldImage = new ImageEntity();
+   oldImage.setArtwork(artworks.getReferenceById(id));
+   oldImage.setImgPath("logo.png");
+   long oldImageId = images.save(oldImage).getImageId();
+   mvc.perform(get("/api/public/gallery-images/" + oldImageId)).andExpect(status().isNotFound());
+   mvc.perform(get(detailPath)).andExpect(jsonPath("$.length()").value(2));
+   images.delete(oldImage);
+
+   var adminPath = "/api/admin/artworks/" + id;
+   mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, adminPath).file(imageFile("additionalImages", 0x75d500)),
+       artistId).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+       .andExpect(jsonPath("$.imageDtoList.imageId").value(mainImageId));
+   mvc.perform(get(detailPath)).andExpect(jsonPath("$.length()").value(3))
+       .andExpect(jsonPath("$[0].imageId").value(first))
+       .andExpect(jsonPath("$[1].imageId").value(second));
+
+   mvc.perform(delete(adminPath).with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+   artworks.flush();
+   mvc.perform(get(detailPath)).andExpect(status().isNotFound());
+   mvc.perform(get("/api/public/gallery-images/" + first)).andExpect(status().isNotFound());
+ }
+
+ @Test void aSingleUploadFillsAnEmptyMainImageSlot() throws Exception {
+   var artistId = imageTestArtist();
+   var file = imageFile("additionalImages", 0xfeb619);
+   var created = mvc.perform(artworkImageForm(multipart("/api/admin/artworks").file(file), artistId)
+       .with(user("admin").roles("ADMIN"))).andExpect(status().isOk()).andReturn();
+   var artwork = json.readTree(created.getResponse().getContentAsString());
+   long id = artwork.path("artworkId").asLong();
+   long image = artwork.path("imageDtoList").path("imageId").asLong();
+   mvc.perform(get("/api/public/artworks/" + id + "/additional-images"))
+       .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+   mvc.perform(get("/api/public/gallery-images/" + image))
+       .andExpect(status().isOk()).andExpect(content().bytes(file.getBytes()));
+ }
+
+ @Test void invalidAdditionalImagesAndUnauthorizedUploadsAreRejected() throws Exception {
+   var artistId = imageTestArtist();
+   var path = "/api/admin/artworks";
+   mvc.perform(artworkImageForm(multipart(path).file(imageFile("additionalImages", 0xff0000)),
+       artistId).with(user("visitor").roles("CUSTOMER"))).andExpect(status().isForbidden());
+   var invalid = new MockMultipartFile("additionalImages", "bad.png", "image/png", new byte[] {1, 2, 3});
+   mvc.perform(artworkImageForm(multipart(path).file(invalid), artistId)
+       .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+ }
+
+ private String imageTestArtist() throws Exception {
+   var created = mvc.perform(post("/api/admin/artists").with(user("admin").roles("ADMIN"))
+       .param("lastname", "Bildertest")).andExpect(status().isOk()).andReturn();
+   return json.readTree(created.getResponse().getContentAsString()).path("artistId").asText();
+ }
+
+ private MockHttpServletRequestBuilder artworkImageForm(MockHttpServletRequestBuilder request, String artistId) {
+   return request.param("title", "Werk mit Detailbildern").param("artistId", artistId).param("availabilityStatus", "BOTH");
+ }
+
+ private MockMultipartFile imageFile(String part, int color) throws Exception {
+   var image = new java.awt.image.BufferedImage(24, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
+   image.setRGB(0, 0, color);
+   var bytes = new java.io.ByteArrayOutputStream();
+   javax.imageio.ImageIO.write(image, "png", bytes);
+   return new MockMultipartFile(part, "fixture.png", "image/png", bytes.toByteArray());
  }
 }

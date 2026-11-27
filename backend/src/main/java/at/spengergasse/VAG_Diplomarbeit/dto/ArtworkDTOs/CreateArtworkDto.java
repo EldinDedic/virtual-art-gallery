@@ -9,8 +9,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-import jakarta.persistence.Id;
 import lombok.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 @AllArgsConstructor
@@ -18,6 +18,7 @@ import java.util.List;
 @Data
 @Builder
 public class CreateArtworkDto {
+    public static final int MAX_ADDITIONAL_IMAGES = 4;
 
     @NotBlank @Size(max = 255)
     private String title;
@@ -38,8 +39,10 @@ public class CreateArtworkDto {
     @NotNull
     private AvailabilityStatus availabilityStatus;
 
-    //private List<CreateImageDto> imageDtoList;
     private CreateImageDto createImageDto;
+
+    @Size(max = MAX_ADDITIONAL_IMAGES)
+    private List<MultipartFile> additionalImages;
 
     private CreateTechniqueDto createTechniqueDto;
 

@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.LinkOption;
 import java.util.Arrays;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -56,6 +57,7 @@ public class ImageService {
             "(?:artwork|artist|newsletter)_[0-9a-f-]{36}\\.image");
     private static final int MAX_PIXELS = 16_000_000;
     private static final long MAX_BYTES = 5L * 1024 * 1024;
+    private static final Set<String> PLACEHOLDER_NAMES = Set.of("default-image.png", "logo.png", "VAG_LOGO.png");
 
     public record GalleryImage(Resource resource, MediaType type, String etag) {}
 
@@ -87,14 +89,22 @@ public class ImageService {
 
     private Resource resolveImage(String storedPath) throws IOException {
         if (storedPath == null) throw new IOException("Invalid image reference");
-        String portable = storedPath.replace('\\', '/');
-        String name = portable.substring(portable.lastIndexOf('/') + 1);
-        if (name.equals("default-image.png") || name.equals("logo.png") || name.equals("VAG_LOGO.png")) {
+        String name = imageName(storedPath);
+        if (PLACEHOLDER_NAMES.contains(name)) {
             return new ClassPathResource("static/vag-assets/artwork-placeholder.png");
         }
         Path image = storedImage(name);
         if (!Files.isRegularFile(image, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Image is unavailable");
         return new FileSystemResource(image);
+    }
+
+    boolean isPlaceholderImage(String storedPath) {
+        return storedPath == null || PLACEHOLDER_NAMES.contains(imageName(storedPath));
+    }
+
+    private String imageName(String storedPath) {
+        String portable = storedPath.replace('\\', '/');
+        return portable.substring(portable.lastIndexOf('/') + 1);
     }
 
     private Path storedImage(String name) throws IOException {
@@ -130,9 +140,14 @@ public class ImageService {
 
 
     public ImageEntity saveNewImagePathForArtwork(String imagePath, Artwork artwork){
+        return saveNewImagePathForArtwork(imagePath, artwork, false);
+    }
+
+    ImageEntity saveNewImagePathForArtwork(String imagePath, Artwork artwork, boolean artworkDetailImage) {
         ImageEntity imageEntity = new ImageEntity();
         imageEntity.setImgPath(imagePath);
         imageEntity.setArtwork(artwork);
+        imageEntity.setArtworkDetailImage(artworkDetailImage);
         imageRepository.save(imageEntity);
         return imageEntity;
     }

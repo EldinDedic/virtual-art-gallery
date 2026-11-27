@@ -10,6 +10,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDt
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository.GalleryArtwork;
+import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.TechniqueRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,7 @@ public class GalleryReadService {
     private final ArtworkRepository artworks;
     private final ArtistRepository artists;
     private final TechniqueRepository techniques;
+    private final ImageRepository images;
 
     public List<ResponseArtworkDto> artworks() {
         return artworkViews(artworks.findGalleryArtworks());
@@ -36,6 +38,13 @@ public class GalleryReadService {
 
     public List<ResponseArtworkDto> artistWorks(long artistId) {
         return artworkViews(artworks.findGalleryArtworksByArtist(artistId));
+    }
+
+    public List<ResponseImageDto> artworkDetailImages(long artworkId) {
+        if (!artworks.existsById(artworkId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return images.findArtworkDetailImageIds(artworkId).stream().map(this::image).toList();
     }
 
     public List<ResponseArtistDto> artists() {

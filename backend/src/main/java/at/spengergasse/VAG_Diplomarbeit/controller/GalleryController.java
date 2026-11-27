@@ -3,11 +3,13 @@ import at.spengergasse.VAG_Diplomarbeit.service.*;
 import at.spengergasse.VAG_Diplomarbeit.service.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.authentication.*;
+import java.util.List;
 import java.util.Map;
 @RestController @RequestMapping("/api/public") @RequiredArgsConstructor
 public class GalleryController {
@@ -31,6 +33,10 @@ public class GalleryController {
  @PostMapping("/password-help") void passwordHelp(@RequestBody ResetRequest request) { passwords.request(request.email()); }
  @PostMapping("/password-reset") void passwordReset(@RequestBody ResetCompletion request) { passwords.complete(request.token(), request.password()); }
  @GetMapping("/artworks") Object artworks(){return gallery.artworks();}
+ @GetMapping("/artworks/{id}/additional-images")
+ List<ResponseImageDto> artworkDetailImages(@PathVariable long id) {
+     return gallery.artworkDetailImages(id);
+ }
  @GetMapping("/artists") Object artists(){return gallery.artists();}
  @GetMapping("/artists/{id}")
  ResponseEntity<ArtistProfileDto> artistProfile(@PathVariable Long id) {
