@@ -173,8 +173,9 @@ interface GalleryImage {
         <div class="artwork-card-details">
           @if (artist || year) {
             <p class="artwork-card-credit">
-              {{artist}}{{artist && year ? ' ' : ''}}@if (year) {
-                <span class="artwork-card-year">{{artist ? '· ' : ''}}{{year}}</span>
+              @if (artist) { <span class="artwork-card-artist">{{artist}}</span> }
+              {{artist && year ? ' ' : ''}}@if (year) {
+                <span class="artwork-card-year">{{year}}</span>
               }
             </p>
           }

@@ -17,8 +17,17 @@ button + .gallery-filters + .grid { margin-block-start: 0; }
 .artwork-card-details p, .artwork-card-availability p { margin: 0; }
 .artwork-card-credit + p::before { content: ""; display: block; font-size: 6px; block-size: 1lh; }
 .artwork-card-details p:last-child { margin-block-end: calc(1lh + .3rem); }
-.artwork-card-credit { color: #737373; }
-.artwork-card-year { display: inline-block; max-inline-size: 100%; }
+.artwork-card-credit { color: #737373; overflow: clip; word-spacing: 1ch; }
+.artwork-card-artist, .artwork-card-year { word-spacing: normal; }
+.artwork-card-year { display: inline-block; max-inline-size: 100%; position: relative; }
+/* A line break collapses the space before the year and clips the separator. */
+.artwork-card-artist + .artwork-card-year::before {
+  content: '·' / '';
+  position: absolute;
+  inset-inline-end: 100%;
+  inline-size: 1.5ch;
+  text-align: center;
+}
 .artwork-card-availability { display: grid; align-content: start; gap: .3rem; line-height: 1.35; }
 .artwork-card-options { display: flex; flex-wrap: wrap; gap: .5rem; }
 .artwork-card-options button { padding-inline: 1rem; }
