@@ -2,7 +2,7 @@ package at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs;
 
 import java.time.LocalDate;
 
-public record PublicArtistProfileDto(
+public record ArtistProfileDto(
         String firstname, String lastname, String phoneNumber, String email,
         LocalDate birthdate, String birthPlace, LocalDate deathDate, String deathPlace,
         String mainResidence, String nationality, String occupation, String artMovement,

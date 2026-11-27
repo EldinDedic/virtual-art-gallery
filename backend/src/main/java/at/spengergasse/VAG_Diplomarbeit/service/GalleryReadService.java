@@ -1,7 +1,7 @@
 package at.spengergasse.VAG_Diplomarbeit.service;
 
 import at.spengergasse.VAG_Diplomarbeit.domain.Artist;
-import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.PublicArtistProfileDto;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ResponseArtistDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.MaterialDTO.ResponseMaterialDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
@@ -42,13 +42,21 @@ public class GalleryReadService {
         return artists.findGalleryArtists().stream().map(this::artist).toList();
     }
 
-    public PublicArtistProfileDto artistProfile(long artistId) {
+    public ArtistProfileDto artistProfile(long artistId) {
+        return artistProfile(artistId, false);
+    }
+
+    public ArtistProfileDto adminArtistProfile(long artistId) {
+        return artistProfile(artistId, true);
+    }
+
+    private ArtistProfileDto artistProfile(long artistId, boolean includePrivateContacts) {
         Artist artist = artists.findById(artistId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         var profile = artist.getProfile();
-        boolean contactPublic = profile.isContactPublic();
-        return new PublicArtistProfileDto(artist.getFirstname(), artist.getLastname(),
-                contactPublic ? artist.getPhoneNumber() : null, contactPublic ? profile.getEmail() : null,
+        boolean includeContacts = includePrivateContacts || profile.isContactPublic();
+        return new ArtistProfileDto(artist.getFirstname(), artist.getLastname(),
+                includeContacts ? artist.getPhoneNumber() : null, includeContacts ? profile.getEmail() : null,
                 artist.getBirthdate(), profile.getBirthPlace(), profile.getDeathDate(), profile.getDeathPlace(),
                 profile.getMainResidence(), profile.getNationality(), profile.getOccupation(), profile.getArtMovement(),
                 profile.getArtStyle(), profile.getPreferredSubjects(), profile.getPaintingTechniques(),

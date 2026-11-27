@@ -207,10 +207,13 @@ interface GalleryImage {
       @for (field of artistProfileFields; track field.key) {
         @let text = profile[field.key]?.trim();
         @let value = text && field.commaSeparated ? formatProfileList(text) : text;
-        <div [class.artist-profile-stacked]="field.stacked">
-          <dt>{{field.label}}:</dt>
-          <dd>{{field.type === 'date' && value ? (value | date:'d. MMMM y') : (value || '–')}}</dd>
-        </div>
+        @let hasValue = !!value && value !== '-' && value !== '–' && value !== '—';
+        @if (admin || hasValue) {
+          <div [class.artist-profile-stacked]="field.stacked">
+            <dt>{{field.label}}:</dt>
+            <dd>{{hasValue ? (field.type === 'date' ? (value | date:'d. MMMM y') : value) : '–'}}</dd>
+          </div>
+        }
       }
     </dl>
   } @else if (artistProfileError) {
@@ -246,6 +249,7 @@ class App {
 
  private endSession(redirect = true): void {
    window.clearTimeout(this.expiryTimer);
+   this.closeDetails();
    this.cart = [];
    this.orders = [];
    this.checkoutResult = null;
@@ -364,7 +368,8 @@ class App {
    this.rentThrough = '';
    this.rentalError = '';
    if (item.artworkId == null && item.artistId != null) {
-     this.artistProfileRequest = this.http.get<Record<string, string | null>>('/api/public/artists/' + item.artistId)
+     const profilePath = this.admin ? '/api/admin/artist-profiles/' : '/api/public/artists/';
+     this.artistProfileRequest = this.http.get<Record<string, string | null>>(profilePath + item.artistId)
        .pipe(takeUntilDestroyed(this.destroyRef))
        .subscribe({
          next: profile => this.artistProfile = profile,
@@ -591,7 +596,14 @@ class App {
    window.addEventListener('keydown', () => this.recordActivity(), {signal:events.signal});
    if (!token && sessionStorage.getItem('vag-token')) {
      this.http.get('/api/me').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-       next: user => { this.user = user; this.recordActivity(); this.openProtectedRoute(this.currentPage); },
+       next: user => {
+         this.user = user;
+         this.recordActivity();
+         if (this.admin && this.selected?.artistId != null && this.selected.artworkId == null) {
+           this.select(this.selected);
+         }
+         this.openProtectedRoute(this.currentPage);
+       },
        error: () => { if (sessionStorage.getItem('vag-token')) this.expireSession(); }
      });
    }

@@ -32,6 +32,7 @@ class GalleryIntegrationTests {
    var id = json.readTree(created.getResponse().getContentAsString()).path("artistId").asText();
    var publicPath = "/api/public/artists/" + id;
    var adminPath = "/api/admin/artists/" + id;
+   var adminProfilePath = "/api/admin/artist-profiles/" + id;
 
    mvc.perform(get(adminPath)).andExpect(status().isUnauthorized());
    mvc.perform(get(adminPath).with(user("admin").roles("ADMIN")))
@@ -39,6 +40,17 @@ class GalleryIntegrationTests {
        .andExpect(jsonPath("$.phoneNumber").value("000-0100"))
        .andExpect(jsonPath("$.profile.email").value("atelier@example.invalid"))
        .andExpect(jsonPath("$.profile.contactPublic").value(false));
+   mvc.perform(get(adminProfilePath)).andExpect(status().isUnauthorized());
+   mvc.perform(get(adminProfilePath).with(user("customer").roles("CUSTOMER")))
+       .andExpect(status().isForbidden());
+   mvc.perform(get(adminProfilePath).with(user("editor").roles("EMPLOYEE")))
+       .andExpect(status().isForbidden());
+   mvc.perform(get(adminProfilePath).with(user("admin").roles("ADMIN")))
+       .andExpect(status().isOk())
+       .andExpect(header().string("Cache-Control", containsString("no-store")))
+       .andExpect(jsonPath("$.phoneNumber").value("000-0100"))
+       .andExpect(jsonPath("$.email").value("atelier@example.invalid"))
+       .andExpect(jsonPath("$.imageEntity").doesNotHaveJsonPath());
    mvc.perform(get(publicPath))
        .andExpect(status().isOk())
        .andExpect(header().string("Cache-Control", containsString("no-store")))

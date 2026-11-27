@@ -2,7 +2,7 @@ package at.spengergasse.VAG_Diplomarbeit.controller;
 import at.spengergasse.VAG_Diplomarbeit.service.*;
 import at.spengergasse.VAG_Diplomarbeit.service.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.authentication.*;
-import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.PublicArtistProfileDto;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +33,7 @@ public class GalleryController {
  @GetMapping("/artworks") Object artworks(){return gallery.artworks();}
  @GetMapping("/artists") Object artists(){return gallery.artists();}
  @GetMapping("/artists/{id}")
- ResponseEntity<PublicArtistProfileDto> artistProfile(@PathVariable Long id) {
+ ResponseEntity<ArtistProfileDto> artistProfile(@PathVariable Long id) {
      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artistProfile(id));
  }
  @GetMapping("/artists/{id}/artworks") Object artistWorks(@PathVariable Long id){return gallery.artistWorks(id);}

@@ -5,7 +5,9 @@ import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.*;
 import at.spengergasse.VAG_Diplomarbeit.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -13,6 +15,11 @@ import jakarta.validation.Valid;
 public class ManagementController {
  private final TechniqueService techniques; private final ImageService images; private final ArtistService artists; private final ArtworkService artworks;
  private final ArtworkRepository artworkRepository; private final ArtistRepository artistRepository;
+ private final GalleryReadService gallery;
+ @GetMapping("/artist-profiles/{id}")
+ ResponseEntity<ArtistProfileDto> artistProfile(@PathVariable Long id) {
+     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.adminArtistProfile(id));
+ }
  @GetMapping("/artists/{id}") Object artistDetails(@PathVariable Long id)throws Exception{return artists.getArtist(id);}
  @PostMapping("/artists") @Transactional(rollbackOn = Exception.class) Object createArtist(@Valid @ModelAttribute CreateArtistDto dto)throws Exception{return artists.createArtist(dto);}
  @PutMapping("/artists/{id}") @Transactional(rollbackOn = Exception.class) Object updateArtist(@PathVariable Long id,@Valid @ModelAttribute CreateArtistDto dto)throws Exception{
