@@ -851,11 +851,9 @@ class App {
    if (this.gallerySort === 'rating-asc' || this.gallerySort === 'rating-desc') {
      const direction = this.gallerySort === 'rating-asc' ? 1 : -1;
      return result.sort((first, second) => {
-       const firstAverage: number | null | undefined = first.ratingAverage;
-       const secondAverage: number | null | undefined = second.ratingAverage;
+       const firstAverage: number = first.ratingAverage ?? 0;
+       const secondAverage: number = second.ratingAverage ?? 0;
        const newerFirst = second.artworkId - first.artworkId;
-       if (firstAverage == null) return secondAverage == null ? newerFirst : 1;
-       if (secondAverage == null) return -1;
        return direction * (firstAverage - secondAverage) || newerFirst;
      });
    }
