@@ -169,12 +169,14 @@ interface GalleryImage {
           @let year = artworkYear(item.creationDate);
           <div class="artwork-card-details">
             @if (artist || year) {
-              <p>{{artist}}{{artist && year ? ' · ' : ''}}{{year}}</p>
+              <p class="artwork-card-credit">{{artist}}{{artist && year ? ' · ' : ''}}{{year}}</p>
             }
             @if (item.artMovement?.trim(); as movement) { <p>{{movement}}</p> }
             @if (item.responseTechniqueDto?.name?.trim(); as technique) { <p>{{technique}}</p> }
             @if (item.size?.trim(); as size) { <p>{{size}}</p> }
-            <p><strong>Verfügbarkeit:</strong> {{artworkAvailabilityLabels[item.availabilityStatus] ?? 'Nicht verfügbar'}}</p>
+            <p class="artwork-card-availability">
+              <strong>Verfügbarkeit:</strong> {{artworkAvailabilityLabels[item.availabilityStatus] ?? 'Nicht verfügbar'}}
+            </p>
           </div>
         } @else {
           <p>{{item.description || item.bio}}</p>

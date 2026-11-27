@@ -14,6 +14,8 @@ button + .gallery-filters + .grid { margin-block-start: 0; }
 .artwork-card .gallery-card-content > h2 { margin: .85rem 0 1rem; font-size: 1rem; line-height: 1.25; }
 .artwork-card-details { display: grid; gap: .3rem; line-height: 1.35; }
 .artwork-card-details p { margin: 0; }
+.artwork-card-credit { color: #666; }
+.artwork-card-details p + .artwork-card-availability { margin-block-start: 1lh; }
 .order-actions { margin-top: 1rem; }
 .order-actions button { margin-bottom: .5rem; }
 
