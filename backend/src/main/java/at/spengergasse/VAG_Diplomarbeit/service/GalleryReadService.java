@@ -87,6 +87,7 @@ public class GalleryReadService {
                 .availabilityStatus(row.getAvailabilityStatus())
                 .artistId(row.getArtistId())
                 .artistName(row.getArtistName())
+                .artMovement(row.getArtMovement())
                 .responseTechniqueDto(techniqueId == null ? null : new ResponseTechniqueDto(
                         techniqueId, row.getTechniqueName(), row.getTechniqueDescription(),
                         materials.getOrDefault(techniqueId, List.of())))

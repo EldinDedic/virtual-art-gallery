@@ -156,20 +156,31 @@ interface GalleryImage {
 <section class="grid" [class.artist-grid]="page === 'artists'"
   [class.artwork-admin-grid]="page === 'artworks' && admin">
   @for (item of filtered; track item.artworkId ?? item.artistId) {
-    <article>
+    @let isArtwork = item.artworkId != null;
+    <article [class.artwork-card]="isArtwork">
       <div class="gallery-card-content">
         <button class="image-button" (click)="select(item)" aria-label="Details ansehen">
           <img loading="lazy" decoding="async" [src]="picture(item, true)"
             (error)="useImageFallback($event, item)" [alt]="item.title || item.fullName">
         </button>
         <h2>{{item.title || item.fullName}}</h2>
-        <p>{{item.description || item.bio}}</p>
-        @if (item.price != null) {
-          <p>{{item.price | currency:'EUR'}} – Miete pro Monat {{item.rentPrice | currency:'EUR'}}</p>
-          <p>{{item.size}} · {{item.availabilityStatus}}</p>
+        @if (isArtwork) {
+          @let artist = item.artistName?.trim();
+          @let year = artworkYear(item.creationDate);
+          <div class="artwork-card-details">
+            @if (artist || year) {
+              <p>{{artist}}{{artist && year ? ' · ' : ''}}{{year}}</p>
+            }
+            @if (item.artMovement?.trim(); as movement) { <p>{{movement}}</p> }
+            @if (item.responseTechniqueDto?.name?.trim(); as technique) { <p>{{technique}}</p> }
+            @if (item.size?.trim(); as size) { <p>{{size}}</p> }
+            <p><strong>Verfügbarkeit:</strong> {{artworkAvailabilityLabels[item.availabilityStatus] ?? 'Nicht verfügbar'}}</p>
+          </div>
+        } @else {
+          <p>{{item.description || item.bio}}</p>
         }
       </div>
-      @if (item.price == null) {
+      @if (!isArtwork) {
         <button class="artist-works-button" (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>
       }
       @if (staff) {
@@ -226,6 +237,12 @@ interface GalleryImage {
   <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
 }</div></div></section></div>}</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer>`})
 class App {
+ readonly artworkAvailabilityLabels: Readonly<Record<string, string | undefined>> = {
+   BUYING: 'Kauf möglich',
+   RENTING: 'Leihe möglich',
+   BOTH: 'Kauf und Leihe möglich',
+   NOT_AVAILABLE: 'Nicht verfügbar'
+ };
  readonly artistProfileFields = artistFields;
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;
@@ -359,6 +376,11 @@ class App {
 
  formatProfileList(value: string): string {
    return value.split(',').map(entry => entry.trim()).filter(Boolean).join('\n');
+ }
+
+ artworkYear(creationDate: string | null | undefined): string {
+   const date = creationDate?.trim() ?? '';
+   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(0, 4) : date;
  }
 
  select(item: {artworkId?: number; artistId?: number}): void {

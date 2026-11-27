@@ -11,7 +11,9 @@ button + .gallery-filters + .grid { margin-block-start: 0; }
 .artist-grid > article, .artwork-admin-grid > article { display: flex; flex-direction: column; }
 .artist-grid .artist-works-button { align-self: flex-start; margin-block-start: auto; }
 .artwork-admin-grid .gallery-card-content { margin-block-end: auto; }
-.artwork-admin-grid .gallery-card-content > p:last-child { margin-block-end: 0; }
+.artwork-card .gallery-card-content > h2 { margin: .85rem 0 1rem; font-size: 1rem; line-height: 1.25; }
+.artwork-card-details { display: grid; gap: .3rem; line-height: 1.35; }
+.artwork-card-details p { margin: 0; }
 .order-actions { margin-top: 1rem; }
 .order-actions button { margin-bottom: .5rem; }
 

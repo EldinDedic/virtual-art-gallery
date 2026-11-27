@@ -41,6 +41,7 @@ public class ResponseArtworkDto {
 
     private Long artistId;
     private String artistName;
+    private String artMovement;
 
     private AvailabilityStatus availabilityStatus;
     //private ResponseImageDto imageDto;
