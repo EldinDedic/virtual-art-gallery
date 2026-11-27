@@ -153,21 +153,23 @@ interface GalleryImage {
     </select></label>
   </div>
 }
-<section class="grid" [class.artist-grid]="page === 'artists'">
+<section class="grid" [class.artist-grid]="page === 'artists'"
+  [class.artwork-admin-grid]="page === 'artworks' && admin">
   @for (item of filtered; track item.artworkId ?? item.artistId) {
     <article>
-      <div>
+      <div class="gallery-card-content">
         <button class="image-button" (click)="select(item)" aria-label="Details ansehen">
           <img loading="lazy" decoding="async" [src]="picture(item, true)"
             (error)="useImageFallback($event, item)" [alt]="item.title || item.fullName">
         </button>
         <h2>{{item.title || item.fullName}}</h2>
         <p>{{item.description || item.bio}}</p>
+        @if (item.price != null) {
+          <p>{{item.price | currency:'EUR'}} · Miete {{item.rentPrice | currency:'EUR'}}</p>
+          <p>{{item.size}} · {{item.availabilityStatus}}</p>
+        }
       </div>
-      @if (item.price != null) {
-        <p>{{item.price | currency:'EUR'}} · Miete {{item.rentPrice | currency:'EUR'}}</p>
-        <p>{{item.size}} · {{item.availabilityStatus}}</p>
-      } @else {
+      @if (item.price == null) {
         <button class="artist-works-button" (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>
       }
       @if (staff) {

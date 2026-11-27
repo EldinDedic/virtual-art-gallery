@@ -8,8 +8,10 @@ header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-con
 button + .gallery-filters { margin-block-start: 3rem; }
 button + .gallery-filters + .grid { margin-block-start: 0; }
 .gallery-filters label { flex: 1 1 12rem; }
-.artist-grid > article { display: flex; flex-direction: column; }
+.artist-grid > article, .artwork-admin-grid > article { display: flex; flex-direction: column; }
 .artist-grid .artist-works-button { align-self: flex-start; margin-block-start: auto; }
+.artwork-admin-grid .gallery-card-content { margin-block-end: auto; }
+.artwork-admin-grid .gallery-card-content > p:last-child { margin-block-end: 0; }
 .order-actions { margin-top: 1rem; }
 .order-actions button { margin-bottom: .5rem; }
 
