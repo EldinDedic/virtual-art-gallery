@@ -153,8 +153,7 @@ interface GalleryImage {
     </select></label>
   </div>
 }
-<section class="grid" [class.artist-grid]="page === 'artists'"
-  [class.artwork-admin-grid]="page === 'artworks' && admin">
+<section class="grid" [class.artist-grid]="page === 'artists'">
   @for (item of filtered; track item.artworkId ?? item.artistId) {
     @let isArtwork = item.artworkId != null;
     <article [class.artwork-card]="isArtwork">
@@ -174,15 +173,23 @@ interface GalleryImage {
             @if (item.artMovement?.trim(); as movement) { <p>{{movement}}</p> }
             @if (item.responseTechniqueDto?.name?.trim(); as technique) { <p>{{technique}}</p> }
             @if (item.size?.trim(); as size) { <p class="artwork-card-size">{{size}}</p> }
-            <p class="artwork-card-availability">
-              <strong>Verfügbarkeit:</strong> {{artworkAvailabilityLabels[item.availabilityStatus] ?? 'Nicht verfügbar'}}
-            </p>
           </div>
         } @else {
           <p>{{item.description || item.bio}}</p>
         }
       </div>
-      @if (!isArtwork) {
+      @if (isArtwork) {
+        @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
+        @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
+        <div class="artwork-card-availability">
+          <p><strong>Verfügbarkeit:</strong></p>
+          <div class="artwork-card-options">
+            @if (canBuy) { <button type="button" (click)="select(item)">Kaufen</button> }
+            @if (canRent) { <button type="button" (click)="select(item)">Mieten</button> }
+            @if (!canBuy && !canRent) { <p>Nicht verfügbar</p> }
+          </div>
+        </div>
+      } @else {
         <button class="artist-works-button" (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>
       }
       @if (staff) {
@@ -239,12 +246,6 @@ interface GalleryImage {
   <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
 }</div></div></section></div>}</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer>`})
 class App {
- readonly artworkAvailabilityLabels: Readonly<Record<string, string | undefined>> = {
-   BUYING: 'Kauf möglich',
-   RENTING: 'Leihe möglich',
-   BOTH: 'Kauf und Leihe möglich',
-   NOT_AVAILABLE: 'Nicht verfügbar'
- };
  readonly artistProfileFields = artistFields;
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;

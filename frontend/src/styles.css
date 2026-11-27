@@ -8,14 +8,16 @@ header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-con
 button + .gallery-filters { margin-block-start: 3rem; }
 button + .gallery-filters + .grid { margin-block-start: 0; }
 .gallery-filters label { flex: 1 1 12rem; }
-.artist-grid > article, .artwork-admin-grid > article { display: flex; flex-direction: column; }
+.artist-grid > article, .artwork-card { display: flex; flex-direction: column; }
 .artist-grid .artist-works-button { align-self: flex-start; margin-block-start: auto; }
-.artwork-admin-grid .gallery-card-content { margin-block-end: auto; }
 .artwork-card .gallery-card-content > h2 { margin: .85rem 0 1rem; font-size: 1rem; line-height: 1.25; }
 .artwork-card-details { display: grid; gap: .3rem; line-height: 1.35; }
-.artwork-card-details p { margin: 0; }
+.artwork-card-details p, .artwork-card-availability p { margin: 0; }
+.artwork-card-details p:last-child { margin-block-end: calc(1lh + .3rem); }
 .artwork-card-credit, .artwork-card-size { color: #737373; }
-.artwork-card-details p + .artwork-card-availability { margin-block-start: 1lh; }
+.artwork-card-availability { display: grid; gap: .3rem; margin-block-start: auto; line-height: 1.35; }
+.artwork-card-options { display: flex; flex-wrap: wrap; gap: .5rem; }
+.artwork-card-options button { padding-inline: 1rem; }
 .order-actions { margin-top: 1rem; }
 .order-actions button { margin-bottom: .5rem; }
 
