@@ -163,22 +163,19 @@ interface GalleryImage {
             (error)="useImageFallback($event, item)" [alt]="item.title || item.fullName">
         </button>
         <h2>{{item.title || item.fullName}}</h2>
-        @if (isArtwork) {
-          @let artist = item.artistName?.trim();
-          @let year = artworkYear(item.creationDate);
-          <div class="artwork-card-details">
-            @if (artist || year) {
-              <p class="artwork-card-credit">{{artist}}{{artist && year ? ' · ' : ''}}{{year}}</p>
-            }
-            @if (item.artMovement?.trim(); as movement) { <p>{{movement}}</p> }
-            @if (item.responseTechniqueDto?.name?.trim(); as technique) { <p>{{technique}}</p> }
-            @if (item.size?.trim(); as size) { <p class="artwork-card-size">{{size}}</p> }
-          </div>
-        } @else {
+        @if (!isArtwork) {
           <p>{{item.description || item.bio}}</p>
         }
       </div>
       @if (isArtwork) {
+        @let artist = item.artistName?.trim();
+        @let year = artworkYear(item.creationDate);
+        <div class="artwork-card-details">
+          @if (artist || year) {
+            <p class="artwork-card-credit">{{artist}}{{artist && year ? ' · ' : ''}}{{year}}</p>
+          }
+          @if (item.description?.trim(); as description) { <p>{{description}}</p> }
+        </div>
         @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
         @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
         <div class="artwork-card-availability">
