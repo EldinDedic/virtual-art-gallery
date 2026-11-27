@@ -173,7 +173,7 @@ interface GalleryImage {
             }
             @if (item.artMovement?.trim(); as movement) { <p>{{movement}}</p> }
             @if (item.responseTechniqueDto?.name?.trim(); as technique) { <p>{{technique}}</p> }
-            @if (item.size?.trim(); as size) { <p>{{size}}</p> }
+            @if (item.size?.trim(); as size) { <p class="artwork-card-size">{{size}}</p> }
             <p class="artwork-card-availability">
               <strong>Verfügbarkeit:</strong> {{artworkAvailabilityLabels[item.availabilityStatus] ?? 'Nicht verfügbar'}}
             </p>
