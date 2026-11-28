@@ -383,6 +383,29 @@ class GalleryIntegrationTests {
        .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
  }
 
+ @Test void artworkUploadsAcceptExactly10MiBAndArtistUploadsKeepTheir5MiBLimit() throws Exception {
+   String artistId = imageTestArtist();
+   String artworksPath = "/api/admin/artworks";
+   var admin = user("admin").roles("ADMIN");
+   byte[] png = imageFile("additionalImages", 0x5e9c44).getBytes();
+   int artworkLimit = 10 * 1024 * 1024;
+   var atLimit = new MockMultipartFile("additionalImages", "limit.png", "image/png",
+       java.util.Arrays.copyOf(png, artworkLimit));
+   mvc.perform(artworkImageForm(multipart(artworksPath).file(atLimit), artistId).with(admin))
+       .andExpect(status().isOk());
+
+   var overLimit = new MockMultipartFile("additionalImages", "larger.png", "image/png",
+       java.util.Arrays.copyOf(png, artworkLimit + 1));
+   mvc.perform(artworkImageForm(multipart(artworksPath).file(overLimit), artistId).with(admin))
+       .andExpect(status().isBadRequest());
+
+   var overPortraitLimit = new MockMultipartFile("createImageDto.image", "portrait.png", "image/png",
+       java.util.Arrays.copyOf(png, 5 * 1024 * 1024 + 1));
+   mvc.perform(multipart("/api/admin/artists").file(overPortraitLimit).with(admin)
+       .param("lastname", "Uploadtest"))
+       .andExpect(status().isBadRequest());
+ }
+
  private String imageTestArtist() throws Exception {
    var created = mvc.perform(post("/api/admin/artists").with(user("admin").roles("ADMIN"))
        .param("lastname", "Bildertest")).andExpect(status().isOk()).andReturn();

@@ -56,7 +56,8 @@ public class ImageService {
     private static final java.util.regex.Pattern STORED_IMAGE = java.util.regex.Pattern.compile(
             "(?:artwork|artist|newsletter)_[0-9a-f-]{36}\\.image");
     private static final int MAX_PIXELS = 16_000_000;
-    private static final long MAX_BYTES = 5L * 1024 * 1024;
+    private static final int MAX_UPLOAD_MIB = 5;
+    private static final int MAX_ARTWORK_UPLOAD_MIB = 10;
     private static final long MAX_GALLERY_THUMBNAIL_BYTES = 100_000;
     private static final Set<String> PLACEHOLDER_NAMES = Set.of("default-image.png", "logo.png", "VAG_LOGO.png");
 
@@ -114,8 +115,12 @@ public class ImageService {
     }
 
     public MediaType validateUpload(MultipartFile file) {
-        if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Bild ist leer oder größer als 5 MB.");
+        return validateUpload(file, MAX_UPLOAD_MIB);
+    }
+
+    private MediaType validateUpload(MultipartFile file, int maxMib) {
+        if (file == null || file.isEmpty() || file.getSize() > maxMib * 1024L * 1024) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Bild ist leer oder größer als " + maxMib + " MiB.");
         }
         try (var input = file.getInputStream(); var image = ImageIO.createImageInputStream(input)) {
             if (image == null) throw new IOException("Missing image stream");
@@ -154,7 +159,7 @@ public class ImageService {
     }
 
     ImageEntity saveArtworkUpload(MultipartFile file, Artwork artwork) throws IOException {
-        var image = saveNewImagePathForArtwork(saveFile(file, "artwork"), artwork, true);
+        var image = saveNewImagePathForArtwork(saveFile(file, "artwork", true, MAX_ARTWORK_UPLOAD_MIB), artwork, true);
         String filename = file.getOriginalFilename();
         if (filename != null) {
             String name = imageName(filename).replaceAll("[\\p{Cntrl}\\p{Cf}]", "").strip();
@@ -184,16 +189,16 @@ public class ImageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Galeriebild muss zwischen 1 Byte und 100 kB groß sein.");
         }
         var image = new ImageEntity();
-        image.setImgPath(saveFile(file, "artwork", false));
+        image.setImgPath(saveFile(file, "artwork", false, MAX_UPLOAD_MIB));
         return imageRepository.save(image);
     }
 
     public String saveFile(MultipartFile file, String prefix) throws IOException {
-        return saveFile(file, prefix, !"newsletter".equals(prefix));
+        return saveFile(file, prefix, !"newsletter".equals(prefix), MAX_UPLOAD_MIB);
     }
 
-    private String saveFile(MultipartFile file, String prefix, boolean createPreview) throws IOException {
-        validateUpload(file);
+    private String saveFile(MultipartFile file, String prefix, boolean createPreview, int maxMib) throws IOException {
+        validateUpload(file, maxMib);
         String fileName = prefix + "_" + java.util.UUID.randomUUID() + ".image";
         Path filePath = storedImage(fileName);
         Files.createDirectories(filePath.getParent());

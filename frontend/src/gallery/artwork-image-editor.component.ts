@@ -81,7 +81,7 @@ export interface ArtworkImageChanges {
         </ul>
       }
       <label>Bilder hinzufügen
-        <small>JPEG oder PNG, je bis 5 MB. {{imageCount}} von {{maxImages}} Bildern.</small>
+        <small>JPEG oder PNG, je bis {{maxImageMiB}} MiB. {{imageCount}} von {{maxImages}} Bildern.</small>
         <input type="file" accept="image/jpeg,image/png" multiple
                [disabled]="loading || loadFailed || saving() || imageCount >= maxImages" (change)="addFiles($event)">
       </label>
@@ -107,6 +107,7 @@ export class ArtworkImageEditorComponent implements OnInit {
   readonly galleryThumbnailUrl = input<string | null>(null);
   readonly selectionChange = output<ArtworkImageChanges>();
   readonly maxImages = 5;
+  readonly maxImageMiB = 10;
 
   stored: StoredImage[] = [];
   uploads: {file: File; url: string}[] = [];
@@ -166,8 +167,8 @@ export class ArtworkImageEditorComponent implements OnInit {
       this.error = 'Pro Werk sind höchstens fünf Bilder möglich.';
       return;
     }
-    if (files.some(file => !file.size || file.size > 5 * 1024 * 1024)) {
-      this.error = 'Wähle Bilddateien mit höchstens 5 MB.';
+    if (files.some(file => !file.size || file.size > this.maxImageMiB * 1024 * 1024)) {
+      this.error = `Wähle Bilddateien mit höchstens ${this.maxImageMiB} MiB.`;
       return;
     }
     this.uploads.push(...files.map(file => ({file, url: URL.createObjectURL(file)})));
