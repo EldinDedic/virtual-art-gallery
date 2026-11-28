@@ -8,11 +8,16 @@ interface DetailImage {
 
 @Component({
   selector: 'vag-artwork-image-viewer',
-  host: {'(window:resize)': 'resetZoom()'},
+  host: {
+    '(window:resize)': 'resetZoom()',
+    '(window:keydown.arrowleft)': 'keyboardChangeImage($event, -1)',
+    '(window:keydown.arrowright)': 'keyboardChangeImage($event, 1)'
+  },
   template: `
     <div class="image-viewer" [class.has-more-images]="images.length > 0">
       @if (images.length) {
-        <button type="button" class="image-arrow" aria-label="Vorheriges Bild" (click)="changeImage(-1)">
+        <button type="button" class="image-arrow" aria-label="Vorheriges Bild" aria-keyshortcuts="ArrowLeft"
+                (click)="changeImage(-1)">
           <span class="chevron previous" aria-hidden="true"></span>
         </button>
       }
@@ -27,7 +32,8 @@ interface DetailImage {
              draggable="false" (error)="imageError.emit($event)">
       </div>
       @if (images.length) {
-        <button type="button" class="image-arrow" aria-label="Nächstes Bild" (click)="changeImage(1)">
+        <button type="button" class="image-arrow" aria-label="Nächstes Bild" aria-keyshortcuts="ArrowRight"
+                (click)="changeImage(1)">
           <span class="chevron" aria-hidden="true"></span>
         </button>
         <span class="image-position" aria-live="polite">Bild {{index + 1}} von {{images.length + 1}}</span>
@@ -100,6 +106,15 @@ export class ArtworkImageViewerComponent implements OnInit {
     const count = this.images.length + 1;
     this.index = (this.index + direction + count) % count;
     this.resetZoom();
+  }
+
+  keyboardChangeImage(event: Event, direction: -1 | 1): void {
+    if (!this.images.length || event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, select, textarea'))) return;
+
+    event.preventDefault();
+    this.changeImage(direction);
   }
 
   resetZoom(): void {
