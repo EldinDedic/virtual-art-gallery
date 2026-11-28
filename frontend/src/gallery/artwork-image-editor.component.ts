@@ -20,6 +20,31 @@ export interface ArtworkImageChanges {
   template: `
     <section aria-labelledby="artwork-images-heading">
       <h2 id="artwork-images-heading">Werkbilder</h2>
+      @if (canEditGalleryThumbnail()) {
+        <label>Galeriebild (Thumbnail)
+          <small>Optional · JPEG oder PNG, bis 100 kB</small>
+          <input type="file" accept="image/jpeg,image/png" [disabled]="saving()"
+                 (change)="selectGalleryThumbnail($event)">
+        </label>
+        @if (thumbnailUpload?.url || galleryThumbnailUrl(); as previewUrl) {
+          <ul class="image-list">
+            <li>
+              <img [src]="previewUrl" alt="Vorschau des Galeriebilds">
+              <div>
+                @if (thumbnailUpload; as upload) {
+                  <strong>{{upload.file.name}}</strong>
+                  <button type="button" [disabled]="saving()" (click)="clearGalleryThumbnail()">
+                    Aus Auswahl entfernen
+                  </button>
+                } @else {
+                  <small>Gespeichertes Galeriebild</small>
+                }
+              </div>
+            </li>
+          </ul>
+        }
+        @if (thumbnailError) { <p role="alert">{{thumbnailError}}</p> }
+      }
       @if (loading) { <p role="status">Werkbilder werden geladen …</p> }
       @if (loadFailed) {
         <p role="alert">Die Werkbilder konnten nicht geladen werden.</p>
@@ -61,31 +86,6 @@ export interface ArtworkImageChanges {
                [disabled]="loading || loadFailed || saving() || imageCount >= maxImages" (change)="addFiles($event)">
       </label>
       @if (error) { <p role="alert">{{error}}</p> }
-      @if (canEditGalleryThumbnail()) {
-        <label>Galeriebild (Thumbnail)
-          <small>Optional · JPEG oder PNG, bis 100 kB</small>
-          <input type="file" accept="image/jpeg,image/png" [disabled]="saving()"
-                 (change)="selectGalleryThumbnail($event)">
-        </label>
-        @if (thumbnailUpload?.url || galleryThumbnailUrl(); as previewUrl) {
-          <ul class="image-list">
-            <li>
-              <img [src]="previewUrl" alt="Vorschau des Galeriebilds">
-              <div>
-                @if (thumbnailUpload; as upload) {
-                  <strong>{{upload.file.name}}</strong>
-                  <button type="button" [disabled]="saving()" (click)="clearGalleryThumbnail()">
-                    Aus Auswahl entfernen
-                  </button>
-                } @else {
-                  <small>Gespeichertes Galeriebild</small>
-                }
-              </div>
-            </li>
-          </ul>
-        }
-        @if (thumbnailError) { <p role="alert">{{thumbnailError}}</p> }
-      }
     </section>
   `,
   styles: `
