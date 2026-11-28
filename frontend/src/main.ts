@@ -226,20 +226,22 @@ interface GalleryImage {
         </div>
         @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
         @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
-        @let selection = selectedOrderType(item.artworkId);
         <div class="artwork-card-availability">
-          <p><strong>Verfügbarkeit:</strong></p>
-          <div class="artwork-card-options">
-            @if (canRent) {
-              <button type="button" [attr.aria-pressed]="selection === 'RENTING'"
-                      (click)="toggleGallerySelection(item, 'RENTING')">Mieten</button>
-            }
-            @if (canBuy) {
-              <button type="button" [attr.aria-pressed]="selection === 'BUYING'"
-                      (click)="toggleGallerySelection(item, 'BUYING')">Kaufen</button>
-            }
-            @if (!canBuy && !canRent) { <p>Nicht verfügbar</p> }
-          </div>
+          @if (!admin || (!canBuy && !canRent)) {
+            @let selection = selectedOrderType(item.artworkId);
+            <p><strong>Verfügbarkeit:</strong></p>
+            <div class="artwork-card-options">
+              @if (canRent) {
+                <button type="button" [attr.aria-pressed]="selection === 'RENTING'"
+                        (click)="toggleGallerySelection(item, 'RENTING')">Mieten</button>
+              }
+              @if (canBuy) {
+                <button type="button" [attr.aria-pressed]="selection === 'BUYING'"
+                        (click)="toggleGallerySelection(item, 'BUYING')">Kaufen</button>
+              }
+              @if (!canBuy && !canRent) { <p>Nicht verfügbar</p> }
+            </div>
+          }
         </div>
       } @else {
         <button class="artist-works-button" (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>
