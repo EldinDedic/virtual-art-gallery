@@ -310,6 +310,79 @@ class GalleryIntegrationTests {
    mvc.perform(get("/api/public/gallery-images/" + foreignImageId)).andExpect(status().isOk());
  }
 
+ @Test void uploadedGalleryThumbnailIsSeparateFromTheOriginalsAndCanBeReplaced() throws Exception {
+   var artistId = imageTestArtist();
+   var admin = user("admin").roles("ADMIN");
+   var main = imageFile("additionalImages", 0xff9230);
+   var detail = imageFile("additionalImages", 0x188ceb);
+   var thumbnail = imageFile("galleryThumbnail", 0x2ab450);
+   var created = mvc.perform(artworkImageForm(multipart("/api/admin/artworks").file(main).file(detail), artistId)
+       .with(admin)).andExpect(status().isOk()).andReturn();
+   long id = json.readTree(created.getResponse().getContentAsString()).path("artworkId").asLong();
+   String adminPath = "/api/admin/artworks/" + id;
+   String detailPath = "/api/public/artworks/" + id + "/additional-images";
+   String artistWorks = "/api/public/artists/" + artistId + "/artworks";
+   var initialGallery = mvc.perform(get(artistWorks)).andExpect(jsonPath("$[0].galleryThumbnailUrl").doesNotExist())
+       .andReturn();
+   var initial = json.readTree(initialGallery.getResponse().getContentAsString()).get(0);
+   String originalUrl = initial.path("imageDtoList").path("imageUrl").asText();
+   String automaticUrl = initial.path("imageDtoList").path("thumbnailUrl").asText();
+   mvc.perform(get(automaticUrl)).andExpect(status().isOk()).andExpect(content().bytes(main.getBytes()));
+
+   var updated = mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, adminPath).file(thumbnail), artistId).with(admin))
+       .andExpect(status().isOk()).andReturn();
+   String thumbnailUrl = json.readTree(updated.getResponse().getContentAsString()).path("galleryThumbnailUrl").asText();
+   mvc.perform(get("/api/public/artworks")).andExpect(jsonPath("$[0].galleryThumbnailUrl").value(thumbnailUrl))
+       .andExpect(jsonPath("$[0].imageDtoList.imageUrl").value(originalUrl))
+       .andExpect(jsonPath("$[0].imageDtoList.thumbnailUrl").value(automaticUrl));
+   mvc.perform(get(artistWorks)).andExpect(jsonPath("$[0].galleryThumbnailUrl").value(thumbnailUrl));
+   mvc.perform(get(thumbnailUrl)).andExpect(status().isOk()).andExpect(content().bytes(thumbnail.getBytes()));
+   mvc.perform(get(originalUrl)).andExpect(status().isOk()).andExpect(content().bytes(main.getBytes()));
+   var detailResponse = mvc.perform(get(detailPath)).andExpect(jsonPath("$.length()").value(1)).andReturn();
+   var detailUrl = json.readTree(detailResponse.getResponse().getContentAsString()).get(0).path("imageUrl").asText();
+   mvc.perform(get(detailUrl)).andExpect(status().isOk()).andExpect(content().bytes(detail.getBytes()));
+   mvc.perform(get(adminPath + "/images").with(admin)).andExpect(jsonPath("$.length()").value(2));
+
+   mvc.perform(artworkImageForm(put(adminPath), artistId).with(user("editor").roles("EMPLOYEE")))
+       .andExpect(status().isOk()).andExpect(jsonPath("$.galleryThumbnailUrl").value(thumbnailUrl));
+   var next = imageFile("galleryThumbnail", 0xaf6c02);
+   var replacement = mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, adminPath).file(next), artistId).with(admin))
+       .andExpect(status().isOk()).andReturn();
+   var nextUrl = json.readTree(replacement.getResponse().getContentAsString()).path("galleryThumbnailUrl").asText();
+   org.junit.jupiter.api.Assertions.assertNotEquals(thumbnailUrl, nextUrl);
+   mvc.perform(get(thumbnailUrl)).andExpect(status().isNotFound());
+   mvc.perform(get(nextUrl)).andExpect(status().isOk()).andExpect(content().bytes(next.getBytes()));
+   mvc.perform(delete(adminPath).with(admin)).andExpect(status().isOk());
+   mvc.perform(get(nextUrl)).andExpect(status().isNotFound());
+ }
+
+ @Test void galleryThumbnailAcceptsExactly100kBAndRejectsInvalidOrUnauthorizedUploads() throws Exception {
+   var path = "/api/admin/artworks";
+   var artistId = imageTestArtist();
+   var admin = user("admin").roles("ADMIN");
+   var valid = imageFile("galleryThumbnail", 0xaf6c02);
+   mvc.perform(artworkImageForm(multipart(path).file(valid), artistId))
+       .andExpect(status().isUnauthorized());
+   mvc.perform(artworkImageForm(multipart(path).file(valid), artistId).with(user("editor").roles("EMPLOYEE")))
+       .andExpect(status().isForbidden());
+   for (byte[] bytes : new byte[][] {new byte[0], new byte[] {1, 2, 3},
+           java.util.Arrays.copyOf(valid.getBytes(), 100_001)}) {
+       var file = new MockMultipartFile("galleryThumbnail", "invalid.png", "image/png", bytes);
+       mvc.perform(artworkImageForm(multipart(path).file(file), artistId).with(admin))
+           .andExpect(status().isBadRequest());
+   }
+   var atLimit = new MockMultipartFile("galleryThumbnail", "limit.png", "image/png",
+       java.util.Arrays.copyOf(valid.getBytes(), 100_000));
+   var created = mvc.perform(artworkImageForm(multipart(path).file(atLimit), artistId).with(admin))
+       .andExpect(status().isOk()).andReturn();
+   var work = json.readTree(created.getResponse().getContentAsString());
+   long id = work.path("artworkId").asLong();
+   mvc.perform(get(work.path("galleryThumbnailUrl").asText()))
+       .andExpect(status().isOk()).andExpect(content().bytes(atLimit.getBytes()));
+   mvc.perform(get(path + "/" + id + "/images").with(admin))
+       .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+ }
+
  private String imageTestArtist() throws Exception {
    var created = mvc.perform(post("/api/admin/artists").with(user("admin").roles("ADMIN"))
        .param("lastname", "Bildertest")).andExpect(status().isOk()).andReturn();

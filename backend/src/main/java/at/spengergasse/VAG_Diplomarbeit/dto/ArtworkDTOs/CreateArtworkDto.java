@@ -41,6 +41,8 @@ public class CreateArtworkDto {
 
     private CreateImageDto createImageDto;
 
+    private MultipartFile galleryThumbnail;
+
     @Size(max = MAX_IMAGES)
     private List<MultipartFile> additionalImages;
 

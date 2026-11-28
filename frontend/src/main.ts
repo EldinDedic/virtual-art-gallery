@@ -95,7 +95,8 @@ interface GalleryImage {
 @if(page==='edit'&&kind==='artworks'){<label>Künstler<select name="artistId" [(ngModel)]="draft.artistId" required><option [ngValue]="null">Bitte auswählen</option>@for(artist of artists;track artist.artistId){<option [ngValue]="artist.artistId">{{artist.fullName}}</option>}</select></label><label>Verfügbarkeit<select name="availabilityStatus" [(ngModel)]="draft.availabilityStatus"><option value="BOTH">Kaufen und mieten</option><option value="BUYING">Kaufen</option><option value="RENTING">Mieten</option><option value="NOT_AVAILABLE">Nicht verfügbar</option></select></label>}
 @if(page==='edit'){
   @if (kind === 'artworks') {
-    <vag-artwork-image-editor [artworkId]="editId" [saving]="busy" (selectionChange)="artworkImageChanges = $event" />
+    <vag-artwork-image-editor [artworkId]="editId" [saving]="busy" [canEditGalleryThumbnail]="admin"
+      [galleryThumbnailUrl]="draft.galleryThumbnailUrl ?? null" (selectionChange)="artworkImageChanges = $event" />
   } @else {
     <label>Bild<input type="file" accept="image/png,image/jpeg" (change)="selectFile($event)"></label>
   }
@@ -309,7 +310,7 @@ interface GalleryImage {
   <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
 }</div></div></section></div>}</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer>`})
 class App {
- artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: []};
+ artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;
@@ -924,8 +925,9 @@ class App {
    this.fetch('/api/public/artists/' + id + '/artworks');
  }
 
- picture(item: {artworkId?: number; imageDtoList?: GalleryImage; imageEntity?: GalleryImage}, preview = false): string {
+ picture(item: {artworkId?: number; galleryThumbnailUrl?: string; imageDtoList?: GalleryImage; imageEntity?: GalleryImage}, preview = false): string {
    const image = item.imageDtoList ?? item.imageEntity;
+   if (preview && item.galleryThumbnailUrl) return item.galleryThumbnailUrl;
    if (preview && image?.thumbnailUrl) return image.thumbnailUrl;
    if (image?.imageUrl) return image.imageUrl;
    return image?.image ? 'data:image/jpeg;base64,' + image.image : this.placeholder(item);
@@ -989,7 +991,7 @@ class App {
    return;
  }
  this.kind=this.page;this.page='edit';this.draft=item?{...item}:{availabilityStatus:'BOTH',artistId:null};this.editId=item?(item.artworkId||item.artistId):null;this.file=null;this.error='';
- this.artworkImageChanges = {files: [], removedImageIds: []};
+ this.artworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  if (this.kind === 'artists') {
    this.draft = {...this.draft, ...item?.profile, contactPublic: item?.profile?.contactPublic ?? false};
    this.fields = artistFields;
@@ -1024,6 +1026,9 @@ class App {
    data.append('availabilityStatus', this.draft.availabilityStatus);
    for (const file of this.artworkImageChanges.files) data.append('additionalImages', file);
    for (const id of this.artworkImageChanges.removedImageIds) data.append('removedImageIds', String(id));
+   if (this.artworkImageChanges.galleryThumbnail) {
+     data.append('galleryThumbnail', this.artworkImageChanges.galleryThumbnail);
+   }
  }
  if(this.draft.techniqueName){data.append('createTechniqueDto.name',this.draft.techniqueName);String(this.draft.materialNames||'').split(',').map(v=>v.trim()).filter(Boolean).forEach((v,i)=>data.append('createTechniqueDto.createMaterialDtoList['+i+'].name',v));}if(this.file)data.append('createImageDto.image',this.file);
  const url='/api/admin/'+this.kind+(this.editId?'/'+this.editId:'');this.http.request(this.editId?'PUT':'POST',url,{body:data}).subscribe({next:()=>{this.message='Eintrag gespeichert.';this.load(this.kind);},error:()=>{this.busy=false;this.error='Speichern fehlgeschlagen. Bitte prüfen Sie Ihre Angaben und Berechtigungen.';}});}

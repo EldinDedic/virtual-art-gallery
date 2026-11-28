@@ -12,6 +12,7 @@ interface StoredImage {
 export interface ArtworkImageChanges {
   files: File[];
   removedImageIds: number[];
+  galleryThumbnail: File | null;
 }
 
 @Component({
@@ -60,6 +61,31 @@ export interface ArtworkImageChanges {
                [disabled]="loading || loadFailed || saving() || imageCount >= maxImages" (change)="addFiles($event)">
       </label>
       @if (error) { <p role="alert">{{error}}</p> }
+      @if (canEditGalleryThumbnail()) {
+        <label>Galeriebild (Thumbnail)
+          <small>Optional · JPEG oder PNG, bis 100 kB</small>
+          <input type="file" accept="image/jpeg,image/png" [disabled]="saving()"
+                 (change)="selectGalleryThumbnail($event)">
+        </label>
+        @if (thumbnailUpload?.url || galleryThumbnailUrl(); as previewUrl) {
+          <ul class="image-list">
+            <li>
+              <img [src]="previewUrl" alt="Vorschau des Galeriebilds">
+              <div>
+                @if (thumbnailUpload; as upload) {
+                  <strong>{{upload.file.name}}</strong>
+                  <button type="button" [disabled]="saving()" (click)="clearGalleryThumbnail()">
+                    Aus Auswahl entfernen
+                  </button>
+                } @else {
+                  <small>Gespeichertes Galeriebild</small>
+                }
+              </div>
+            </li>
+          </ul>
+        }
+        @if (thumbnailError) { <p role="alert">{{thumbnailError}}</p> }
+      }
     </section>
   `,
   styles: `
@@ -77,11 +103,15 @@ export interface ArtworkImageChanges {
 export class ArtworkImageEditorComponent implements OnInit {
   readonly artworkId = input<number | null>(null);
   readonly saving = input(false);
+  readonly canEditGalleryThumbnail = input(false);
+  readonly galleryThumbnailUrl = input<string | null>(null);
   readonly selectionChange = output<ArtworkImageChanges>();
   readonly maxImages = 5;
 
   stored: StoredImage[] = [];
   uploads: {file: File; url: string}[] = [];
+  thumbnailUpload: {file: File; url: string} | null = null;
+  thumbnailError = '';
   removals = new Set<number>();
   error = '';
   loading = false;
@@ -93,6 +123,7 @@ export class ArtworkImageEditorComponent implements OnInit {
   constructor() {
     this.destroyRef.onDestroy(() => {
       for (const upload of this.uploads) URL.revokeObjectURL(upload.url);
+      if (this.thumbnailUpload) URL.revokeObjectURL(this.thumbnailUpload.url);
     });
   }
 
@@ -143,6 +174,32 @@ export class ArtworkImageEditorComponent implements OnInit {
     this.emitChanges();
   }
 
+  selectGalleryThumbnail(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    this.thumbnailError = '';
+    if (!file) return;
+    if (!file.size || file.size > 100_000) {
+      this.thumbnailError = 'Das Galeriebild muss zwischen 1 Byte und 100 kB groß sein.';
+      return;
+    }
+    if (file.type && !['image/jpeg', 'image/png'].includes(file.type)) {
+      this.thumbnailError = 'Wähle für das Galeriebild eine JPEG- oder PNG-Datei.';
+      return;
+    }
+    if (this.thumbnailUpload) URL.revokeObjectURL(this.thumbnailUpload.url);
+    this.thumbnailUpload = {file, url: URL.createObjectURL(file)};
+    this.emitChanges();
+  }
+
+  clearGalleryThumbnail(): void {
+    if (this.thumbnailUpload) URL.revokeObjectURL(this.thumbnailUpload.url);
+    this.thumbnailUpload = null;
+    this.thumbnailError = '';
+    this.emitChanges();
+  }
+
   toggleRemoval(imageId: number): void {
     this.error = '';
     if (this.removals.has(imageId)) {
@@ -167,7 +224,8 @@ export class ArtworkImageEditorComponent implements OnInit {
   private emitChanges(): void {
     this.selectionChange.emit({
       files: this.uploads.map(upload => upload.file),
-      removedImageIds: [...this.removals]
+      removedImageIds: [...this.removals],
+      galleryThumbnail: this.thumbnailUpload?.file ?? null
     });
   }
 }

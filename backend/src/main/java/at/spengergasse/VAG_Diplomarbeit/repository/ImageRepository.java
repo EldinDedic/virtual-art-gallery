@@ -20,6 +20,7 @@ public interface ImageRepository extends JpaRepository<ImageEntity,Long> {
     @Query("""
             select i.imgPath from ImageEntity i where i.imageId = :id and (
                 exists (select a.id from Artwork a where a.imageEntity = i)
+                or exists (select a.id from Artwork a where a.galleryThumbnail = i)
                 or exists (select a.artistId from Artist a where a.imageEntity = i)
                 or (i.artworkDetailImage = true and i.artwork is not null and i.newsletter is null)
             )

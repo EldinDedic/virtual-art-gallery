@@ -51,6 +51,8 @@ public class ResponseArtworkDto {
     //private List<ResponseImageDto> imageDtoList;
     private ResponseImageDto imageDtoList;
 
+    private String galleryThumbnailUrl;
+
     private ResponseTechniqueDto responseTechniqueDto;
 
     public String getArtistFullName(@Autowired ArtistService artistService) {

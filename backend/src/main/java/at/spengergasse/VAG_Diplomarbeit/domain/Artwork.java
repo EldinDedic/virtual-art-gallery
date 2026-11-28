@@ -47,6 +47,10 @@ public class Artwork {
     private ImageEntity imageEntity;
     //private List<ImageEntity> imageEntityList;
 
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @JoinColumn(name = "gallery_thumbnail_id")
+    private ImageEntity galleryThumbnail;
+
     @ManyToOne
     @JoinColumn(name = "technique_id")
     private Technique technique;

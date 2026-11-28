@@ -24,6 +24,7 @@ public interface ArtworkRepository extends JpaRepository<Artwork, Long> {
         String getArtistName();
         String getArtMovement();
         Long getImageId();
+        Long getGalleryThumbnailId();
         Long getTechniqueId();
         String getTechniqueName();
         String getTechniqueDescription();
@@ -33,6 +34,7 @@ public interface ArtworkRepository extends JpaRepository<Artwork, Long> {
             select a.id as artworkId, a.title as title, a.description as description,
                 a.price as price, a.rentPrice as rentPrice, a.size as size, a.creationDate as creationDate,
                 a.availabilityStatus as availabilityStatus, artist.artistId as artistId, image.imageId as imageId,
+                thumbnail.imageId as galleryThumbnailId,
                 trim(concat(concat(coalesce(artist.firstname, ''), ' '), coalesce(artist.lastname, ''))) as artistName,
                 artist.profile.artMovement as artMovement,
                 technique.techniqueId as techniqueId, technique.name as techniqueName,
@@ -40,6 +42,7 @@ public interface ArtworkRepository extends JpaRepository<Artwork, Long> {
             from Artwork a
             left join a.artist artist
             left join a.imageEntity image
+            left join a.galleryThumbnail thumbnail
             left join a.technique technique
             """;
 

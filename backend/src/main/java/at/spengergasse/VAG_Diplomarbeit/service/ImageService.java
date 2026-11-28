@@ -57,6 +57,7 @@ public class ImageService {
             "(?:artwork|artist|newsletter)_[0-9a-f-]{36}\\.image");
     private static final int MAX_PIXELS = 16_000_000;
     private static final long MAX_BYTES = 5L * 1024 * 1024;
+    private static final long MAX_GALLERY_THUMBNAIL_BYTES = 100_000;
     private static final Set<String> PLACEHOLDER_NAMES = Set.of("default-image.png", "logo.png", "VAG_LOGO.png");
 
     public record GalleryImage(Resource resource, MediaType type, String etag) {}
@@ -178,7 +179,20 @@ public class ImageService {
         return imageEntity;
     }
 
+    ImageEntity saveGalleryThumbnail(MultipartFile file) throws IOException {
+        if (file.isEmpty() || file.getSize() > MAX_GALLERY_THUMBNAIL_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Galeriebild muss zwischen 1 Byte und 100 kB groß sein.");
+        }
+        var image = new ImageEntity();
+        image.setImgPath(saveFile(file, "artwork", false));
+        return imageRepository.save(image);
+    }
+
     public String saveFile(MultipartFile file, String prefix) throws IOException {
+        return saveFile(file, prefix, !"newsletter".equals(prefix));
+    }
+
+    private String saveFile(MultipartFile file, String prefix, boolean createPreview) throws IOException {
         validateUpload(file);
         String fileName = prefix + "_" + java.util.UUID.randomUUID() + ".image";
         Path filePath = storedImage(fileName);
@@ -188,7 +202,7 @@ public class ImageService {
             try (var input = file.getInputStream()) {
                 Files.copy(input, filePath);
             }
-            if (!"newsletter".equals(prefix)) {
+            if (createPreview) {
                 GalleryThumbnail.writeIfSmaller(filePath, thumbnail);
             }
         } catch (IOException | RuntimeException error) {

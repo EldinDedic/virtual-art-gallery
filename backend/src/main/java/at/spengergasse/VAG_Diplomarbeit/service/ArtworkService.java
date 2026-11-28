@@ -15,6 +15,8 @@ import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository;
+import at.spengergasse.VAG_Diplomarbeit.security.AuthenticationConstants;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
@@ -88,6 +90,7 @@ public class ArtworkService {
     }
 
     public void updateArtworkImages(Artwork artwork, CreateArtworkDto dto) throws IOException {
+        updateGalleryThumbnail(artwork, dto.getGalleryThumbnail());
         var previousMain = artwork.getImageEntity();
         List<MultipartFile> uploads = new ArrayList<>();
         if (dto.getCreateImageDto() != null && dto.getCreateImageDto().getImage() != null) {
@@ -125,6 +128,21 @@ public class ArtworkService {
         for (var image : removed) {
             imageService.deleteStoredFileAfterCommit(image.getImgPath());
             imageRepository.delete(image);
+        }
+    }
+
+    private void updateGalleryThumbnail(Artwork artwork, MultipartFile file) throws IOException {
+        if (file == null) return;
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities().stream()
+                .noneMatch(authority -> AuthenticationConstants.ROLE_ADMIN.equals(authority.getAuthority()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nur Admins dürfen Galeriebilder hochladen.");
+        }
+        var previous = artwork.getGalleryThumbnail();
+        artwork.setGalleryThumbnail(imageService.saveGalleryThumbnail(file));
+        if (previous != null) {
+            imageService.deleteStoredFileAfterCommit(previous.getImgPath());
+            imageRepository.delete(previous);
         }
     }
 
@@ -189,6 +207,8 @@ public class ArtworkService {
                 .size(artworkEntity.getSize())
                 .artistId(artworkEntity.getArtist().getArtistId())
                 .availabilityStatus(artworkEntity.getAvailabilityStatus())
+                .galleryThumbnailUrl(artworkEntity.getGalleryThumbnail() == null ? null
+                        : GalleryReadService.galleryImageUrl(artworkEntity.getGalleryThumbnail().getImageId()))
                 .build();
 
 
@@ -279,6 +299,9 @@ public class ArtworkService {
         }
         if (artwork.getImageEntity() != null) {
             imageService.deleteStoredFileAfterCommit(artwork.getImageEntity().getImgPath());
+        }
+        if (artwork.getGalleryThumbnail() != null) {
+            imageService.deleteStoredFileAfterCommit(artwork.getGalleryThumbnail().getImgPath());
         }
         var detailImages = imageRepository.findByArtwork_IdAndArtworkDetailImageTrueOrderByImageId(id);
         detailImages.forEach(image -> imageService.deleteStoredFileAfterCommit(image.getImgPath()));

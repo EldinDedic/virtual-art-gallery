@@ -110,6 +110,8 @@ public class GalleryReadService {
                         techniqueId, row.getTechniqueName(), row.getTechniqueDescription(),
                         materials.getOrDefault(techniqueId, List.of())))
                 .imageDtoList(image(row.getImageId()))
+                .galleryThumbnailUrl(row.getGalleryThumbnailId() == null ? null
+                        : galleryImageUrl(row.getGalleryThumbnailId()))
                 .build();
     }
 
@@ -127,8 +129,12 @@ public class GalleryReadService {
         if (imageId == null) return null;
         return ResponseImageDto.builder()
                 .imageId(imageId)
-                .imageUrl("/api/public/gallery-images/" + imageId)
-                .thumbnailUrl("/api/public/gallery-images/" + imageId + "/thumbnail")
+                .imageUrl(galleryImageUrl(imageId))
+                .thumbnailUrl(galleryImageUrl(imageId) + "/thumbnail")
                 .build();
+    }
+
+    static String galleryImageUrl(long imageId) {
+        return "/api/public/gallery-images/" + imageId;
     }
 }
