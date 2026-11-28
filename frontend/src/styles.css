@@ -11,7 +11,9 @@ header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-con
   margin-block: 10px 24px;
 }
 .gallery-search-row > input { min-inline-size: 0; margin: 0; }
-.gallery-acquire { justify-self: start; }
+.gallery-acquire { display: inline-flex; align-items: center; justify-self: start; gap: .4rem; white-space: nowrap; }
+.gallery-acquire svg { flex: none; inline-size: 1em; block-size: 1em; }
+.gallery-acquire-count { display: inline-block; min-inline-size: 3.25ch; font-variant-numeric: tabular-nums; }
 .gallery-acquire-hidden { visibility: hidden; }
 .gallery-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; }
 button + .gallery-filters { margin-block-start: 3rem; }

@@ -164,7 +164,15 @@ interface GalleryImage {
   <input aria-label="Suchen" placeholder="Suchen …" [(ngModel)]="search">
   @if (showAcquireSlot) {
     <button type="button" class="gallery-acquire" [class.gallery-acquire-hidden]="!hasGallerySelection"
-            (click)="acquireSelectedWorks()">Bilder erwerben</button>
+            (click)="acquireSelectedWorks()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M2 3h3l3 11h11l3-8H6" />
+        <circle cx="9" cy="19" r="1.5" />
+        <circle cx="18" cy="19" r="1.5" />
+      </svg>
+      <span>Zum Warenkorb <span class="gallery-acquire-count">({{gallerySelectionCount}})</span></span>
+    </button>
   }
 </div>
 @if(staff){<button (click)="edit()">{{page==='artists'?'Künstler anlegen':'Kunstwerk anlegen'}}</button>}
@@ -433,6 +441,13 @@ class App {
  get hasGallerySelection(): boolean {
    if (this.customer) return this.cart.length > 0 || this.guestSelection.length > 0;
    return !this.user && this.guestSelection.length > 0;
+ }
+
+ get gallerySelectionCount(): number {
+   if (!this.customer) return this.guestSelection.length;
+   const selectedIds = new Set(this.cart.map(line => line.artworkId));
+   for (const line of this.guestSelection) selectedIds.add(line.artworkId);
+   return selectedIds.size;
  }
 
  selectedOrderType(artworkId: number): OrderType | undefined {
