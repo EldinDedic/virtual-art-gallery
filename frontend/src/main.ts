@@ -68,7 +68,9 @@ interface GalleryImage {
   thumbnailUrl?: string;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],template:`
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
+host: {'(window:keydown.escape)': 'closeArtworkOnEscape($event)'},
+template:`
 <div [attr.inert]="selected?.artworkId != null ? '' : null">
 <header><nav><button (click)="load('artworks')">Galerie</button><button (click)="load('artists')">Künstler</button><button (click)="page='news'">Kunstnews</button><button (click)="openContact()">Kontakt</button>@if(user){<button (click)="openProfile()">Mein Profil</button>@if(customer){<button (click)="openCheckout()">Warenkorb ({{cart.length}})</button><button (click)="loadOrders(false)">Meine Bestellungen</button>}@if(staff){<button (click)="loadOrders(true)">Bestellungen verwalten</button>}@if(admin){<button (click)="loadAccounts()">Konten</button>}@if(staff){<button (click)="page='staff-news'">Kunstnews verwalten</button><button (click)="loadNewsletters()">Newsletter</button>}<span>{{user.username}}</span><button (click)="logout()">Abmelden</button>}@else{<button (click)="page='login'">Anmelden</button><button (click)="openRegister()">Registrieren</button>}</nav><div class="vag-brand"><img #brandLogo src="/assets/vag/VAG_LOGO.png" alt="" (error)="brandLogo.hidden = true"><strong>Virtual Art Gallery</strong></div></header>
 <main><h1>{{page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
@@ -593,6 +595,13 @@ class App {
    this.artistProfileRequest?.unsubscribe();
    this.artistProfile = null;
    this.selected = null;
+ }
+
+ closeArtworkOnEscape(event: Event): void {
+   if (!(event instanceof KeyboardEvent) || event.defaultPrevented || event.isComposing ||
+       this.selected?.artworkId == null) return;
+   event.preventDefault();
+   this.closeDetails();
  }
 
  addToCart(item: ArtworkOffer, type: OrderType): void {
