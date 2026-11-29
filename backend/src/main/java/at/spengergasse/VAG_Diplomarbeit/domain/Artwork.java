@@ -31,6 +31,9 @@ public class Artwork {
     private double rentPrice;
     private String size;
 
+    @Embedded
+    private ArtworkDetails details;
+
     @OneToMany(mappedBy = "artwork")
     private List<OrderPosition> orderPositions ;
 

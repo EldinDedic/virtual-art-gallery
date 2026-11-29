@@ -10,6 +10,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDt
 import at.spengergasse.VAG_Diplomarbeit.service.helpMethode.HelpMethods;
 import at.spengergasse.VAG_Diplomarbeit.service.mails.MailService;
 import at.spengergasse.VAG_Diplomarbeit.domain.Artwork;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
 import at.spengergasse.VAG_Diplomarbeit.domain.ImageEntity;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
@@ -59,6 +60,7 @@ public class ArtworkService {
                 .availabilityStatus(createArtworkDto.getAvailabilityStatus())
                 .build();
 
+        updateArtworkDetails(artwork, createArtworkDto.getDetails());
         artwork = artworkRepository.save(artwork);
         updateArtworkImages(artwork, createArtworkDto);
         if (createArtworkDto.getCreateTechniqueDto() != null) {
@@ -67,6 +69,19 @@ public class ArtworkService {
         }
         artworkRepository.save(artwork);
         return getArtworkWithImages(artwork.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public ArtworkDetails detailsForEditing(long artworkId) {
+        var artwork = artworkRepository.findById(artworkId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return artwork.getDetails() == null ? new ArtworkDetails() : artwork.getDetails();
+    }
+
+    public void updateArtworkDetails(Artwork artwork, ArtworkDetails details) {
+        if (details == null) return;
+        requireAdmin("Nur Admins dürfen zusätzliche Werkdaten speichern.");
+        artwork.setDetails(details);
     }
 
     @Transactional(readOnly = true)
@@ -133,16 +148,20 @@ public class ArtworkService {
 
     private void updateGalleryThumbnail(Artwork artwork, MultipartFile file) throws IOException {
         if (file == null) return;
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getAuthorities().stream()
-                .noneMatch(authority -> AuthenticationConstants.ROLE_ADMIN.equals(authority.getAuthority()))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nur Admins dürfen Galeriebilder hochladen.");
-        }
+        requireAdmin("Nur Admins dürfen Galeriebilder hochladen.");
         var previous = artwork.getGalleryThumbnail();
         artwork.setGalleryThumbnail(imageService.saveGalleryThumbnail(file));
         if (previous != null) {
             imageService.deleteStoredFileAfterCommit(previous.getImgPath());
             imageRepository.delete(previous);
+        }
+    }
+
+    private void requireAdmin(String message) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities().stream()
+                .noneMatch(authority -> AuthenticationConstants.ROLE_ADMIN.equals(authority.getAuthority()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
         }
     }
 

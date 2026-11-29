@@ -4,6 +4,8 @@ package at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.TechniqueDTO.CreateTechniqueDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.CreateImageDto;
 import at.spengergasse.VAG_Diplomarbeit.domain.AvailabilityStatus;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -38,6 +40,9 @@ public class CreateArtworkDto {
 
     @NotNull
     private AvailabilityStatus availabilityStatus;
+
+    @Valid
+    private ArtworkDetails details;
 
     private CreateImageDto createImageDto;
 

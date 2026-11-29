@@ -12,6 +12,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Map;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -308,6 +309,82 @@ class GalleryIntegrationTests {
    mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, "/api/admin/artworks/" + ids[0]), artistId)
        .param("removedImageIds", Long.toString(foreignImageId)).with(admin)).andExpect(status().isBadRequest());
    mvc.perform(get("/api/public/gallery-images/" + foreignImageId)).andExpect(status().isOk());
+ }
+
+ @Test void adminArtworkDetailsRoundTripAndStayPrivate() throws Exception {
+   var admin = user("admin").roles("ADMIN");
+   var employee = user("editor").roles("EMPLOYEE");
+   var artistId = imageTestArtist();
+   var create = artworkImageForm(multipart("/api/admin/artworks"), artistId).with(admin);
+   Map<String, Object> details = Map.ofEntries(
+       Map.entry("weight", "1,2 kg"),
+       Map.entry("creationPlace", "Córdoba, Spanien"),
+       Map.entry("creationStory", "Entstanden auf einer Reise."),
+       Map.entry("artStyle", "Impressionismus"),
+       Map.entry("motif", "Architektur, Stadtlandschaft"),
+       Map.entry("pictureSupport", "Papier"),
+       Map.entry("dominantColors", "Beige, Blau, Ocker"),
+       Map.entry("framing", "Schwarzer Holzrahmen"),
+       Map.entry("artworkType", "ORIGINAL"),
+       Map.entry("uniquePiece", true),
+       Map.entry("signed", false),
+       Map.entry("signaturePosition", "Rechts unten"),
+       Map.entry("certificateAvailable", true),
+       Map.entry("edition", "7 von 50"),
+       Map.entry("previousOwner", "Privatsammlung"),
+       Map.entry("exhibitionHistory", "Fiktive Ausstellung"),
+       Map.entry("literatureReferences", "Fiktive Publikation"),
+       Map.entry("condition", "Sehr gut"),
+       Map.entry("damage", "Keine sichtbaren Schäden"),
+       Map.entry("restorations", "Keine bekannt"),
+       Map.entry("wear", "Leichte Alterung des Papiers"),
+       Map.entry("frameCondition", "Sehr gut"),
+       Map.entry("conditionReport", "Condition Report verfügbar"),
+       Map.entry("careInstructions", "Vor direkter Sonneneinstrahlung schützen"),
+       Map.entry("recommendedEnvironment", "Trockene Innenräume")
+   );
+   details.forEach((key, value) -> create.param("details." + key, value.toString()));
+   var created = mvc.perform(create)
+       .andExpect(status().isOk())
+       .andExpect(jsonPath("$.details").doesNotExist())
+       .andReturn();
+   long id = json.readTree(created.getResponse().getContentAsString()).path("artworkId").asLong();
+   String path = "/api/admin/artworks/" + id;
+
+   mvc.perform(get(path + "/details")).andExpect(status().isUnauthorized());
+   mvc.perform(get(path + "/details").with(employee)).andExpect(status().isForbidden());
+   mvc.perform(artworkImageForm(put(path), artistId).with(employee).param("details.weight", "2 kg"))
+       .andExpect(status().isForbidden());
+   mvc.perform(artworkImageForm(post("/api/admin/artworks"), artistId).with(employee).param("details.weight", "2 kg"))
+       .andExpect(status().isForbidden());
+   mvc.perform(artworkImageForm(put(path), artistId).with(employee)).andExpect(status().isOk());
+   mvc.perform(artworkImageForm(put(path), artistId).with(admin).param("details.artworkType", "UNKNOWN"))
+       .andExpect(status().isBadRequest());
+   mvc.perform(artworkImageForm(put(path), artistId).with(admin).param("details.weight", "x".repeat(256)))
+       .andExpect(status().isBadRequest());
+   var stored = mvc.perform(get(path + "/details").with(admin)).andExpect(status().isOk())
+       .andExpect(header().string("Cache-Control", "no-store"));
+   for (var entry : details.entrySet()) {
+     stored.andExpect(jsonPath("$." + entry.getKey()).value(entry.getValue()));
+   }
+   mvc.perform(get("/api/public/artists/" + artistId + "/artworks"))
+       .andExpect(jsonPath("$[0].details").doesNotExist())
+       .andExpect(jsonPath("$[0].previousOwner").doesNotExist());
+
+   mvc.perform(artworkImageForm(multipart(HttpMethod.PUT, path), artistId).with(admin)
+       .param("details.artworkType", "").param("details.weight", "2 kg").param("details.certificateAvailable", "false"))
+       .andExpect(status().isOk());
+   mvc.perform(get(path + "/details").with(admin))
+       .andExpect(jsonPath("$.weight").value("2 kg"))
+       .andExpect(jsonPath("$.artworkType").doesNotExist())
+       .andExpect(jsonPath("$.certificateAvailable").value(false))
+       .andExpect(jsonPath("$.previousOwner").doesNotExist());
+
+   mvc.perform(artworkImageForm(put(path), artistId).with(admin).param("details.artworkType", ""))
+       .andExpect(status().isOk());
+   mvc.perform(get(path + "/details").with(admin)).andExpect(status().isOk())
+       .andExpect(jsonPath("$.weight").doesNotExist())
+       .andExpect(jsonPath("$.certificateAvailable").doesNotExist());
  }
 
  @Test void uploadedGalleryThumbnailIsSeparateFromTheOriginalsAndCanBeReplaced() throws Exception {

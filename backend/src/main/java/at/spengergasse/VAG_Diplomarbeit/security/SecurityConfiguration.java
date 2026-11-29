@@ -47,6 +47,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/public/**", "/vag-assets/**", "/error").permitAll()
                         .requestMatchers("/api/orders", "/api/orders/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/admin/artworks/*/details").hasRole("ADMIN")
                         .requestMatchers("/api/staff/**", "/api/admin/artists", "/api/admin/artists/**",
                                 "/api/admin/artworks", "/api/admin/artworks/**", "/api/admin/newsletters",
                                 "/api/admin/newsletters/**").hasAnyRole("ADMIN", "EMPLOYEE")

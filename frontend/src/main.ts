@@ -13,6 +13,7 @@ import {NewsComponent} from './news/news.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
+import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
 import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
   createCartItem, readGuestSelection, saveGuestSelection, withRentalPeriod} from './orders/cart';
 import {CheckoutResult, OrderType, OrderView, StaffAction, TestOutcome} from './orders/order.model';
@@ -37,6 +38,7 @@ interface Field {
   required?: boolean;
   profile?: boolean;
   maxLength?: number;
+  options?: EditorOption[];
   stacked?: boolean;
   commaSeparated?: boolean;
 }
@@ -76,11 +78,29 @@ interface GalleryImage {
 <form #editor="ngForm" (ngSubmit)="save()">
   @for (field of fields; track field.key) {
     <label>{{field.label}}
-      @if (field.type === 'textarea' || ['description','bio','message'].includes(field.key)) {
+      @if (field.key === 'artistId') {
+        <select name="artistId" [(ngModel)]="draft.artistId" required>
+          <option [ngValue]="null">Bitte auswählen</option>
+          @for (artist of artists; track artist.artistId) {
+            <option [ngValue]="artist.artistId">{{artist.fullName}}</option>
+          }
+        </select>
+      } @else if (field.options; as options) {
+        <select [name]="field.key" [(ngModel)]="draft[field.key]">
+          @if (field.key !== 'availabilityStatus') {
+            <option [ngValue]="null">Keine Angabe</option>
+          }
+          @for (option of options; track option.value) {
+            <option [ngValue]="option.value">{{option.label}}</option>
+          }
+        </select>
+      } @else if (field.type === 'textarea' || ['description','bio','message'].includes(field.key)) {
         <textarea [name]="field.key" [(ngModel)]="draft[field.key]" [required]="!!field.required"
           [attr.maxlength]="field.maxLength ?? null"></textarea>
       } @else {
-        <input [name]="field.key" [(ngModel)]="draft[field.key]" [type]="field.type || 'text'"
+        <input [name]="field.key" [(ngModel)]="draft[field.key]"
+          [type]="field.type === 'currency' ? 'text' : field.type || 'text'"
+          [attr.inputmode]="field.type === 'currency' ? 'decimal' : null"
           [required]="!!field.required" [attr.maxlength]="field.maxLength ?? null">
       }
     </label>
@@ -92,7 +112,6 @@ interface GalleryImage {
     }
   }
 @if(page==='contact'||page==='newsletter'){<label>Bilder (maximal 5)<input type="file" accept="image/png,image/jpeg" multiple (change)="contactFiles($event)"></label>}@if(page==='register'||page==='password'||page==='reset'){<label>Passwort wiederholen<input name="confirmation" type="password" [(ngModel)]="confirmation" required></label>}
-@if(page==='edit'&&kind==='artworks'){<label>Künstler<select name="artistId" [(ngModel)]="draft.artistId" required><option [ngValue]="null">Bitte auswählen</option>@for(artist of artists;track artist.artistId){<option [ngValue]="artist.artistId">{{artist.fullName}}</option>}</select></label><label>Verfügbarkeit<select name="availabilityStatus" [(ngModel)]="draft.availabilityStatus"><option value="BOTH">Kaufen und mieten</option><option value="BUYING">Kaufen</option><option value="RENTING">Mieten</option><option value="NOT_AVAILABLE">Nicht verfügbar</option></select></label>}
 @if(page==='edit'){
   @if (kind === 'artworks') {
     <vag-artwork-image-editor [artworkId]="editId" [saving]="busy" [canEditGalleryThumbnail]="admin"
@@ -978,6 +997,21 @@ class App {
    ];
  }
  edit(item?:any, detailsLoaded=false){
+ if (item && this.page === 'artworks' && this.admin && !detailsLoaded) {
+   const galleryItems = this.items;
+   this.http.get<Record<string, unknown>>('/api/admin/artworks/' + item.artworkId + '/details')
+     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+       next: details => {
+         if (this.page === 'artworks' && this.items === galleryItems && this.admin) {
+           this.edit({...item, artworkDetails: details}, true);
+         }
+       },
+       error: () => {
+         if (this.page === 'artworks' && this.items === galleryItems) this.error = 'Werkdaten konnten nicht geladen werden.';
+       }
+     });
+   return;
+ }
  if(item && this.page==='artists' && !detailsLoaded){
    this.http.get('/api/admin/artists/'+item.artistId).subscribe({
      next: details => this.edit(details,true),
@@ -993,7 +1027,21 @@ class App {
    return;
  }
  if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}
- this.fields=[{key:'title',label:'Titel',required:true},{key:'description',label:'Beschreibung'},{key:'price',label:'Kaufpreis',type:'number',required:true},{key:'rentPrice',label:'Miete pro Monat',type:'number',required:true},{key:'size',label:'Maße',required:true},{key:'creationDate',label:'Entstehungsjahr'},{key:'techniqueName',label:'Technik'},{key:'materialNames',label:'Materialien (mit Komma trennen)'}];if(this.kind==='artworks')this.http.get<any[]>('/api/public/artists').subscribe({next:x=>this.artists=x,error:()=>this.error='Künstler konnten nicht geladen werden.'});}
+ this.fields = this.admin ? adminArtworkFields : staffArtworkFields;
+ if (this.admin) {
+   for (const field of adminArtworkFields) {
+     if (field.key.startsWith('details.')) {
+       this.draft[field.key] = item?.artworkDetails?.[field.key.slice('details.'.length)] ?? null;
+     } else if (field.type === 'currency' && this.draft[field.key] != null) {
+       this.draft[field.key] = artworkPriceFormat.format(this.draft[field.key]);
+     }
+   }
+ }
+ this.http.get<any[]>('/api/public/artists').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+   next: artists => this.artists = artists,
+   error: () => this.error = 'Künstler konnten nicht geladen werden.'
+ });
+ }
  selectFile(event:Event){this.file=(event.target as HTMLInputElement).files?.[0]||null;if(this.file&&this.file.size>5*1024*1024){this.error='Das Bild darf maximal 5 MB groß sein.';this.file=null;}}
  openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
  openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
@@ -1012,20 +1060,38 @@ class App {
  if(this.page==='register'){this.http.post('/api/public/register',this.draft).subscribe({next:()=>{this.busy=false;this.draft={};this.page='login';this.message='Registrierung gespeichert. Bestätige dein Konto über den Link in der E-Mail.';},error:()=>{this.busy=false;this.error='Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}
  const data = new FormData();
  for (const field of this.fields) {
-   const value = this.draft[field.key];
-   if (value != null) data.append(field.profile ? 'profile.' + field.key : field.key, String(value));
+   let value = this.draft[field.key];
+   if (field.type === 'currency') {
+     value = parseArtworkPrice(String(value ?? ''));
+     if (value === null) {
+       this.busy = false;
+       this.error = 'Bitte gib für „' + field.label + '“ einen gültigen Eurobetrag ein.';
+       return;
+     }
+   }
+   if (field.key === 'techniqueName' || field.key === 'materialNames') continue;
+   if (field.key.startsWith('details.')) value = typeof value === 'string' ? value.trim() : value;
+   if (value != null && (value !== '' || !field.key.startsWith('details.'))) {
+     data.append(field.profile ? 'profile.' + field.key : field.key, String(value));
+   }
  }
  if (this.kind === 'artists' && this.admin) data.append('profile.contactPublic', String(this.draft.contactPublic));
  if (this.kind === 'artworks') {
-   data.append('artistId', String(this.draft.artistId));
-   data.append('availabilityStatus', this.draft.availabilityStatus);
+   // Submit the nullable selection even when every optional field was cleared.
+   if (this.admin && !data.has('details.artworkType')) data.append('details.artworkType', '');
+   const technique = String(this.draft.techniqueName ?? '').trim();
+   const materials = String(this.draft.materialNames ?? '').split(',').map(v => v.trim()).filter(Boolean);
+   if (technique || (this.admin && materials.length)) {
+     data.append('createTechniqueDto.name', technique);
+     materials.forEach((material, i) => data.append('createTechniqueDto.createMaterialDtoList[' + i + '].name', material));
+   }
    for (const file of this.artworkImageChanges.files) data.append('additionalImages', file);
    for (const id of this.artworkImageChanges.removedImageIds) data.append('removedImageIds', String(id));
    if (this.artworkImageChanges.galleryThumbnail) {
      data.append('galleryThumbnail', this.artworkImageChanges.galleryThumbnail);
    }
  }
- if(this.draft.techniqueName){data.append('createTechniqueDto.name',this.draft.techniqueName);String(this.draft.materialNames||'').split(',').map(v=>v.trim()).filter(Boolean).forEach((v,i)=>data.append('createTechniqueDto.createMaterialDtoList['+i+'].name',v));}if(this.file)data.append('createImageDto.image',this.file);
+ if(this.file)data.append('createImageDto.image',this.file);
  const url='/api/admin/'+this.kind+(this.editId?'/'+this.editId:'');this.http.request(this.editId?'PUT':'POST',url,{body:data}).subscribe({next:()=>{this.message='Eintrag gespeichert.';this.load(this.kind);},error:()=>{this.busy=false;this.error='Speichern fehlgeschlagen. Bitte prüfen Sie Ihre Angaben und Berechtigungen.';}});}
  remove(item:any){if(!confirm('Diesen Eintrag wirklich löschen?'))return;this.http.delete('/api/admin/'+this.page+'/'+(item.artworkId||item.artistId)).subscribe({next:()=>this.load(this.page),error:()=>this.error='Löschen nicht möglich. Der Eintrag wird möglicherweise noch verwendet.'});}
 }

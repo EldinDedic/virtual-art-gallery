@@ -3,6 +3,7 @@ import at.spengergasse.VAG_Diplomarbeit.service.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ArtworkImageEditorDto;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
 import at.spengergasse.VAG_Diplomarbeit.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -32,12 +33,19 @@ public class ManagementController {
  ResponseEntity<List<ArtworkImageEditorDto>> artworkImages(@PathVariable long id) {
      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(artworks.imagesForEditing(id));
  }
+ @GetMapping("/artworks/{id}/details")
+ ResponseEntity<ArtworkDetails> artworkDetails(@PathVariable long id) {
+     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(artworks.detailsForEditing(id));
+ }
  @PostMapping("/artworks") @Transactional(rollbackOn = Exception.class) Object createArtwork(@Valid @ModelAttribute CreateArtworkDto dto)throws Exception{return artworks.createArtwork(dto);}
  @PutMapping("/artworks/{id}") @Transactional(rollbackOn = Exception.class) Object updateArtwork(@PathVariable Long id,@Valid @ModelAttribute CreateArtworkDto dto)throws Exception{
  var a=artworkRepository.findLockedById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+ artworks.updateArtworkDetails(a, dto.getDetails());
  a.setTitle(dto.getTitle());a.setDescription(dto.getDescription());a.setPrice(dto.getPrice());a.setRentPrice(dto.getRentPrice());a.setCreationDate(dto.getCreationDate());a.setSize(dto.getSize());a.setAvailabilityStatus(dto.getAvailabilityStatus());a.setArtist(artistRepository.findById(dto.getArtistId()).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST)));
  if (dto.getCreateTechniqueDto() != null) {
      a.setTechnique(techniques.fromTechDtoToEntity(techniques.saveNewTechnique(dto.getCreateTechniqueDto())));
+ } else if (dto.getDetails() != null) {
+     a.setTechnique(null);
  }
  artworks.updateArtworkImages(a, dto);
  artworkRepository.save(a);
