@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "prestart": "node scripts/prepare-favicon.mjs",
     "start": "ng serve --host 127.0.0.1 --proxy-config proxy.json",
+    "prebuild": "node scripts/prepare-favicon.mjs",
     "build": "ng build"
   },
   "dependencies": {
