@@ -45,10 +45,7 @@ export const staffArtworkFields: ArtworkEditorField[] = [
   availabilityField
 ];
 
-export const adminArtworkFields: ArtworkEditorField[] = [
-  artistField,
-  titleField,
-  availabilityField,
+const artworkDetailDataFields: ArtworkEditorField[] = [
   sizeField,
   {key: 'details.weight', label: 'Gewicht', maxLength: 255},
   yearField,
@@ -89,6 +86,9 @@ export const adminArtworkFields: ArtworkEditorField[] = [
   {key: 'details.careInstructions', label: 'Pflegehinweise', type: 'textarea', maxLength: 4000},
   {key: 'details.recommendedEnvironment', label: 'Empfohlene Umgebung', type: 'textarea', maxLength: 4000}
 ];
+
+export const adminArtworkFields = [artistField, titleField, availabilityField, ...artworkDetailDataFields];
+export const artworkDetailFields = [titleField, artistField, ...artworkDetailDataFields];
 
 export const artworkPriceFormat = new Intl.NumberFormat('de-AT', {
   style: 'currency',

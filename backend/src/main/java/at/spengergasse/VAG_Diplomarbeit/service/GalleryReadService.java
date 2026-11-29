@@ -1,6 +1,7 @@
 package at.spengergasse.VAG_Diplomarbeit.service;
 
 import at.spengergasse.VAG_Diplomarbeit.domain.Artist;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ResponseArtistDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.MaterialDTO.ResponseMaterialDto;
@@ -41,6 +42,12 @@ public class GalleryReadService {
 
     public List<ResponseArtworkDto> artistWorks(long artistId) {
         return artworkViews(artworks.findGalleryArtworksByArtist(artistId));
+    }
+
+    public ArtworkDetails artworkDetails(long artworkId) {
+        var artwork = artworks.findById(artworkId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return artwork.getDetails() == null ? new ArtworkDetails() : artwork.getDetails();
     }
 
     public List<ResponseImageDto> artworkDetailImages(long artworkId) {

@@ -311,7 +311,7 @@ class GalleryIntegrationTests {
    mvc.perform(get("/api/public/gallery-images/" + foreignImageId)).andExpect(status().isOk());
  }
 
- @Test void adminArtworkDetailsRoundTripAndStayPrivate() throws Exception {
+ @Test void artworkDetailsRoundTripAndLoadSeparatelyFromTheGallery() throws Exception {
    var admin = user("admin").roles("ADMIN");
    var employee = user("editor").roles("EMPLOYEE");
    var artistId = imageTestArtist();
@@ -364,9 +364,15 @@ class GalleryIntegrationTests {
        .andExpect(status().isBadRequest());
    var stored = mvc.perform(get(path + "/details").with(admin)).andExpect(status().isOk())
        .andExpect(header().string("Cache-Control", "no-store"));
+   String publicPath = "/api/public/artworks/" + id + "/details";
+   var published = mvc.perform(get(publicPath)).andExpect(status().isOk())
+       .andExpect(header().string("Cache-Control", "no-store"))
+       .andExpect(jsonPath("$.length()").value(details.size()));
    for (var entry : details.entrySet()) {
      stored.andExpect(jsonPath("$." + entry.getKey()).value(entry.getValue()));
+     published.andExpect(jsonPath("$." + entry.getKey()).value(entry.getValue()));
    }
+   mvc.perform(get("/api/public/artworks/" + Long.MAX_VALUE + "/details")).andExpect(status().isNotFound());
    mvc.perform(get("/api/public/artists/" + artistId + "/artworks"))
        .andExpect(jsonPath("$[0].details").doesNotExist())
        .andExpect(jsonPath("$[0].previousOwner").doesNotExist());
@@ -383,6 +389,9 @@ class GalleryIntegrationTests {
    mvc.perform(artworkImageForm(put(path), artistId).with(admin).param("details.artworkType", ""))
        .andExpect(status().isOk());
    mvc.perform(get(path + "/details").with(admin)).andExpect(status().isOk())
+       .andExpect(jsonPath("$.weight").doesNotExist())
+       .andExpect(jsonPath("$.certificateAvailable").doesNotExist());
+   mvc.perform(get(publicPath)).andExpect(status().isOk())
        .andExpect(jsonPath("$.weight").doesNotExist())
        .andExpect(jsonPath("$.certificateAvailable").doesNotExist());
  }

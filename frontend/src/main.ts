@@ -12,6 +12,7 @@ import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
+import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
 import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
 import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
@@ -67,7 +68,8 @@ interface GalleryImage {
   thumbnailUrl?: string;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent],template:`
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],template:`
+<div [attr.inert]="selected?.artworkId != null ? '' : null">
 <header><nav><button (click)="load('artworks')">Galerie</button><button (click)="load('artists')">Künstler</button><button (click)="page='news'">Kunstnews</button><button (click)="openContact()">Kontakt</button>@if(user){<button (click)="openProfile()">Mein Profil</button>@if(customer){<button (click)="openCheckout()">Warenkorb ({{cart.length}})</button><button (click)="loadOrders(false)">Meine Bestellungen</button>}@if(staff){<button (click)="loadOrders(true)">Bestellungen verwalten</button>}@if(admin){<button (click)="loadAccounts()">Konten</button>}@if(staff){<button (click)="page='staff-news'">Kunstnews verwalten</button><button (click)="loadNewsletters()">Newsletter</button>}<span>{{user.username}}</span><button (click)="logout()">Abmelden</button>}@else{<button (click)="page='login'">Anmelden</button><button (click)="openRegister()">Registrieren</button>}</nav><div class="vag-brand"><img #brandLogo src="/assets/vag/VAG_LOGO.png" alt="" (error)="brandLogo.hidden = true"><strong>Virtual Art Gallery</strong></div></header>
 <main><h1>{{page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
@@ -278,21 +280,20 @@ interface GalleryImage {
 @if (!filtered.length) {
   <p>{{busy?'Daten werden geladen …':'Keine passenden Einträge vorhanden.'}}</p>
 }}
-@if(selected){<div class="detail-backdrop" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" aria-label="Details" (click)="$event.stopPropagation()"><button (click)="closeDetails()">Schließen</button><div class="detail-body">
+</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer></div>
+@if(selected){<div class="detail-backdrop" [class.artwork-backdrop]="selected.artworkId != null" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Details'" (click)="$event.stopPropagation()"><button (click)="closeDetails()">Schließen</button><div class="detail-body">
   @if (selected.artworkId != null) {
     <vag-artwork-image-viewer [artworkId]="selected.artworkId" [title]="selected.title"
       [primarySource]="picture(selected)" (imageError)="useImageFallback($event, selected)" />
   } @else {
     <img [src]="picture(selected)" (error)="useImageFallback($event, selected)" [alt]="selected.fullName">
   }
-  <div><h2>{{selected.title || selected.fullName}}</h2>
+  <div [class.artwork-detail-panel]="selected.artworkId != null"
+       [attr.tabindex]="selected.artworkId != null ? 0 : null"
+       [attr.role]="selected.artworkId != null ? 'region' : null"
+       [attr.aria-label]="selected.artworkId != null ? 'Werkangaben und Aktionen' : null">
 @if (selected.artworkId != null) {
-  <p>Künstler: {{selected.artistName || 'Unbekannt'}}</p>
-}
-@let detailDescription = selected.description;
-@if (selected.artworkId != null && detailDescription && detailDescription.trim() !== 'Kunstwerk aus der Virtual Art Gallery Beispielsammlung.') {
-  <p>{{detailDescription}}</p>
-}@if(selected.artworkId){<p>Entstehungsjahr: {{selected.creationDate}}</p><p>Maße: {{selected.size}}</p><p>Kaufpreis: {{selected.price|currency:'EUR'}} – Miete pro Monat {{selected.rentPrice|currency:'EUR'}}</p><p>Technik: {{selected.responseTechniqueDto?.name || 'Unbekannt'}}</p>
+  <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin" />
   <vag-artwork-rating [artworkId]="selected.artworkId" (ratingAverageChange)="updateGalleryRating(selected.artworkId, $event)" />
   @if(customer){
   <div class="order-actions">
@@ -307,6 +308,7 @@ interface GalleryImage {
     }
   </div>
 }} @else {
+  <h2>{{selected.fullName}}</h2>
   @if (artistProfile; as profile) {
     <dl class="artist-profile" aria-label="Steckbrief">
       @for (field of artistProfileFields; track field.key) {
@@ -327,7 +329,7 @@ interface GalleryImage {
     <p role="status">Steckbrief wird geladen …</p>
   }
   <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
-}</div></div></section></div>}</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer>`})
+}</div></div></section></div>}`})
 class App {
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;

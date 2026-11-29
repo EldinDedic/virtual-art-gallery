@@ -35,7 +35,7 @@ public class ManagementController {
  }
  @GetMapping("/artworks/{id}/details")
  ResponseEntity<ArtworkDetails> artworkDetails(@PathVariable long id) {
-     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(artworks.detailsForEditing(id));
+     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artworkDetails(id));
  }
  @PostMapping("/artworks") @Transactional(rollbackOn = Exception.class) Object createArtwork(@Valid @ModelAttribute CreateArtworkDto dto)throws Exception{return artworks.createArtwork(dto);}
  @PutMapping("/artworks/{id}") @Transactional(rollbackOn = Exception.class) Object updateArtwork(@PathVariable Long id,@Valid @ModelAttribute CreateArtworkDto dto)throws Exception{

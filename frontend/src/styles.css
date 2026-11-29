@@ -83,10 +83,41 @@ header nav button:focus-visible, header nav button:hover { background: #ffffff55
 .vag-brand img { width: 64px; height: 64px; object-fit: contain; }
 .detail-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; }
 .detail-body img { width: 100%; }
-.artwork-detail { max-width: 76rem; }
+html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; }
+.artwork-backdrop {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: clamp(.5rem, 3dvh, 1.5rem) clamp(.5rem, 3vw, 1.5rem);
+}
+.artwork-detail {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: start;
+  gap: 1rem;
+  max-width: 76rem;
+  block-size: min(90dvh, 100%);
+  max-height: 100%;
+  padding: clamp(.75rem, 3vw, 1.5rem);
+  overflow: hidden;
+}
 .artwork-detail .detail-body {
+  inline-size: 100%;
+  min-block-size: 0;
+  container-type: size;
   grid-template-columns: minmax(0, 7fr) minmax(16rem, 3fr);
-  margin-block-start: 1rem;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+}
+.artwork-detail vag-artwork-image-viewer {
+  --artwork-image-max-height: min(70dvh, max(1px, calc(100cqh - 2rem)));
+}
+.artwork-detail-panel {
+  align-self: stretch;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: .75rem;
 }
 .artist-detail { max-width: 72rem; }
 .artist-detail .detail-body {
@@ -116,6 +147,8 @@ header nav button:focus-visible, header nav button:hover { background: #ffffff55
 .artist-contact-visibility input { width: auto; margin: .15rem 0 0; }
 @media (max-width: 600px) {
   .detail-body, .artwork-detail .detail-body, .artist-detail .detail-body { grid-template-columns: minmax(0, 1fr); }
+  .artwork-detail .detail-body { grid-template-rows: auto minmax(0, 1fr); gap: .75rem; }
+  .artwork-detail vag-artwork-image-viewer { --artwork-image-max-height: min(34dvh, 42cqh); }
   .artist-detail .detail-body img { max-height: 36dvh; }
   .vag-brand img { width: 52px; height: 52px; }
 }

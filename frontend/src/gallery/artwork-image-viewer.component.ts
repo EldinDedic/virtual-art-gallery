@@ -51,7 +51,7 @@ interface DetailImage {
       display: block;
       width: 100%;
       height: auto;
-      max-height: 70dvh;
+      max-height: var(--artwork-image-max-height, 70dvh);
       margin: 0;
       object-fit: contain;
       transform-origin: 0 0;

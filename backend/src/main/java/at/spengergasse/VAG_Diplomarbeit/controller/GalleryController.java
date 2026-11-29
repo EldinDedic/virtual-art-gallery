@@ -3,6 +3,7 @@ import at.spengergasse.VAG_Diplomarbeit.service.*;
 import at.spengergasse.VAG_Diplomarbeit.service.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
+import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -33,6 +34,10 @@ public class GalleryController {
  @PostMapping("/password-help") void passwordHelp(@RequestBody ResetRequest request) { passwords.request(request.email()); }
  @PostMapping("/password-reset") void passwordReset(@RequestBody ResetCompletion request) { passwords.complete(request.token(), request.password()); }
  @GetMapping("/artworks") Object artworks(){return gallery.artworks();}
+ @GetMapping("/artworks/{id}/details")
+ ResponseEntity<ArtworkDetails> artworkDetails(@PathVariable long id) {
+     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artworkDetails(id));
+ }
  @GetMapping("/artworks/{id}/additional-images")
  List<ResponseImageDto> artworkDetailImages(@PathVariable long id) {
      return gallery.artworkDetailImages(id);

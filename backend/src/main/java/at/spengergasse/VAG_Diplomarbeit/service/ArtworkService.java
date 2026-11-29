@@ -71,13 +71,6 @@ public class ArtworkService {
         return getArtworkWithImages(artwork.getId());
     }
 
-    @Transactional(readOnly = true)
-    public ArtworkDetails detailsForEditing(long artworkId) {
-        var artwork = artworkRepository.findById(artworkId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        return artwork.getDetails() == null ? new ArtworkDetails() : artwork.getDetails();
-    }
-
     public void updateArtworkDetails(Artwork artwork, ArtworkDetails details) {
         if (details == null) return;
         requireAdmin("Nur Admins dürfen zusätzliche Werkdaten speichern.");
