@@ -99,6 +99,41 @@ class ArtworkRatingIntegrationTests {
     }
 
     @Test
+    void galleryAndDetailsShareTheSameBrowserVote() throws Exception {
+        var artist = artists.save(Artist.builder().lastname("Galeriebewertung").build());
+        var artwork = artworks.save(Artwork.builder().title("Galeriewerk").artist(artist).build());
+        var catalog = "/api/public/artworks";
+        var artistId = artist.getArtistId().toString();
+        var first = mvc.perform(get(catalog).param("artistId", artistId))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                .andExpect(cookie().path(COOKIE_NAME, catalog))
+                .andExpect(cookie().httpOnly(COOKIE_NAME, true))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].ratingCount").value(0))
+                .andReturn().getResponse().getCookie(COOKIE_NAME);
+
+        var path = ratingPath(artwork.getId());
+        mvc.perform(put(path).cookie(first).contentType(MediaType.APPLICATION_JSON).content("{\"stars\":4}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(1));
+        mvc.perform(get(path).cookie(first)).andExpect(jsonPath("$.ownStars").value(4));
+        mvc.perform(get(catalog).cookie(first))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+                .andExpect(jsonPath("$[0].ownRatingStars").value(4));
+        mvc.perform(get(catalog).param("artistId", artistId).cookie(first))
+                .andExpect(jsonPath("$[0].ratingAverage").value(4.0))
+                .andExpect(jsonPath("$[0].ratingCount").value(1))
+                .andExpect(jsonPath("$[0].ownRatingStars").value(4));
+        mvc.perform(get(catalog).param("artistId", artistId))
+                .andExpect(jsonPath("$[0].ratingCount").value(1))
+                .andExpect(jsonPath("$[0].ownRatingStars").doesNotExist());
+        mvc.perform(get(catalog).param("artistId", Long.toString(Long.MAX_VALUE)).cookie(first))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     void rejectsInvalidVotesAndMissingWorks() throws Exception {
         var path = ratingPath(testArtwork());
         var visitor = browserCookie(path);

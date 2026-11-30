@@ -27,8 +27,15 @@ header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-con
 }
 .artist-grid > article { display: flex; flex-direction: column; }
 .artist-grid .artist-works-button { align-self: flex-start; margin-block-start: auto; }
-.artwork-card { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; }
-.artwork-card:has(> .actions) { grid-row: span 4; }
+.artwork-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+  row-gap: 0;
+}
+.artwork-card:has(> .actions) { grid-row: span 5; }
+.artwork-card > .actions { flex-wrap: wrap; }
 .artwork-card .image-button {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -62,6 +69,12 @@ header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-con
   inset-inline-end: 100%;
   inline-size: 1.5ch;
   text-align: center;
+}
+.artwork-card-reactions {
+  container-type: inline-size;
+  display: flex;
+  justify-content: space-between;
+  --artwork-action-size: clamp(1.5rem, calc(100cqw / 6), 2.75rem);
 }
 .artwork-card-availability { display: grid; align-content: start; gap: .3rem; line-height: 1.35; }
 .artwork-card-options { display: flex; flex-wrap: wrap; gap: .5rem; }

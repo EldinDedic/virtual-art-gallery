@@ -4,7 +4,9 @@ import at.spengergasse.VAG_Diplomarbeit.service.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
 import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +35,13 @@ public class GalleryController {
  @PostMapping("/registration-confirmation") void resendActivation(@RequestBody ResetRequest request) { registration.resend(request.email()); }
  @PostMapping("/password-help") void passwordHelp(@RequestBody ResetRequest request) { passwords.request(request.email()); }
  @PostMapping("/password-reset") void passwordReset(@RequestBody ResetCompletion request) { passwords.complete(request.token(), request.password()); }
- @GetMapping("/artworks") Object artworks(){return gallery.artworks();}
+ @GetMapping("/artworks")
+ ResponseEntity<List<ResponseArtworkDto>> artworks(@RequestParam(required = false) Long artistId,
+         @CookieValue(name = ArtworkRatingVisitor.COOKIE_NAME, required = false) String cookie,
+         HttpServletRequest request) {
+     var visitor = ArtworkRatingVisitor.resolve(cookie, request);
+     return visitor.response().body(gallery.artworks(artistId, visitor.id()));
+ }
  @GetMapping("/artworks/{id}/details")
  ResponseEntity<ArtworkDetails> artworkDetails(@PathVariable long id) {
      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artworkDetails(id));
@@ -47,7 +55,7 @@ public class GalleryController {
  ResponseEntity<ArtistProfileDto> artistProfile(@PathVariable Long id) {
      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artistProfile(id));
  }
- @GetMapping("/artists/{id}/artworks") Object artistWorks(@PathVariable Long id){return gallery.artistWorks(id);}
+ @GetMapping("/artists/{id}/artworks") Object artistWorks(@PathVariable Long id){return gallery.artworks(id, null);}
  @PostMapping("/login") Object login(@RequestBody LogInDto dto){if (!PasswordResetService.validPassword(dto.getPassword()) || dto.getUsername()==null || dto.getUsername().length()>256) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);var a=authentication.authenticate(new UsernamePasswordAuthenticationToken(dto.getUsername(),dto.getPassword()));return Map.of("token",jwt.generateToken(a.getName()),"username",a.getName(),"roles",a.getAuthorities());}
  @PostMapping("/register") void register(@RequestBody CustomerDtos.RegistrationDto dto)throws Exception{if(!Boolean.TRUE.equals(dto.getPrivacyAcknowledged()) || dto.getUsername()==null || dto.getUsername().isBlank() || !PasswordResetService.validPassword(dto.getPassword()) || dto.getUsername().length()>256 || dto.getFirstname()==null || dto.getFirstname().isBlank() || dto.getLastname()==null || dto.getLastname().isBlank() || dto.getEmail()==null || !at.spengergasse.VAG_Diplomarbeit.security.InputValidation.isEmailValid(dto.getEmail())) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Ungültige Angaben"); if(registration.isThisUsernameRegistered(dto.getUsername()) || registration.isThisEmailRegistered(dto.getEmail())) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Konto existiert bereits"); registration.registerNewCustomer(dto);}
 }

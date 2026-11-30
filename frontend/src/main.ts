@@ -11,6 +11,7 @@ import {CheckoutComponent} from './orders/checkout.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
+import {ArtworkRatingsService} from './gallery/artwork-ratings.service';
 import {ArtworkFavoriteComponent} from './gallery/artwork-favorite.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
@@ -161,7 +162,7 @@ template:`
     <p><strong>Datenschutzhinweis für die lokale VAG-Demo</strong> · Version Demo-1</p>
     <p>Verwende fiktive Namen, Adressen und E-Mail-Adressen. Zur Erprobung der Funktionen speichert die lokale Datenbank Angaben zu deinem Testkonto, deine Bestellungen und die Bestätigung dieses Hinweises.</p>
     <p>Passwörter werden als BCrypt-Hashes gespeichert. Der Browser hält die Anmeldesitzung im Sitzungsspeicher. Der lokale Test-Mailserver Mailpit nimmt Registrierungs-, Kontakt- und Reset-Nachrichten entgegen.</p>
-    <p>Die Werkdetails verwenden ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme zu speichern und wiederzuerkennen. Das Cookie gilt ein Jahr. Die Sternbewertungen werden ohne Kontozuordnung gespeichert. Öffentlich sichtbar sind der Durchschnitt und die Anzahl der Stimmen.</p>
+    <p>Die Galerie und die Werkdetails verwenden ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme zu speichern und wiederzuerkennen. Das Cookie gilt ein Jahr. Die Sternbewertungen werden ohne Kontozuordnung gespeichert. Öffentlich sichtbar sind der Durchschnitt und die Anzahl der Stimmen.</p>
     <p>Das Herz speichert die ID des gemerkten Kunstwerks im lokalen Browser-Speicher. Ein weiterer Klick entfernt die Markierung.</p>
     <p>Im Checkout wählst du einen Testausgang. Die Demo erfasst keine Karten- oder Bankdaten.</p>
   </section>
@@ -251,7 +252,7 @@ template:`
           <p>{{item.description || item.bio}}</p>
         }
       </div>
-      @if (isArtwork) {
+      @if (item.artworkId != null) {
         @let artist = item.artistName?.trim();
         @let year = artworkYear(item.creationDate);
         <div class="artwork-card-details">
@@ -264,6 +265,10 @@ template:`
             </p>
           }
           @if (item.description?.trim(); as description) { <p>{{description}}</p> }
+        </div>
+        <div class="artwork-card-reactions">
+          <vag-artwork-rating [artworkId]="item.artworkId" [artworkTitle]="item.title" />
+          <vag-artwork-favorite [artworkId]="item.artworkId" />
         </div>
         @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
         @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
@@ -310,7 +315,7 @@ template:`
                 (click)="openArtworkArtist(selected.artistId)">Zum Künstler</button>
       }
       <div class="artwork-reactions">
-        <vag-artwork-rating [artworkId]="selected.artworkId" (ratingAverageChange)="updateGalleryRating(selected.artworkId, $event)" />
+        <vag-artwork-rating [artworkId]="selected.artworkId" [artworkTitle]="selected.title" />
         <vag-artwork-favorite [artworkId]="selected.artworkId" />
       </div>
       @if (artistLinkError) {
@@ -367,6 +372,7 @@ template:`
   }
 }</div></div></section></div>}`})
 class App {
+ private readonly artworkRatings = inject(ArtworkRatingsService);
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
  galleryArtist: GalleryArtist | null = null;
@@ -956,18 +962,13 @@ class App {
    if (this.gallerySort === 'rating-asc' || this.gallerySort === 'rating-desc') {
      const direction = this.gallerySort === 'rating-asc' ? 1 : -1;
      return result.sort((first, second) => {
-       const firstAverage: number = first.ratingAverage ?? 0;
-       const secondAverage: number = second.ratingAverage ?? 0;
+       const firstAverage = this.artworkRatings.stateFor(first.artworkId)().summary.average ?? 0;
+       const secondAverage = this.artworkRatings.stateFor(second.artworkId)().summary.average ?? 0;
        const newerFirst = second.artworkId - first.artworkId;
        return direction * (firstAverage - secondAverage) || newerFirst;
      });
    }
    return result;
- }
-
- updateGalleryRating(artworkId: number, average: number | null): void {
-   const artwork = this.items.find(item => item.artworkId === artworkId);
-   if (artwork) artwork.ratingAverage = average;
  }
 
  private galleryPrice(item: {price: number; rentPrice: number}): number {
@@ -995,8 +996,13 @@ class App {
    this.error = '';
    this.items = [];
    this.busy = true;
+   const ratingRevision = this.artworkRatings.revision;
    this.listRequest = this.http.get<any[]>(url).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-     next: items => { this.items = items; this.busy = false; },
+     next: items => {
+       if (this.page === 'artworks') this.artworkRatings.loadCatalog(items, ratingRevision);
+       this.items = items;
+       this.busy = false;
+     },
      error: () => { this.busy = false; this.error = 'Die Daten konnten nicht geladen werden.'; },
    });
  }
@@ -1006,7 +1012,7 @@ class App {
    this.page = 'artworks';
    this.kind = 'artworks';
    this.clearGalleryFilters();
-   this.fetch('/api/public/artists/' + artist.artistId + '/artworks');
+   this.fetch('/api/public/artworks?artistId=' + artist.artistId);
  }
 
  picture(item: {artworkId?: number; galleryThumbnailUrl?: string; imageDtoList?: GalleryImage; imageEntity?: GalleryImage}, preview = false): string {

@@ -1,8 +1,8 @@
-import {Component, input, OnInit, signal} from '@angular/core';
+import {Component, computed, inject, input, signal} from '@angular/core';
+import {ArtworkFavoritesService} from './artwork-favorites.service';
 
 @Component({
   selector: 'vag-artwork-favorite',
-  host: {'(window:storage)': 'refreshFavorite($event)'},
   template: `
     <button type="button" aria-label="Favorit" title="Favorit merken oder entfernen"
             [attr.aria-pressed]="active()" (click)="toggleFavorite()">
@@ -35,47 +35,21 @@ import {Component, input, OnInit, signal} from '@angular/core';
       position: absolute;
       z-index: 1;
       inset-inline-end: 0;
-      inline-size: 13rem;
+      inline-size: min(13rem, 100cqw);
       padding: .5rem;
       background: #faf1e3;
       border: 1px solid #946b5f;
     }
   `
 })
-export class ArtworkFavoriteComponent implements OnInit {
+export class ArtworkFavoriteComponent {
   readonly artworkId = input.required<number>();
-  readonly active = signal(false);
-  readonly saveFailed = signal(false);
+  private readonly favorites = inject(ArtworkFavoritesService);
 
-  private get storageKey(): string {
-    return `vag-artwork-favorite-${this.artworkId()}`;
-  }
+  protected readonly active = computed(() => this.favorites.isFavorite(this.artworkId()));
+  protected readonly saveFailed = signal(false);
 
-  ngOnInit(): void {
-    this.loadFavorite();
-  }
-
-  refreshFavorite(event: StorageEvent): void {
-    if (event.key === null || event.key === this.storageKey) this.loadFavorite();
-  }
-
-  toggleFavorite(): void {
-    try {
-      const next = localStorage.getItem(this.storageKey) !== '1';
-      if (next) localStorage.setItem(this.storageKey, '1');
-      else localStorage.removeItem(this.storageKey);
-      this.active.set(next);
-      this.saveFailed.set(false);
-    } catch {
-      this.saveFailed.set(true);
-    }
-  }
-
-  private loadFavorite(): void {
-    try {
-      this.active.set(localStorage.getItem(this.storageKey) === '1');
-    } catch {
-      this.active.set(false);
-    }
+  protected toggleFavorite(): void {
+    this.saveFailed.set(!this.favorites.toggle(this.artworkId()));
   }
 }

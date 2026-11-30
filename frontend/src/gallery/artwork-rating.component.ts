@@ -1,40 +1,35 @@
 import {DecimalPipe} from '@angular/common';
-import {HttpClient, HttpErrorResponse} from '@angular/common/http';
-import {Component, DestroyRef, inject, input, OnInit, output} from '@angular/core';
-import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {Component, computed, inject, input} from '@angular/core';
+import {ArtworkRatingsService} from './artwork-ratings.service';
 
-interface RatingSummary {
-  average: number | null;
-  count: number;
-  ownStars: number | null;
-}
+let nextSummaryId = 0;
 
 @Component({
   selector: 'vag-artwork-rating',
   imports: [DecimalPipe],
   template: `
-    @let count = summary?.count ?? 0;
-    @let ratingLabel = count ? (summary?.average | number:'1.1-1') + ' von 5 Sternen · ' + count +
-      (count === 1 ? ' Bewertung' : ' Bewertungen') : summary ? 'Noch keine Bewertungen' : 'Bewertung';
-    <div class="stars" role="group" aria-label="Sterne vergeben" aria-describedby="artwork-rating-summary"
-         [attr.title]="ratingLabel">
+    @let rating = state();
+    @let summary = rating.summary;
+    @let count = summary.count;
+    @let displayedStars = summary.ownStars ?? roundedAverage();
+    @let ratingLabel = count ? (summary.average | number:'1.1-1') + ' von 5 Sternen · ' + count +
+      (count === 1 ? ' Bewertung' : ' Bewertungen') : 'Noch keine Bewertungen';
+    <div class="stars" role="group" [attr.aria-label]="'Sterne vergeben für ' + artworkTitle()"
+         [attr.aria-describedby]="summaryId" [attr.title]="ratingLabel">
       @for (value of starValues; track value) {
         <button type="button" [attr.aria-label]="value === 1 ? '1 Stern' : value + ' Sterne'"
-                [disabled]="!summary" [attr.aria-pressed]="summary?.ownStars === value" [attr.aria-disabled]="saving"
+                [attr.aria-pressed]="summary.ownStars === value" [attr.aria-disabled]="rating.saving"
                 (click)="rate(value)">
           <span aria-hidden="true">{{value <= displayedStars ? '★' : '☆'}}</span>
         </button>
       }
     </div>
-    <span id="artwork-rating-summary" class="screen-reader-text">{{ratingLabel}}</span>
-    @if (saved) {
+    <span [id]="summaryId" class="screen-reader-text">{{ratingLabel}}</span>
+    @if (rating.saved) {
       <span class="screen-reader-text" role="status">Deine Bewertung wurde gespeichert.</span>
     }
-    @if (error) {
-      <div class="rating-error">
-        <span role="alert">{{error}}</span>
-        @if (!summary) { <button type="button" (click)="load()">Erneut laden</button> }
-      </div>
+    @if (rating.error) {
+      <div class="rating-error" role="alert">{{rating.error}}</div>
     }
   `,
   styles: `
@@ -57,64 +52,24 @@ interface RatingSummary {
       position: absolute;
       z-index: 1;
       inset-inline-end: 0;
-      inline-size: 13rem;
+      inline-size: min(13rem, 100cqw);
       padding: .5rem;
       background: #faf1e3;
       border: 1px solid #946b5f;
     }
-    .rating-error button { margin-block-start: .35rem; }
   `
 })
-export class ArtworkRatingComponent implements OnInit {
+export class ArtworkRatingComponent {
   readonly artworkId = input.required<number>();
-  readonly ratingAverageChange = output<number | null>();
-  readonly starValues = [1, 2, 3, 4, 5];
-  summary: RatingSummary | null = null;
-  saving = false;
-  saved = false;
-  error = '';
+  readonly artworkTitle = input.required<string>();
+  private readonly ratings = inject(ArtworkRatingsService);
 
-  private readonly http = inject(HttpClient);
-  private readonly destroyRef = inject(DestroyRef);
+  protected readonly summaryId = `artwork-rating-summary-${nextSummaryId++}`;
+  protected readonly starValues = [1, 2, 3, 4, 5];
+  protected readonly state = computed(() => this.ratings.stateFor(this.artworkId())());
+  protected readonly roundedAverage = computed(() => Math.round(this.state().summary.average ?? 0));
 
-  get displayedStars(): number {
-    return this.summary?.ownStars ?? Math.round(this.summary?.average ?? 0);
-  }
-
-  private get endpoint(): string {
-    return `/api/public/artworks/${this.artworkId()}/rating`;
-  }
-
-  ngOnInit(): void {
-    this.load();
-  }
-
-  load(): void {
-    this.error = '';
-    this.http.get<RatingSummary>(this.endpoint).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: summary => this.summary = summary,
-      error: () => this.error = 'Die Bewertung konnte nicht geladen werden.'
-    });
-  }
-
-  rate(stars: number): void {
-    if (this.saving) return;
-    this.saving = true;
-    this.saved = false;
-    this.error = '';
-    this.http.put<RatingSummary>(this.endpoint, {stars}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: summary => {
-        this.summary = summary;
-        this.saved = true;
-        this.saving = false;
-        this.ratingAverageChange.emit(summary.average);
-      },
-      error: (response: HttpErrorResponse) => {
-        this.saving = false;
-        this.error = response.status === 400
-          ? 'Erlaube Cookies und öffne die Werkdetails erneut, um zu bewerten.'
-          : 'Die Bewertung konnte nicht gespeichert werden. Versuche es erneut.';
-      }
-    });
+  protected rate(stars: number): void {
+    this.ratings.rate(this.artworkId(), stars);
   }
 }

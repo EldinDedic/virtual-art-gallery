@@ -12,18 +12,21 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ArtworkRatingRepository extends JpaRepository<ArtworkRating, Long> {
-    interface GalleryAverage {
+    interface GalleryRating {
         Long getArtworkId();
         Double getAverage();
+        long getVoteCount();
+        Integer getOwnStars();
     }
 
     @Query("""
-            select rating.artwork.id as artworkId, avg(rating.stars) as average
+            select rating.artwork.id as artworkId, avg(rating.stars) as average, count(rating.id) as voteCount,
+                   max(case when rating.visitorId = :visitorId then rating.stars else null end) as ownStars
             from ArtworkRating rating
             where rating.artwork.id in :artworkIds
             group by rating.artwork.id
             """)
-    List<GalleryAverage> findGalleryAverages(Collection<Long> artworkIds);
+    List<GalleryRating> findGalleryRatings(Collection<Long> artworkIds, UUID visitorId);
 
     Optional<ArtworkRating> findByArtworkAndVisitorId(Artwork artwork, UUID visitorId);
 

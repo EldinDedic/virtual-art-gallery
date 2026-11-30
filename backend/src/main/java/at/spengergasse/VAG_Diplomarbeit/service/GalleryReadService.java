@@ -10,7 +10,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.TechniqueDTO.ResponseTec
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRatingRepository;
-import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRatingRepository.GalleryAverage;
+import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRatingRepository.GalleryRating;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository.GalleryArtwork;
 import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
@@ -24,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -36,12 +37,9 @@ public class GalleryReadService {
     private final ImageRepository images;
     private final ArtworkRatingRepository ratings;
 
-    public List<ResponseArtworkDto> artworks() {
-        return artworkViews(artworks.findGalleryArtworks());
-    }
-
-    public List<ResponseArtworkDto> artistWorks(long artistId) {
-        return artworkViews(artworks.findGalleryArtworksByArtist(artistId));
+    public List<ResponseArtworkDto> artworks(Long artistId, UUID visitorId) {
+        var rows = artistId == null ? artworks.findGalleryArtworks() : artworks.findGalleryArtworksByArtist(artistId);
+        return artworkViews(rows, visitorId);
     }
 
     public ArtworkDetails artworkDetails(long artworkId) {
@@ -82,11 +80,12 @@ public class GalleryReadService {
                 profile.getActivePeriod(), artist.getBio());
     }
 
-    private List<ResponseArtworkDto> artworkViews(List<GalleryArtwork> rows) {
+    private List<ResponseArtworkDto> artworkViews(List<GalleryArtwork> rows, UUID visitorId) {
         if (rows.isEmpty()) return List.of();
 
-        var averages = ratings.findGalleryAverages(rows.stream().map(GalleryArtwork::getArtworkId).toList())
-                .stream().collect(Collectors.toMap(GalleryAverage::getArtworkId, GalleryAverage::getAverage));
+        var artworkIds = rows.stream().map(GalleryArtwork::getArtworkId).toList();
+        var summaries = ratings.findGalleryRatings(artworkIds, visitorId).stream()
+                .collect(Collectors.toMap(GalleryRating::getArtworkId, rating -> rating));
         var techniqueIds = rows.stream().map(GalleryArtwork::getTechniqueId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<Long, List<ResponseMaterialDto>> materials = techniqueIds.isEmpty() ? Map.of()
@@ -94,11 +93,11 @@ public class GalleryReadService {
                         TechniqueRepository.GalleryMaterial::getTechniqueId,
                         Collectors.mapping(row -> new ResponseMaterialDto(row.getMaterialId(), row.getName()),
                                 Collectors.toList())));
-        return rows.stream().map(row -> artwork(row, materials, averages.get(row.getArtworkId()))).toList();
+        return rows.stream().map(row -> artwork(row, materials, summaries.get(row.getArtworkId()))).toList();
     }
 
     private ResponseArtworkDto artwork(GalleryArtwork row, Map<Long, List<ResponseMaterialDto>> materials,
-                                       Double ratingAverage) {
+                                       GalleryRating rating) {
         Long techniqueId = row.getTechniqueId();
         return ResponseArtworkDto.builder()
                 .artworkId(row.getArtworkId())
@@ -107,7 +106,9 @@ public class GalleryReadService {
                 .price(row.getPrice())
                 .rentPrice(row.getRentPrice())
                 .size(row.getSize())
-                .ratingAverage(ratingAverage)
+                .ratingAverage(rating == null ? null : rating.getAverage())
+                .ratingCount(rating == null ? 0 : rating.getVoteCount())
+                .ownRatingStars(rating == null ? null : rating.getOwnStars())
                 .creationDate(row.getCreationDate())
                 .availabilityStatus(row.getAvailabilityStatus())
                 .artistId(row.getArtistId())
