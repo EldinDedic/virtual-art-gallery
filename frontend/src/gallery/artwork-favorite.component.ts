@@ -26,7 +26,11 @@ import {Component, input, OnInit, signal} from '@angular/core';
     }
     button:hover, button:focus-visible { background: #f3e8dc; }
     button[aria-pressed="true"] { background: #f0d9cf; border-color: #a47162; }
-    .favorite-heart { font: 1.375rem/1 Arial, sans-serif; }
+    .favorite-heart {
+      position: relative;
+      inset-block-start: .125rem;
+      font: 1.375rem/1 Arial, sans-serif;
+    }
     .favorite-error {
       position: absolute;
       z-index: 1;
