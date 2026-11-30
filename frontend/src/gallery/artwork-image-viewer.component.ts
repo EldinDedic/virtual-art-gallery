@@ -1,5 +1,5 @@
 import {HttpClient} from '@angular/common/http';
-import {Component, DestroyRef, inject, input, OnInit, output} from '@angular/core';
+import {afterNextRender, Component, DestroyRef, ElementRef, inject, input, OnInit, output, signal, viewChild} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 
 interface DetailImage {
@@ -18,12 +18,17 @@ interface DetailImage {
       <div #viewport class="image-viewport" role="group" tabindex="0"
            aria-label="Werkbild. Mit Mausrad oder Plus- und Minustaste zoomen."
            [class.zoomed]="scale > 1" [class.panning]="drag !== null"
-           (wheel)="wheelZoom($event, viewport, image)"
-           (keydown)="keyboardZoom($event, viewport, image)"
-           (pointerdown)="startPan($event, viewport)" (pointermove)="pan($event, viewport, image)"
+           (wheel)="wheelZoom($event, viewport)"
+           (keydown)="keyboardZoom($event, viewport)"
+           (pointerdown)="startPan($event, viewport)" (pointermove)="pan($event, viewport)"
            (pointerup)="endPan()" (pointercancel)="endPan()" (lostpointercapture)="endPan()">
-        <img #image [src]="source" [alt]="title()" [style.transform]="transform"
-             draggable="false" (error)="imageError.emit($event)">
+        <img #primaryImage [src]="primarySource()" [alt]="title()" [class.inactive-image]="index !== 0"
+             [style.transform]="index === 0 ? transform : null" draggable="false"
+             (load)="measureFrame()" (error)="imageError.emit($event)">
+        @if (images[index - 1]; as additional) {
+          <img #additionalImage class="additional-image" [src]="additional.imageUrl" [alt]="title()"
+               [style.transform]="transform" draggable="false" (error)="imageError.emit($event)">
+        }
       </div>
     </div>
     <div class="image-pagination">
@@ -57,7 +62,7 @@ interface DetailImage {
       justify-items: start;
       container-type: size;
     }
-    .image-viewport { overflow: hidden; max-inline-size: 100%; cursor: zoom-in; }
+    .image-viewport { position: relative; overflow: hidden; max-inline-size: 100%; cursor: zoom-in; }
     .image-viewport.zoomed { cursor: grab; touch-action: none; }
     .image-viewport.panning { cursor: grabbing; }
     .image-viewport img {
@@ -69,6 +74,8 @@ interface DetailImage {
       transform-origin: 0 0;
       user-select: none;
     }
+    .inactive-image { visibility: hidden; }
+    .image-viewport .additional-image { position: absolute; inset: 0 auto auto 0; max-block-size: 100%; }
     .image-pagination {
       display: grid;
       grid-template-columns: 2.75rem minmax(10ch, max-content) 2.75rem;
@@ -97,6 +104,7 @@ export class ArtworkImageViewerComponent implements OnInit {
   readonly primarySource = input.required<string>();
   readonly title = input.required<string>();
   readonly imageError = output<Event>();
+  readonly frameWidth = signal<number | null>(null);
   images: DetailImage[] = [];
   index = 0;
   scale = 1;
@@ -106,6 +114,17 @@ export class ArtworkImageViewerComponent implements OnInit {
   private y = 0;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
+  private readonly primaryImage = viewChild.required<ElementRef<HTMLImageElement>>('primaryImage');
+  private readonly additionalImage = viewChild<ElementRef<HTMLImageElement>>('additionalImage');
+
+  constructor() {
+    afterNextRender(() => {
+      const observer = new ResizeObserver(() => this.measureFrame());
+      observer.observe(this.viewport().nativeElement);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    });
+  }
 
   ngOnInit(): void {
     this.http.get<DetailImage[]>(`/api/public/artworks/${this.artworkId()}/additional-images`)
@@ -115,8 +134,9 @@ export class ArtworkImageViewerComponent implements OnInit {
       });
   }
 
-  get source(): string {
-    return this.images[this.index - 1]?.imageUrl ?? this.primarySource();
+  measureFrame(): void {
+    const primary = this.primaryImage().nativeElement;
+    this.frameWidth.set(primary.naturalWidth ? this.viewport().nativeElement.getBoundingClientRect().width : null);
   }
 
   get transform(): string {
@@ -145,8 +165,9 @@ export class ArtworkImageViewerComponent implements OnInit {
     this.endPan();
   }
 
-  wheelZoom(event: WheelEvent, viewport: HTMLElement, image: HTMLImageElement): void {
-    if (event.ctrlKey || !event.deltaY || !image.naturalWidth) return;
+  wheelZoom(event: WheelEvent, viewport: HTMLElement): void {
+    const image = this.activeImage;
+    if (event.ctrlKey || !event.deltaY || !image?.naturalWidth) return;
 
     const bounds = viewport.getBoundingClientRect();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
@@ -157,8 +178,9 @@ export class ArtworkImageViewerComponent implements OnInit {
     this.zoomAt(nextScale, event.clientX - bounds.left, event.clientY - bounds.top, bounds, image);
   }
 
-  keyboardZoom(event: KeyboardEvent, viewport: HTMLElement, image: HTMLImageElement): void {
-    if (event.ctrlKey || event.metaKey || event.altKey || !image.naturalWidth) return;
+  keyboardZoom(event: KeyboardEvent, viewport: HTMLElement): void {
+    const image = this.activeImage;
+    if (event.ctrlKey || event.metaKey || event.altKey || !image?.naturalWidth) return;
     if (event.key === '0') {
       event.preventDefault();
       this.resetZoom();
@@ -179,8 +201,9 @@ export class ArtworkImageViewerComponent implements OnInit {
     this.drag = {pointerId: event.pointerId, x: event.clientX, y: event.clientY};
   }
 
-  pan(event: PointerEvent, viewport: HTMLElement, image: HTMLImageElement): void {
-    if (this.drag?.pointerId !== event.pointerId || !image.naturalWidth) return;
+  pan(event: PointerEvent, viewport: HTMLElement): void {
+    const image = this.activeImage;
+    if (this.drag?.pointerId !== event.pointerId || !image?.naturalWidth) return;
     this.moveTo(this.x + event.clientX - this.drag.x, this.y + event.clientY - this.drag.y,
       viewport.getBoundingClientRect(), image);
     this.drag = {pointerId: event.pointerId, x: event.clientX, y: event.clientY};
@@ -188,6 +211,10 @@ export class ArtworkImageViewerComponent implements OnInit {
 
   endPan(): void {
     this.drag = null;
+  }
+
+  private get activeImage(): HTMLImageElement | undefined {
+    return this.index === 0 ? this.primaryImage().nativeElement : this.additionalImage()?.nativeElement;
   }
 
   private limitScale(scale: number): number {

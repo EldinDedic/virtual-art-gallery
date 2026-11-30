@@ -145,7 +145,10 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
     margin-inline-end: clamp(.8rem, 2.8vw, 2.25rem);
   }
   .artwork-detail .detail-body {
+    --artwork-frame-inset: 6.25cqw;
+    --artwork-frame-end-inset: 4.5cqw;
     flex: 1;
+    container-type: inline-size;
     margin-block-start: clamp(.5rem, 2dvh, 1.125rem);
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1fr) 2.75rem;
@@ -158,18 +161,18 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
     grid-row: 1 / -1;
     grid-template-rows: subgrid;
     row-gap: inherit;
-    margin-inline: 12.5% 9%;
+    margin-inline: var(--artwork-frame-inset) var(--artwork-frame-end-inset);
   }
   .artwork-detail-panel {
     grid-column: 2;
     grid-row: 1;
-    margin-inline-start: clamp(2.75rem, 5.5vw, 5rem);
+    margin-inline-start: max(var(--artwork-frame-end-inset), calc(50cqw - var(--artwork-frame-inset) - var(--artwork-frame-width, 50cqw)));
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-color: #a08372 #eddfcb;
     scrollbar-width: thin;
     scrollbar-gutter: stable;
-    padding: clamp(.4rem, 1.8dvh, 1rem) .75rem .25rem .2rem;
+    padding: clamp(.4rem, 1.8dvh, 1rem) .75rem .25rem 0;
   }
 }
 .artist-detail { max-width: 72rem; }
