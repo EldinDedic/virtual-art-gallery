@@ -68,6 +68,11 @@ interface GalleryImage {
   imageUrl?: string;
   thumbnailUrl?: string;
 }
+interface GalleryArtist {
+  artistId: number;
+  fullName: string;
+  imageEntity?: GalleryImage | null;
+}
 
 @Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
@@ -201,7 +206,17 @@ template:`
     </button>
   }
 </div>
-@if(staff){<button (click)="edit()">{{page==='artists'?'Künstler anlegen':'Kunstwerk anlegen'}}</button>}
+@let filteredArtist = page === 'artworks' ? galleryArtist : null;
+@if (staff || filteredArtist) {
+  <div class="gallery-actions">
+    @if (staff) {
+      <button type="button" (click)="edit()">{{page==='artists'?'Künstler anlegen':'Kunstwerk anlegen'}}</button>
+    }
+    @if (filteredArtist) {
+      <button type="button" (click)="select(filteredArtist)">Zum Künstler</button>
+    }
+  </div>
+}
 @if(page==='artworks'){
   <div class="gallery-filters">
     <label>Verfügbarkeit<select [(ngModel)]="availability">
@@ -270,7 +285,7 @@ template:`
           }
         </div>
       } @else {
-        <button class="artist-works-button" (click)="artistWorks(item.artistId)">Kunstwerke ansehen</button>
+        <button class="artist-works-button" (click)="artistWorks(item)">Kunstwerke ansehen</button>
       }
       @if (staff) {
         <div class="actions">
@@ -302,7 +317,7 @@ template:`
         <span class="artwork-artist-link-error" role="alert">Der Künstler konnte nicht geladen werden.</span>
       }
     } @else {
-      <button class="book-toolbar-action" type="button" (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
+      <button class="book-toolbar-action" type="button" (click)="artistWorks(selected); closeDetails()">Kunstwerke ansehen</button>
     }
   </div>
   @if (selected.artworkId != null) {
@@ -354,6 +369,7 @@ template:`
 class App {
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
+ galleryArtist: GalleryArtist | null = null;
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;
  private artistProfileRequest?: import('rxjs').Subscription;
@@ -598,7 +614,7 @@ class App {
    if (this.artistLinkLoading) return;
    this.artistLinkLoading = true;
    this.artistLinkError = false;
-   this.artistLinkRequest = this.http.get<{artistId: number; fullName: string; imageEntity?: GalleryImage}[]>('/api/public/artists')
+   this.artistLinkRequest = this.http.get<GalleryArtist[]>('/api/public/artists')
      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.artistLinkLoading = false))
      .subscribe({
        next: artists => {
@@ -967,6 +983,7 @@ class App {
  }
 
  load(page:string): void {
+   this.galleryArtist = null;
    this.page = page;
    this.kind = page;
    this.clearGalleryFilters();
@@ -984,11 +1001,12 @@ class App {
    });
  }
 
- artistWorks(id:number): void {
+ artistWorks(artist: GalleryArtist): void {
+   this.galleryArtist = artist;
    this.page = 'artworks';
    this.kind = 'artworks';
    this.clearGalleryFilters();
-   this.fetch('/api/public/artists/' + id + '/artworks');
+   this.fetch('/api/public/artists/' + artist.artistId + '/artworks');
  }
 
  picture(item: {artworkId?: number; galleryThumbnailUrl?: string; imageDtoList?: GalleryImage; imageEntity?: GalleryImage}, preview = false): string {

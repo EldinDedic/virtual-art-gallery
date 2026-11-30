@@ -15,9 +15,11 @@ header{flex-wrap:wrap;gap:12px}header nav{flex:1 1 600px;min-width:0;justify-con
 .gallery-acquire svg { flex: none; inline-size: 1em; block-size: 1em; }
 .gallery-acquire-count { display: inline-block; min-inline-size: 3.25ch; font-variant-numeric: tabular-nums; }
 .gallery-acquire-hidden { visibility: hidden; }
+.gallery-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.gallery-actions > button { padding-inline: clamp(.65rem, 3.3vw, 1.25rem); }
 .gallery-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; }
-button + .gallery-filters { margin-block-start: 3rem; }
-button + .gallery-filters + .grid { margin-block-start: 0; }
+.gallery-actions + .gallery-filters { margin-block-start: 3rem; }
+.gallery-actions + .gallery-filters + .grid { margin-block-start: 0; }
 .gallery-filters > label { flex: 1 1 12rem; }
 /* Align the button with the last filter when all five filters fit in one row. */
 @media (min-width: 67rem) {
