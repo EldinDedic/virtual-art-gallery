@@ -14,13 +14,7 @@ interface DetailImage {
     '(window:keydown.arrowright)': 'keyboardChangeImage($event, 1)'
   },
   template: `
-    <div class="image-viewer" [class.has-more-images]="images.length > 0">
-      @if (images.length) {
-        <button type="button" class="image-arrow" aria-label="Vorheriges Bild" aria-keyshortcuts="ArrowLeft"
-                (click)="changeImage(-1)">
-          <span class="chevron previous" aria-hidden="true"></span>
-        </button>
-      }
+    <div class="image-viewer">
       <div #viewport class="image-viewport" role="group" tabindex="0"
            aria-label="Werkbild. Mit Mausrad oder Plus- und Minustaste zoomen."
            [class.zoomed]="scale > 1" [class.panning]="drag !== null"
@@ -32,34 +26,40 @@ interface DetailImage {
              draggable="false" (error)="imageError.emit($event)">
       </div>
       @if (images.length) {
-        <button type="button" class="image-arrow" aria-label="Nächstes Bild" aria-keyshortcuts="ArrowRight"
-                (click)="changeImage(1)">
-          <span class="chevron" aria-hidden="true"></span>
-        </button>
-        <span class="image-position" aria-live="polite">Bild {{index + 1}} von {{images.length + 1}}</span>
+        <div class="image-pagination">
+          <button type="button" class="image-arrow" aria-label="Vorheriges Bild" aria-keyshortcuts="ArrowLeft"
+                  (click)="changeImage(-1)">
+            <span class="chevron previous" aria-hidden="true"></span>
+          </button>
+          <span class="image-position" aria-live="polite">Bild {{index + 1}} von {{images.length + 1}}</span>
+          <button type="button" class="image-arrow" aria-label="Nächstes Bild" aria-keyshortcuts="ArrowRight"
+                  (click)="changeImage(1)">
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+        </div>
       }
     </div>
   `,
   styles: `
     :host { display: block; min-inline-size: 0; }
-    .image-viewer { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: .4rem; }
-    .has-more-images { grid-template-columns: 2rem minmax(0, 1fr) 2rem; }
-    .image-viewport { overflow: hidden; min-inline-size: 0; cursor: zoom-in; }
+    .image-viewer { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: .35rem; }
+    .image-viewport { overflow: hidden; max-inline-size: 100%; cursor: zoom-in; }
     .image-viewport.zoomed { cursor: grab; touch-action: none; }
     .image-viewport.panning { cursor: grabbing; }
     .image-viewport img {
       display: block;
-      width: 100%;
+      width: auto;
       height: auto;
       max-height: var(--artwork-image-max-height, 70dvh);
       margin: 0;
-      object-fit: contain;
       transform-origin: 0 0;
       user-select: none;
     }
+    .image-pagination { display: flex; align-items: center; gap: .35rem; }
     .image-arrow {
       display: grid;
       place-items: center;
+      min-inline-size: 2.75rem;
       min-block-size: 2.75rem;
       padding: 0;
       background: transparent;
@@ -68,7 +68,7 @@ interface DetailImage {
     .image-arrow:hover, .image-arrow:focus-visible { background: #f3edf1; }
     .chevron { width: .65rem; height: .65rem; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
     .chevron.previous { transform: rotate(-135deg); }
-    .image-position { grid-column: 2; justify-self: center; color: #595959; }
+    .image-position { color: #595959; }
   `
 })
 export class ArtworkImageViewerComponent implements OnInit {
@@ -184,15 +184,12 @@ export class ArtworkImageViewerComponent implements OnInit {
   }
 
   private moveTo(x: number, y: number, bounds: DOMRect, image: HTMLImageElement): void {
-    const fit = Math.min(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight);
-    this.x = this.limitOffset(x, bounds.width, image.naturalWidth * fit);
-    this.y = this.limitOffset(y, bounds.height, image.naturalHeight * fit);
+    this.x = this.limitOffset(x, bounds.width, image.clientWidth);
+    this.y = this.limitOffset(y, bounds.height, image.clientHeight);
   }
 
   private limitOffset(offset: number, viewportSize: number, imageSize: number): number {
-    // object-fit centers the image in the element before the transform.
-    const padding = (viewportSize - imageSize) / 2 * this.scale;
     const travel = viewportSize - imageSize * this.scale;
-    return (travel > 0 ? travel / 2 : Math.min(0, Math.max(travel, offset + padding))) - padding;
+    return Math.min(0, Math.max(travel, offset));
   }
 }
