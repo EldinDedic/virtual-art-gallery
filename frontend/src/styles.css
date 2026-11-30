@@ -81,15 +81,13 @@ header nav { justify-content: center; margin: 0; padding: .25rem 5%; background:
 header nav button:focus-visible, header nav button:hover { background: #ffffff55; }
 .vag-brand { display: grid; justify-items: center; gap: .2rem; padding: .85rem 1rem; }
 .vag-brand img { width: 64px; height: 64px; object-fit: contain; }
-.detail-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; }
-.detail-body img { width: 100%; }
-html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; background-color: #5f5558; }
-.artwork-backdrop {
+html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-color: #5f5558; }
+.book-backdrop {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   padding: clamp(.5rem, 3dvh, 1.5rem) clamp(.5rem, 3vw, 1.5rem);
   background: rgb(27 19 22 / 72%);
 }
-.artwork-detail {
+.book-detail {
   display: flex;
   flex-direction: column;
   align-self: start;
@@ -104,7 +102,7 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
   box-shadow: 0 1rem 3rem #160c10a3;
   color: #342622;
 }
-.artwork-detail > button {
+.book-detail > button {
   align-self: flex-end;
   flex: none;
   inline-size: 2.75rem;
@@ -115,12 +113,14 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
   color: #632a34;
   font: 1.375rem/1 Arial, sans-serif;
 }
-.artwork-detail > button:hover { background: #efdfca; }
-.artwork-detail :focus-visible { outline: 2px solid #762f3e; outline-offset: 2px; }
-.artwork-detail .detail-body {
+.book-detail > button:hover { background: #efdfca; }
+.book-detail :focus-visible { outline: 2px solid #762f3e; outline-offset: 2px; }
+.book-detail .detail-body {
+  display: grid;
   min-block-size: 0;
   container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: #a08372 #eddfcb;
@@ -152,75 +152,85 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
   .artwork-toolbar { column-gap: .125rem; }
   .artwork-artist-link { padding-inline: .25rem; }
 }
-.artwork-detail-panel {
+.book-detail-panel {
   min-inline-size: 0;
 }
-.artwork-detail .artwork-detail-panel:focus-visible { outline-offset: -2px; }
+.book-detail .book-detail-panel:focus-visible { outline-offset: -2px; }
+.artist-portrait { block-size: 42dvh; }
+.artist-portrait img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  object-fit: contain;
+  object-position: center top;
+}
+.artist-detail h2 {
+  margin: 0 0 .875rem;
+  overflow-wrap: anywhere;
+  font: 600 clamp(1.25rem, 3vw, 1.85rem)/1.15 Georgia, serif;
+}
 @media (min-width: 48rem) and (min-height: 34rem) {
-  .artwork-detail {
-    --artwork-book-side-padding: clamp(1.35rem, 4dvh, 3rem);
+  .book-detail {
+    --book-side-padding: clamp(1.35rem, 4dvh, 3rem);
     position: relative;
     align-self: center;
     max-inline-size: min(73rem, 132dvh);
     aspect-ratio: 1336 / 928;
-    padding: clamp(2.25rem, 5.25dvh, 3rem) var(--artwork-book-side-padding) clamp(1.5rem, 5dvh, 3.25rem);
+    padding: clamp(2.25rem, 5.25dvh, 3rem) var(--book-side-padding) clamp(1.5rem, 5dvh, 3.25rem);
     border: 0;
     background:
       url('/assets/vag/artwork-detail-book.webp') center / 100% 100% no-repeat,
       linear-gradient(90deg, #efe2cb, #faf2e5 46%, #d9c4a5 50%, #faf2e5 54%, #efe2cb)
         center / calc(100% - 2rem) calc(100% - 2rem) no-repeat #672d35;
   }
-  .artwork-detail > button {
+  .book-detail > button {
     position: absolute;
     inset-block-start: clamp(1rem, 3dvh, 2rem);
-    inset-inline-end: calc(var(--artwork-book-side-padding) + clamp(.8rem, 2.8vw, 2.25rem));
+    inset-inline-end: calc(var(--book-side-padding) + clamp(.8rem, 2.8vw, 2.25rem));
   }
-  .artwork-detail .detail-body {
-    --artwork-page-inset: 6.25cqw;
-    --artwork-fold-inset: 5.75cqw;
-    --artwork-frame-width: calc(50cqw - var(--artwork-page-inset) - var(--artwork-fold-inset));
+  .book-detail .detail-body {
+    --book-page-inset: 6.25cqw;
+    --book-fold-inset: 5.75cqw;
+    --book-row-gap: clamp(.4rem, 1.5dvh, 1rem);
     flex: 1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto minmax(0, 1fr) 2.75rem;
+    grid-template-rows: minmax(0, 1fr);
     column-gap: 0;
-    row-gap: clamp(.4rem, 1.5dvh, 1rem);
+    row-gap: var(--book-row-gap);
     overflow: visible;
     scrollbar-gutter: auto;
   }
-  .artwork-toolbar {
+  .artwork-detail .detail-body {
+    --artwork-frame-width: calc(50cqw - var(--book-page-inset) - var(--book-fold-inset));
+    grid-template-rows: auto minmax(0, 1fr) 2.75rem;
+  }
+  .artist-detail .detail-body { margin-block-start: calc(2.75rem + var(--book-row-gap)); }
+  .artwork-toolbar, .artwork-detail vag-artwork-image-viewer, .artist-portrait {
     grid-column: 1;
+    margin-inline: var(--book-page-inset) var(--book-fold-inset);
+  }
+  .artwork-toolbar {
     grid-row: 1;
-    margin-inline: var(--artwork-page-inset) var(--artwork-fold-inset);
   }
   .artwork-detail vag-artwork-image-viewer {
-    grid-column: 1;
     grid-row: 2 / -1;
     grid-template-rows: subgrid;
     row-gap: inherit;
-    margin-inline: var(--artwork-page-inset) var(--artwork-fold-inset);
   }
-  .artwork-detail-panel {
+  .artist-portrait { block-size: auto; }
+  .book-detail-panel {
     grid-column: 2;
-    grid-row: 2;
-    margin-inline-start: var(--artwork-fold-inset);
+    grid-row: 1;
+    margin-inline-start: var(--book-fold-inset);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-color: #a08372 transparent;
     scrollbar-width: thin;
     scrollbar-gutter: stable;
-    padding: clamp(.4rem, 1.8dvh, 1rem) calc(.75rem + var(--artwork-page-inset)) .25rem 0;
+    padding: clamp(.4rem, 1.8dvh, 1rem) calc(.75rem + var(--book-page-inset)) .25rem 0;
   }
-}
-.artist-detail { max-width: 72rem; }
-.artist-detail .detail-body {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 1.5rem;
-  margin-block-start: 1rem;
-}
-.artist-detail .detail-body img {
-  height: auto;
-  max-height: 60dvh;
-  margin: 0;
+  .artwork-detail .book-detail-panel { grid-row: 2; }
 }
 .artist-profile {
   margin: .75rem 0 1.25rem;
@@ -238,7 +248,5 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
 .artist-contact-visibility { display: flex; align-items: flex-start; gap: .5rem; margin-block-end: 24px; }
 .artist-contact-visibility input { width: auto; margin: .15rem 0 0; }
 @media (max-width: 600px) {
-  .detail-body, .artist-detail .detail-body { grid-template-columns: minmax(0, 1fr); }
-  .artist-detail .detail-body img { max-height: 36dvh; }
   .vag-brand img { width: 52px; height: 52px; }
 }

@@ -70,9 +70,9 @@ interface GalleryImage {
 }
 
 @Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
-host: {'(window:keydown.escape)': 'closeArtworkOnEscape($event)'},
+host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
-<div [attr.inert]="selected?.artworkId != null ? '' : null">
+<div [attr.inert]="selected ? '' : null">
 <header><nav><button (click)="load('artworks')">Galerie</button><button (click)="load('artists')">Künstler</button><button (click)="page='news'">Kunstnews</button><button (click)="openContact()">Kontakt</button>@if(user){<button (click)="openProfile()">Mein Profil</button>@if(customer){<button (click)="openCheckout()">Warenkorb ({{cart.length}})</button><button (click)="loadOrders(false)">Meine Bestellungen</button>}@if(staff){<button (click)="loadOrders(true)">Bestellungen verwalten</button>}@if(admin){<button (click)="loadAccounts()">Konten</button>}@if(staff){<button (click)="page='staff-news'">Kunstnews verwalten</button><button (click)="loadNewsletters()">Newsletter</button>}<span>{{user.username}}</span><button (click)="logout()">Abmelden</button>}@else{<button (click)="page='login'">Anmelden</button><button (click)="openRegister()">Registrieren</button>}</nav><div class="vag-brand"><img #brandLogo src="/assets/vag/VAG_LOGO.png" alt="" (error)="brandLogo.hidden = true"><strong>Virtual Art Gallery</strong></div></header>
 <main><h1>{{page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
@@ -285,8 +285,8 @@ template:`
   <p>{{busy?'Daten werden geladen …':'Keine passenden Einträge vorhanden.'}}</p>
 }}
 </main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer></div>
-@if(selected){<div class="detail-backdrop" [class.artwork-backdrop]="selected.artworkId != null" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Details'" (click)="$event.stopPropagation()">
-  <button type="button" aria-label="Schließen" (click)="closeDetails()">{{selected.artworkId != null ? '×' : 'Schließen'}}</button>
+@if(selected){<div class="detail-backdrop book-backdrop" (click)="closeDetails()"><section class="detail book-detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Künstlerdetails'" (click)="$event.stopPropagation()">
+  <button type="button" aria-label="Schließen" (click)="closeDetails()">×</button>
   <div class="detail-body">
   @if (selected.artworkId != null) {
     <div class="artwork-toolbar">
@@ -305,12 +305,12 @@ template:`
     <vag-artwork-image-viewer [artworkId]="selected.artworkId" [title]="selected.title"
       [primarySource]="picture(selected)" (imageError)="useImageFallback($event, selected)" />
   } @else {
-    <img [src]="picture(selected)" (error)="useImageFallback($event, selected)" [alt]="selected.fullName">
+    <div class="artist-portrait">
+      <img [src]="picture(selected)" (error)="useImageFallback($event, selected)" [alt]="selected.fullName">
+    </div>
   }
-  <div [class.artwork-detail-panel]="selected.artworkId != null"
-       [attr.tabindex]="selected.artworkId != null ? 0 : null"
-       [attr.role]="selected.artworkId != null ? 'region' : null"
-       [attr.aria-label]="selected.artworkId != null ? 'Werkangaben und Aktionen' : null">
+  <div class="book-detail-panel" tabindex="0" role="region"
+       [attr.aria-label]="selected.artworkId != null ? 'Werkangaben und Aktionen' : 'Künstlersteckbrief'">
 @if (selected.artworkId != null) {
   <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin" />
   @if(customer){
@@ -635,9 +635,9 @@ class App {
    this.selected = null;
  }
 
- closeArtworkOnEscape(event: Event): void {
+ closeDetailsOnEscape(event: Event): void {
    if (!(event instanceof KeyboardEvent) || event.defaultPrevented || event.isComposing ||
-       this.selected?.artworkId == null) return;
+       !this.selected) return;
    event.preventDefault();
    this.closeDetails();
  }
