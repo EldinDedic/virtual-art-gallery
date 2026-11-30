@@ -202,13 +202,13 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
   .artwork-detail-panel {
     grid-column: 2;
     grid-row: 2;
-    margin-inline: var(--artwork-fold-inset) var(--artwork-page-inset);
+    margin-inline-start: var(--artwork-fold-inset);
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-color: #a08372 #eddfcb;
+    scrollbar-color: #a08372 transparent;
     scrollbar-width: thin;
     scrollbar-gutter: stable;
-    padding: clamp(.4rem, 1.8dvh, 1rem) .75rem .25rem 0;
+    padding: clamp(.4rem, 1.8dvh, 1rem) calc(.75rem + var(--artwork-page-inset)) .25rem 0;
   }
 }
 .artist-detail { max-width: 72rem; }
