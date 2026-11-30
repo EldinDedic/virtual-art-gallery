@@ -19,7 +19,9 @@
 }
 
 .navbar-brand { flex: none; }
-.navbar-brand img { display: block; object-fit: contain; mix-blend-mode: multiply; }
+.navbar-logo { display: block; }
+.navbar-logo mask { mask-type: luminance; }
+.navbar-logo image { filter: invert(1); }
 
 .navbar-links {
   display: flex;

@@ -1,6 +1,11 @@
 <nav class="navbar" [class.navbar--staff]="staff" aria-label="Hauptnavigation">
   <a class="navbar-brand" [routerLink]="staff ? '/dashboard' : '/home'" aria-label="Virtual Art Gallery">
-    <img src="/assets/vag/VAG_LOGO.png" alt="" width="46" height="46">
+    <svg class="navbar-logo" width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
+      <mask id="navbar-logo-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="46" height="46">
+        <image href="/assets/vag/VAG_LOGO.png" width="46" height="46" />
+      </mask>
+      <rect width="46" height="46" fill="currentColor" mask="url(#navbar-logo-mask)" />
+    </svg>
   </a>
 
   <div class="navbar-links">
