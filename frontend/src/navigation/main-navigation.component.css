@@ -31,7 +31,10 @@
   gap: .25rem clamp(.75rem, 2.3vw, 1.25rem);
 }
 
-.navbar--staff .navbar-links { justify-content: space-between; }
+.navbar--staff .navbar-links {
+  justify-content: space-between;
+  margin-inline-end: clamp(.75rem, 2.25vw, 2rem);
+}
 
 .navbar-links a {
   display: flex;
@@ -115,6 +118,7 @@ svg.navbar-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-line
   .navbar-links, .navbar--staff .navbar-links {
     grid-column: 1 / -1;
     justify-content: flex-start;
+    margin-inline-end: 0;
   }
 
   .navbar-tools { grid-area: 1 / 2; justify-self: end; }
