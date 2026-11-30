@@ -177,11 +177,13 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
 @media (min-width: 48rem) and (min-height: 34rem) {
   .book-detail {
     --book-side-padding: clamp(1.35rem, 4dvh, 3rem);
+    --book-top-padding: clamp(2.25rem, 5.25dvh, 3rem);
+    --book-close-inset: clamp(1rem, 3dvh, 2rem);
     position: relative;
     align-self: center;
     max-inline-size: min(73rem, 132dvh);
     aspect-ratio: 1336 / 928;
-    padding: clamp(2.25rem, 5.25dvh, 3rem) var(--book-side-padding) clamp(1.5rem, 5dvh, 3.25rem);
+    padding: var(--book-top-padding) var(--book-side-padding) clamp(1.5rem, 5dvh, 3.25rem);
     border: 0;
     background:
       url('/assets/vag/artwork-detail-book.webp') center / 100% 100% no-repeat,
@@ -190,7 +192,7 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   }
   .book-detail > button {
     position: absolute;
-    inset-block-start: clamp(1rem, 3dvh, 2rem);
+    inset-block-start: var(--book-close-inset);
     inset-inline-end: calc(var(--book-side-padding) + clamp(.8rem, 2.8vw, 2.25rem));
   }
   .book-detail .detail-body {
@@ -213,6 +215,10 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   }
   .book-toolbar {
     grid-row: 1;
+  }
+  .artwork-detail .book-toolbar {
+    position: relative;
+    inset-block-start: calc(var(--book-close-inset) - var(--book-top-padding));
   }
   .artwork-detail vag-artwork-image-viewer {
     grid-row: 2 / -1;
