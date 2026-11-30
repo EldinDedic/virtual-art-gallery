@@ -13,50 +13,56 @@ interface RatingSummary {
   selector: 'vag-artwork-rating',
   imports: [DecimalPipe],
   template: `
-    <h3>Bewertung</h3>
-    @if (summary; as rating) {
-      <p>{{rating.count ? (rating.average | number:'1.1-1') + ' von 5 Sternen · ' : ''}}@if (rating.count === 0) {
-        Noch keine Bewertungen
-      } @else if (rating.count === 1) {
-        1 Bewertung
-      } @else {
-        {{rating.count}} Bewertungen
-      }</p>
-      <div class="stars" role="group" aria-label="Sterne vergeben">
-        @for (value of starValues; track value) {
-          <button type="button" [attr.aria-label]="value === 1 ? '1 Stern' : value + ' Sterne'"
-                  [attr.aria-pressed]="rating.ownStars === value" [attr.aria-disabled]="saving"
-                  (click)="rate(value)">
-            <span aria-hidden="true">{{value <= (rating.ownStars ?? 0) ? '★' : '☆'}}</span>
-          </button>
-        }
-      </div>
-      @if (saved) { <p role="status">Deine Bewertung wurde gespeichert.</p> }
-    } @else if (!error) {
-      <p role="status">Bewertung wird geladen …</p>
+    @let count = summary?.count ?? 0;
+    @let ratingLabel = count ? (summary?.average | number:'1.1-1') + ' von 5 Sternen · ' + count +
+      (count === 1 ? ' Bewertung' : ' Bewertungen') : summary ? 'Noch keine Bewertungen' : 'Bewertung';
+    <div class="stars" role="group" aria-label="Sterne vergeben" aria-describedby="artwork-rating-summary"
+         [attr.title]="ratingLabel">
+      @for (value of starValues; track value) {
+        <button type="button" [attr.aria-label]="value === 1 ? '1 Stern' : value + ' Sterne'"
+                [disabled]="!summary" [attr.aria-pressed]="summary?.ownStars === value" [attr.aria-disabled]="saving"
+                (click)="rate(value)">
+          <span aria-hidden="true">{{value <= displayedStars ? '★' : '☆'}}</span>
+        </button>
+      }
+    </div>
+    <span id="artwork-rating-summary" class="screen-reader-text">{{ratingLabel}}</span>
+    @if (saved) {
+      <span class="screen-reader-text" role="status">Deine Bewertung wurde gespeichert.</span>
     }
     @if (error) {
-      <p role="alert">{{error}}</p>
-      @if (!summary) { <button type="button" (click)="load()">Erneut laden</button> }
+      <div class="rating-error">
+        <span role="alert">{{error}}</span>
+        @if (!summary) { <button type="button" (click)="load()">Erneut laden</button> }
+      </div>
     }
   `,
   styles: `
-    :host { display: block; margin-block-start: 1.25rem; }
-    h3, p { margin: 0 0 .35rem; }
-    h3 { font-size: 1rem; }
-    .stars { display: flex; flex-wrap: wrap; }
+    :host { display: block; position: relative; }
+    .stars { display: flex; }
     .stars button {
       display: grid;
       place-items: center;
-      inline-size: 44px;
-      min-block-size: 44px;
+      inline-size: var(--artwork-action-size, 2.75rem);
+      min-block-size: 2.75rem;
       padding: 0;
       background: transparent;
       color: #76546b;
-      font-size: 1.625rem;
+      font-size: 1.15rem;
     }
-    .stars button:hover, .stars button:focus-visible { background: #f3edf1; }
+    .stars button:hover, .stars button:focus-visible { background: #f3e8dc; }
     .stars button[aria-disabled="true"] { cursor: wait; }
+    .screen-reader-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    .rating-error {
+      position: absolute;
+      z-index: 1;
+      inset-inline-end: 0;
+      inline-size: 13rem;
+      padding: .5rem;
+      background: #faf1e3;
+      border: 1px solid #946b5f;
+    }
+    .rating-error button { margin-block-start: .35rem; }
   `
 })
 export class ArtworkRatingComponent implements OnInit {
@@ -70,6 +76,10 @@ export class ArtworkRatingComponent implements OnInit {
 
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
+
+  get displayedStars(): number {
+    return this.summary?.ownStars ?? Math.round(this.summary?.average ?? 0);
+  }
 
   private get endpoint(): string {
     return `/api/public/artworks/${this.artworkId()}/rating`;

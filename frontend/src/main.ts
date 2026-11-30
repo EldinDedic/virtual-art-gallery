@@ -6,11 +6,12 @@ import localeDeAt from '@angular/common/locales/de-AT';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, provideRouter, Router, RouterOutlet, withHashLocation} from '@angular/router';
 import {FormsModule} from '@angular/forms';
-import {tap} from 'rxjs';
+import {finalize, tap} from 'rxjs';
 import {CheckoutComponent} from './orders/checkout.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
+import {ArtworkFavoriteComponent} from './gallery/artwork-favorite.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
@@ -68,7 +69,7 @@ interface GalleryImage {
   thumbnailUrl?: string;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
 host: {'(window:keydown.escape)': 'closeArtworkOnEscape($event)'},
 template:`
 <div [attr.inert]="selected?.artworkId != null ? '' : null">
@@ -156,6 +157,7 @@ template:`
     <p>Verwende fiktive Namen, Adressen und E-Mail-Adressen. Zur Erprobung der Funktionen speichert die lokale Datenbank Angaben zu deinem Testkonto, deine Bestellungen und die Bestätigung dieses Hinweises.</p>
     <p>Passwörter werden als BCrypt-Hashes gespeichert. Der Browser hält die Anmeldesitzung im Sitzungsspeicher. Der lokale Test-Mailserver Mailpit nimmt Registrierungs-, Kontakt- und Reset-Nachrichten entgegen.</p>
     <p>Die Werkdetails verwenden ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme zu speichern und wiederzuerkennen. Das Cookie gilt ein Jahr. Die Sternbewertungen werden ohne Kontozuordnung gespeichert. Öffentlich sichtbar sind der Durchschnitt und die Anzahl der Stimmen.</p>
+    <p>Die Flamme speichert die ID des gemerkten Kunstwerks im lokalen Browser-Speicher. Ein weiterer Klick entfernt die Markierung.</p>
     <p>Im Checkout wählst du einen Testausgang. Die Demo erfasst keine Karten- oder Bankdaten.</p>
   </section>
 }
@@ -287,6 +289,19 @@ template:`
   <button type="button" aria-label="Schließen" (click)="closeDetails()">{{selected.artworkId != null ? '×' : 'Schließen'}}</button>
   <div class="detail-body" [style.--artwork-frame-width.px]="artworkImageViewer()?.frameWidth()">
   @if (selected.artworkId != null) {
+    <div class="artwork-toolbar">
+      @if (selected.artistId != null) {
+        <button class="artwork-artist-link" type="button" [disabled]="artistLinkLoading"
+                (click)="openArtworkArtist(selected.artistId)">Zum Künstler</button>
+      }
+      <div class="artwork-reactions">
+        <vag-artwork-rating [artworkId]="selected.artworkId" (ratingAverageChange)="updateGalleryRating(selected.artworkId, $event)" />
+        <vag-artwork-favorite [artworkId]="selected.artworkId" />
+      </div>
+      @if (artistLinkError) {
+        <span class="artwork-artist-link-error" role="alert">Der Künstler konnte nicht geladen werden.</span>
+      }
+    </div>
     <vag-artwork-image-viewer [artworkId]="selected.artworkId" [title]="selected.title"
       [primarySource]="picture(selected)" (imageError)="useImageFallback($event, selected)" />
   } @else {
@@ -298,7 +313,6 @@ template:`
        [attr.aria-label]="selected.artworkId != null ? 'Werkangaben und Aktionen' : null">
 @if (selected.artworkId != null) {
   <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin" />
-  <vag-artwork-rating [artworkId]="selected.artworkId" (ratingAverageChange)="updateGalleryRating(selected.artworkId, $event)" />
   @if(customer){
   <div class="order-actions">
     @if(selected.availabilityStatus==='BUYING'||selected.availabilityStatus==='BOTH'){
@@ -341,6 +355,9 @@ class App {
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;
  private artistProfileRequest?: import('rxjs').Subscription;
+ artistLinkLoading = false;
+ artistLinkError = false;
+ private artistLinkRequest?: import('rxjs').Subscription;
  sizeFilter = '';
  maxPrice: number | null = null;
  private listRequest?: import('rxjs').Subscription;
@@ -575,7 +592,25 @@ class App {
    return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(0, 4) : date;
  }
 
+ openArtworkArtist(artistId: number): void {
+   if (this.artistLinkLoading) return;
+   this.artistLinkLoading = true;
+   this.artistLinkError = false;
+   this.artistLinkRequest = this.http.get<{artistId: number; fullName: string; imageEntity?: GalleryImage}[]>('/api/public/artists')
+     .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.artistLinkLoading = false))
+     .subscribe({
+       next: artists => {
+         const artist = artists.find(entry => entry.artistId === artistId);
+         if (artist) this.select(artist);
+         else this.artistLinkError = true;
+       },
+       error: () => this.artistLinkError = true
+     });
+ }
+
  select(item: {artworkId?: number; artistId?: number}): void {
+   this.artistLinkRequest?.unsubscribe();
+   this.artistLinkError = false;
    this.artistProfileRequest?.unsubscribe();
    this.artistProfile = null;
    this.artistProfileError = false;
@@ -595,6 +630,7 @@ class App {
  }
 
  closeDetails(): void {
+   this.artistLinkRequest?.unsubscribe();
    this.artistProfileRequest?.unsubscribe();
    this.artistProfile = null;
    this.selected = null;
