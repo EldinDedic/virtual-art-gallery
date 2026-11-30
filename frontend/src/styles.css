@@ -127,16 +127,18 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   scrollbar-width: thin;
   scrollbar-gutter: stable;
 }
-.artwork-toolbar {
-  --artwork-toolbar-width: var(--artwork-frame-width, 100cqw);
-  --artwork-action-size: clamp(1.5rem, calc((var(--artwork-toolbar-width) - 7.5rem) / 6), 2.75rem);
+.book-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .25rem;
+}
+.artwork-detail .book-toolbar {
+  --artwork-toolbar-width: var(--artwork-frame-width, 100cqw);
+  --artwork-action-size: clamp(1.5rem, calc((var(--artwork-toolbar-width) - 7.5rem) / 6), 2.75rem);
   max-inline-size: var(--artwork-toolbar-width);
 }
-.artwork-artist-link {
+.book-toolbar-action {
   min-block-size: 2.75rem;
   padding: .5rem .45rem;
   border: 1px solid #946b5f;
@@ -145,12 +147,12 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   font-weight: 600;
   white-space: nowrap;
 }
-.artwork-artist-link:hover { background: #efdfca; }
+.book-toolbar-action:hover { background: #efdfca; }
 .artwork-reactions { display: flex; margin-inline-start: auto; }
 .artwork-artist-link-error { flex-basis: 100%; }
 @media (max-width: 22rem) {
-  .artwork-toolbar { column-gap: .125rem; }
-  .artwork-artist-link { padding-inline: .25rem; }
+  .book-toolbar { column-gap: .125rem; }
+  .book-toolbar-action { padding-inline: .25rem; }
 }
 .book-detail-panel {
   min-inline-size: 0;
@@ -203,11 +205,11 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   .artwork-detail .detail-body {
     --artwork-frame-width: calc(50cqw - var(--book-page-inset) - var(--book-fold-inset));
   }
-  .artwork-toolbar, .artwork-detail vag-artwork-image-viewer, .artist-portrait {
+  .book-toolbar, .artwork-detail vag-artwork-image-viewer, .artist-portrait {
     grid-column: 1;
     margin-inline: var(--book-page-inset) var(--book-fold-inset);
   }
-  .artwork-toolbar {
+  .book-toolbar {
     grid-row: 1;
   }
   .artwork-detail vag-artwork-image-viewer {

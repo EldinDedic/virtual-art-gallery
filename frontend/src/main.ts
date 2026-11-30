@@ -288,10 +288,10 @@ template:`
 @if(selected){<div class="detail-backdrop book-backdrop" (click)="closeDetails()"><section class="detail book-detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Künstlerdetails'" (click)="$event.stopPropagation()">
   <button type="button" aria-label="Schließen" (click)="closeDetails()">×</button>
   <div class="detail-body">
-  @if (selected.artworkId != null) {
-    <div class="artwork-toolbar">
+  <div class="book-toolbar">
+    @if (selected.artworkId != null) {
       @if (selected.artistId != null) {
-        <button class="artwork-artist-link" type="button" [disabled]="artistLinkLoading"
+        <button class="book-toolbar-action" type="button" [disabled]="artistLinkLoading"
                 (click)="openArtworkArtist(selected.artistId)">Zum Künstler</button>
       }
       <div class="artwork-reactions">
@@ -301,7 +301,11 @@ template:`
       @if (artistLinkError) {
         <span class="artwork-artist-link-error" role="alert">Der Künstler konnte nicht geladen werden.</span>
       }
-    </div>
+    } @else {
+      <button class="book-toolbar-action" type="button" (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
+    }
+  </div>
+  @if (selected.artworkId != null) {
     <vag-artwork-image-viewer [artworkId]="selected.artworkId" [title]="selected.title"
       [primarySource]="picture(selected)" (imageError)="useImageFallback($event, selected)" />
   } @else {
@@ -346,7 +350,6 @@ template:`
   } @else {
     <p role="status">Steckbrief wird geladen …</p>
   }
-  <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
 }</div></div></section></div>}`})
 class App {
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
