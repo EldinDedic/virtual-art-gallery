@@ -6,8 +6,7 @@ import {Component, input, OnInit, signal} from '@angular/core';
   template: `
     <button type="button" aria-label="Favorit" title="Favorit merken oder entfernen"
             [attr.aria-pressed]="active()" (click)="toggleFavorite()">
-      <img #icon src="/assets/vag/artwork-favorite-flame.png" alt="" (error)="icon.hidden = true">
-      <span class="flame-fallback" aria-hidden="true">🔥</span>
+      <span class="favorite-heart" aria-hidden="true">{{active() ? '♥' : '♡'}}</span>
     </button>
     @if (saveFailed()) {
       <span class="favorite-error" role="alert">Favorit konnte im Browser nicht gespeichert werden.</span>
@@ -27,9 +26,7 @@ import {Component, input, OnInit, signal} from '@angular/core';
     }
     button:hover, button:focus-visible { background: #f3e8dc; }
     button[aria-pressed="true"] { background: #f0d9cf; border-color: #a47162; }
-    img { inline-size: 1.1rem; block-size: 1.3rem; margin: 0; object-fit: contain; }
-    .flame-fallback { display: none; }
-    img[hidden] + .flame-fallback { display: block; }
+    .favorite-heart { font: 1.375rem/1 Arial, sans-serif; }
     .favorite-error {
       position: absolute;
       z-index: 1;

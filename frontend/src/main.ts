@@ -157,7 +157,7 @@ template:`
     <p>Verwende fiktive Namen, Adressen und E-Mail-Adressen. Zur Erprobung der Funktionen speichert die lokale Datenbank Angaben zu deinem Testkonto, deine Bestellungen und die Bestätigung dieses Hinweises.</p>
     <p>Passwörter werden als BCrypt-Hashes gespeichert. Der Browser hält die Anmeldesitzung im Sitzungsspeicher. Der lokale Test-Mailserver Mailpit nimmt Registrierungs-, Kontakt- und Reset-Nachrichten entgegen.</p>
     <p>Die Werkdetails verwenden ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme zu speichern und wiederzuerkennen. Das Cookie gilt ein Jahr. Die Sternbewertungen werden ohne Kontozuordnung gespeichert. Öffentlich sichtbar sind der Durchschnitt und die Anzahl der Stimmen.</p>
-    <p>Die Flamme speichert die ID des gemerkten Kunstwerks im lokalen Browser-Speicher. Ein weiterer Klick entfernt die Markierung.</p>
+    <p>Das Herz speichert die ID des gemerkten Kunstwerks im lokalen Browser-Speicher. Ein weiterer Klick entfernt die Markierung.</p>
     <p>Im Checkout wählst du einen Testausgang. Die Demo erfasst keine Karten- oder Bankdaten.</p>
   </section>
 }
