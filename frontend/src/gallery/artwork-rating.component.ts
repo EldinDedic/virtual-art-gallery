@@ -34,7 +34,7 @@ let nextSummaryId = 0;
   `,
   styles: `
     :host { display: block; position: relative; }
-    .stars { display: flex; }
+    .stars { display: flex; column-gap: var(--artwork-rating-gap, 0px); }
     .stars button {
       display: grid;
       place-items: center;

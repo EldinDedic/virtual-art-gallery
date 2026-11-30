@@ -242,6 +242,12 @@ template:`
   @for (item of filtered; track item.artworkId ?? item.artistId) {
     @let isArtwork = item.artworkId != null;
     <article [class.artwork-card]="isArtwork">
+      <ng-template #managementActions>
+        <div class="actions">
+          <button type="button" (click)="edit(item)">Bearbeiten</button>
+          <button type="button" (click)="remove(item)">Löschen</button>
+        </div>
+      </ng-template>
       <div class="gallery-card-content">
         <button class="image-button" (click)="select(item)" aria-label="Details ansehen">
           <img loading="lazy" decoding="async" [src]="picture(item, true)"
@@ -270,6 +276,9 @@ template:`
           <vag-artwork-rating [artworkId]="item.artworkId" [artworkTitle]="item.title" />
           <vag-artwork-favorite [artworkId]="item.artworkId" />
         </div>
+        @if (staff) {
+          <ng-container [ngTemplateOutlet]="managementActions" />
+        }
         @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
         @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
         <div class="artwork-card-availability">
@@ -291,12 +300,9 @@ template:`
         </div>
       } @else {
         <button class="artist-works-button" (click)="artistWorks(item)">Kunstwerke ansehen</button>
-      }
-      @if (staff) {
-        <div class="actions">
-          <button (click)="edit(item)">Bearbeiten</button>
-          <button (click)="remove(item)">Löschen</button>
-        </div>
+        @if (staff) {
+          <ng-container [ngTemplateOutlet]="managementActions" />
+        }
       }
     </article>
   }
