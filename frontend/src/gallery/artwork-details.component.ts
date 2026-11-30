@@ -29,7 +29,13 @@ const placeholderDescriptions = new Set(['descr', 'Kunstwerk aus der Virtual Art
       @for (row of rows(); track row.key) {
         <div>
           <dt>{{row.label}}</dt>
-          <dd>{{row.value}}</dd>
+          <dd>
+            @if (row.key === 'title') {
+              <h2>{{row.value}}</h2>
+            } @else {
+              {{row.value}}
+            }
+          </dd>
         </div>
       }
     </dl>
@@ -43,6 +49,7 @@ const placeholderDescriptions = new Set(['descr', 'Kunstwerk aus der Virtual Art
     .artwork-facts { display: grid; gap: .875rem; margin: 0 0 1rem; line-height: 1.45; }
     dt { font-weight: 700; }
     dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+    h2 { margin: .15em 0 0; font: 600 clamp(1.25rem, 3vw, 1.85rem)/1.15 Georgia, serif; }
   `
 })
 export class ArtworkDetailsComponent implements OnInit {

@@ -83,41 +83,86 @@ header nav button:focus-visible, header nav button:hover { background: #ffffff55
 .vag-brand img { width: 64px; height: 64px; object-fit: contain; }
 .detail-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; }
 .detail-body img { width: 100%; }
-html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; }
+html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; background-color: #5f5558; }
 .artwork-backdrop {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   padding: clamp(.5rem, 3dvh, 1.5rem) clamp(.5rem, 3vw, 1.5rem);
+  background: rgb(27 19 22 / 72%);
 }
 .artwork-detail {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  justify-items: start;
-  gap: 1rem;
-  max-width: 76rem;
-  block-size: min(90dvh, 100%);
-  max-height: 100%;
-  padding: clamp(.75rem, 3vw, 1.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  max-inline-size: 42rem;
+  max-block-size: 100%;
+  padding: clamp(.75rem, 4vw, 1.5rem);
   overflow: hidden;
+  border: .3rem solid #672d35;
+  border-radius: .65rem;
+  background: linear-gradient(100deg, #efe2cb, #faf2e5 12%, #f6ecdc 88%, #e9d8bd);
+  box-shadow: 0 1rem 3rem #160c10a3;
+  color: #342622;
 }
+.artwork-detail > button {
+  align-self: flex-end;
+  flex: none;
+  min-block-size: 2.75rem;
+  padding: .5rem .9rem;
+  border: 1px solid #946b5f;
+  background: #faf1e3;
+  color: #632a34;
+  font-weight: 600;
+}
+.artwork-detail > button:hover { background: #efdfca; }
+.artwork-detail :focus-visible { outline: 2px solid #762f3e; outline-offset: 2px; }
 .artwork-detail .detail-body {
-  inline-size: 100%;
   min-block-size: 0;
-  container-type: size;
-  grid-template-columns: minmax(0, 7fr) minmax(16rem, 3fr);
-  grid-template-rows: minmax(0, 1fr);
-  align-items: start;
-}
-.artwork-detail vag-artwork-image-viewer {
-  --artwork-image-max-height: min(70dvh, max(1px, calc(100cqh - 2rem)));
-}
-.artwork-detail-panel {
-  align-self: stretch;
-  min-block-size: 0;
-  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  padding-inline-end: .75rem;
+  scrollbar-color: #a08372 #eddfcb;
+  scrollbar-width: thin;
+}
+.artwork-detail vag-artwork-image-viewer {
+  --artwork-image-max-height: 42dvh;
+  border: 1px solid #a785684d;
+  padding: clamp(.35rem, 1vw, .85rem);
+  background: #fff9f16b;
+}
+.artwork-detail-panel {
+  min-inline-size: 0;
+}
+.artwork-detail .artwork-detail-panel:focus-visible { outline-offset: -2px; }
+@media (min-width: 48rem) and (min-height: 34rem) {
+  .artwork-detail {
+    max-inline-size: min(73rem, 132dvh);
+    aspect-ratio: 1336 / 928;
+    padding: clamp(1rem, 3dvh, 2rem) min(7vw, 8dvh, 5.5rem) clamp(1.5rem, 5dvh, 3.25rem);
+    border: 0;
+    background:
+      url('/assets/vag/artwork-detail-book.webp') center / 100% 100% no-repeat,
+      linear-gradient(90deg, #efe2cb, #faf2e5 46%, #d9c4a5 50%, #faf2e5 54%, #efe2cb)
+        center / calc(100% - 2rem) calc(100% - 2rem) no-repeat #672d35;
+  }
+  .artwork-detail .detail-body {
+    flex: 1;
+    container-type: size;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10%;
+    overflow: visible;
+  }
+  .artwork-detail vag-artwork-image-viewer {
+    align-self: center;
+    --artwork-image-max-height: max(1px, calc(100cqh - 3.5rem));
+  }
+  .artwork-detail-panel {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: #a08372 #eddfcb;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+    padding: .25rem .75rem .25rem .2rem;
+  }
 }
 .artist-detail { max-width: 72rem; }
 .artist-detail .detail-body {
@@ -146,9 +191,7 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; }
 .artist-contact-visibility { display: flex; align-items: flex-start; gap: .5rem; margin-block-end: 24px; }
 .artist-contact-visibility input { width: auto; margin: .15rem 0 0; }
 @media (max-width: 600px) {
-  .detail-body, .artwork-detail .detail-body, .artist-detail .detail-body { grid-template-columns: minmax(0, 1fr); }
-  .artwork-detail .detail-body { grid-template-rows: auto minmax(0, 1fr); gap: .75rem; }
-  .artwork-detail vag-artwork-image-viewer { --artwork-image-max-height: min(34dvh, 42cqh); }
+  .detail-body, .artist-detail .detail-body { grid-template-columns: minmax(0, 1fr); }
   .artist-detail .detail-body img { max-height: 36dvh; }
   .vag-brand img { width: 52px; height: 52px; }
 }
