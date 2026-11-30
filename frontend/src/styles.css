@@ -218,6 +218,7 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
     grid-row: 1;
     position: relative;
     inset-block-start: calc(var(--book-close-inset) - var(--book-top-padding));
+    inset-inline-start: -2.25cqw;
   }
   .artwork-detail vag-artwork-image-viewer {
     grid-row: 2 / -1;
