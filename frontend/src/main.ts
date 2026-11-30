@@ -4,15 +4,17 @@ import {HttpClient, provideHttpClient, withInterceptors, HttpInterceptorFn} from
 import {CommonModule, Location, registerLocaleData} from '@angular/common';
 import localeDeAt from '@angular/common/locales/de-AT';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {ActivatedRoute, provideRouter, Router, RouterOutlet, withHashLocation} from '@angular/router';
+import {ActivatedRoute, provideRouter, Router, RouterLink, RouterOutlet, withHashLocation} from '@angular/router';
 import {FormsModule} from '@angular/forms';
 import {finalize, tap} from 'rxjs';
 import {CheckoutComponent} from './orders/checkout.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
+import {MainNavigationComponent, type NavigationRole} from './navigation/main-navigation.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {ArtworkRatingsService} from './gallery/artwork-ratings.service';
 import {ArtworkFavoriteComponent} from './gallery/artwork-favorite.component';
+import {ArtworkFavoritesService} from './gallery/artwork-favorites.service';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
@@ -75,14 +77,35 @@ interface GalleryArtist {
   imageEntity?: GalleryImage | null;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
 <div [attr.inert]="selected ? '' : null">
-<header><nav><button (click)="load('artworks')">Galerie</button><button (click)="load('artists')">Künstler</button><button (click)="page='news'">Kunstnews</button><button (click)="openContact()">Kontakt</button>@if(user){<button (click)="openProfile()">Mein Profil</button>@if(customer){<button (click)="openCheckout()">Warenkorb ({{cart.length}})</button><button (click)="loadOrders(false)">Meine Bestellungen</button>}@if(staff){<button (click)="loadOrders(true)">Bestellungen verwalten</button>}@if(admin){<button (click)="loadAccounts()">Konten</button>}@if(staff){<button (click)="page='staff-news'">Kunstnews verwalten</button><button (click)="loadNewsletters()">Newsletter</button>}<span>{{user.username}}</span><button (click)="logout()">Abmelden</button>}@else{<button (click)="page='login'">Anmelden</button><button (click)="openRegister()">Registrieren</button>}</nav><div class="vag-brand"><img #brandLogo src="/assets/vag/VAG_LOGO.png" alt="" (error)="brandLogo.hidden = true"><strong>Virtual Art Gallery</strong></div></header>
-<main><h1>{{page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
+<header>
+  <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount"
+                       (refreshGallery)="load('artworks')" (signOut)="logout()" />
+</header>
+<main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
-@if(page==='login'){<form #loginForm="ngForm" (ngSubmit)="login()"><label>Benutzername<input name="username" [(ngModel)]="username" required autocomplete="username"></label><label>Passwort<input name="password" [(ngModel)]="password" required type="password" autocomplete="current-password"></label><button [disabled]="loginForm.invalid || busy">Anmelden</button><button type="button" (click)="openPasswordHelp()">Passwort vergessen?</button><button type="button" (click)="openPasswordHelp('registration-confirmation')">Bestätigungslink anfordern</button></form>}
+@if (page === 'home') {
+  <div class="entry-actions">
+    <a routerLink="/artworks">Zur Galerie</a>
+    <a routerLink="/artists">Künstler entdecken</a>
+    @if (!user) {
+      <a routerLink="/login">Anmelden</a>
+      <a routerLink="/register">Registrieren</a>
+    }
+  </div>
+} @else if (page === 'dashboard') {
+  @if (staff) {
+    <div class="entry-actions">
+      <a routerLink="/artworks">Kunstwerke verwalten</a>
+      <a routerLink="/staff-orders">Bestellungen öffnen</a>
+      <a routerLink="/profile">Mein Profil</a>
+      <button type="button" (click)="logout()">Abmelden</button>
+    </div>
+  }
+} @else if(page==='login'){<form #loginForm="ngForm" (ngSubmit)="login()"><label>Benutzername<input name="username" [(ngModel)]="username" required autocomplete="username"></label><label>Passwort<input name="password" [(ngModel)]="password" required type="password" autocomplete="current-password"></label><button [disabled]="loginForm.invalid || busy">Anmelden</button><button type="button" (click)="openPasswordHelp()">Passwort vergessen?</button><button type="button" (click)="openPasswordHelp('registration-confirmation')">Bestätigungslink anfordern</button></form>}
 @else if(page==='activate'){<p>Bestätige dein Konto, um dich mit deinem Benutzernamen anzumelden.</p><button (click)="confirmAccount()" [disabled]="busy || !activationToken">Konto bestätigen</button>}
 @else if(page==='terms'){<section class="legal-copy"><p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p></section>}
 @else if(page==='register'||page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){
@@ -191,7 +214,7 @@ template:`
   <vag-order-history [orders]="orders" [pending]="checkoutPending" [staff]="page==='staff-orders'" (update)="updateOrder($event)" />
 }
 @else {
-@let showAcquireSlot = page === 'artworks' && (!user || customer);
+@let showAcquireSlot = artworkList && (!user || customer);
 <div [class.gallery-search-row]="showAcquireSlot">
   <input aria-label="Suchen" placeholder="Suchen …" [(ngModel)]="search">
   @if (showAcquireSlot) {
@@ -218,7 +241,7 @@ template:`
     }
   </div>
 }
-@if(page==='artworks'){
+@if (artworkList) {
   <div class="gallery-filters">
     <label>Verfügbarkeit<select [(ngModel)]="availability">
       <option value="">Alle Kunstwerke</option><option value="BUYING">Kaufen</option><option value="RENTING">Mieten</option>
@@ -308,9 +331,11 @@ template:`
   }
 </section>
 @if (!filtered.length) {
-  <p>{{busy?'Daten werden geladen …':'Keine passenden Einträge vorhanden.'}}</p>
+  <p>{{busy ? 'Daten werden geladen …' : page === 'favorites' ? 'Keine passenden Favoriten vorhanden.' : 'Keine passenden Einträge vorhanden.'}}</p>
 }}
-</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer></div>
+</main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a>
+@if (!user) { <a routerLink="/login">Anmelden</a> <a routerLink="/register">Registrieren</a> }
+<form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer></div>
 @if(selected){<div class="detail-backdrop book-backdrop" (click)="closeDetails()"><section class="detail book-detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Künstlerdetails'" (click)="$event.stopPropagation()">
   <button type="button" aria-label="Schließen" (click)="closeDetails()">×</button>
   <div class="detail-body">
@@ -379,6 +404,7 @@ template:`
 }</div></div></section></div>}`})
 class App {
  private readonly artworkRatings = inject(ArtworkRatingsService);
+ private readonly artworkFavorites = inject(ArtworkFavoritesService);
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
  galleryArtist: GalleryArtist | null = null;
@@ -513,6 +539,13 @@ class App {
 
  get customer(): boolean { return this.hasRole('CUSTOMER'); }
  get staff(): boolean { return this.hasRole('ADMIN') || this.hasRole('EMPLOYEE'); }
+ get navigationRole(): NavigationRole {
+   if (this.admin) return 'admin';
+   if (this.staff) return 'employee';
+   return this.customer ? 'customer' : 'visitor';
+ }
+
+ get artworkList(): boolean { return this.page === 'artworks' || this.page === 'favorites'; }
 
  get hasGallerySelection(): boolean {
    if (this.customer) return this.cart.length > 0 || this.guestSelection.length > 0;
@@ -855,12 +888,12 @@ class App {
    this.applyingRoute = true;
    try {
      switch (view) {
-       case 'artworks': case 'artists': this.load(view); break;
+       case 'artworks': case 'artists': case 'favorites': this.load(view); break;
        case 'register': this.openRegister(); break;
        case 'contact': this.openContact(); break;
        case 'password-help': case 'registration-confirmation': this.openPasswordHelp(view); break;
-       case 'login': case 'news': case 'faq': case 'imprint': case 'privacy': case 'terms': this.page = view; break;
-       case 'checkout': case 'orders': case 'staff-orders': case 'profile': case 'password':
+       case 'home': case 'login': case 'news': case 'faq': case 'imprint': case 'privacy': case 'terms': this.page = view; break;
+       case 'dashboard': case 'checkout': case 'orders': case 'staff-orders': case 'profile': case 'password':
        case 'staff-news': case 'newsletters': case 'accounts':
          this.page = view;
          if (this.user) this.openProtectedRoute(view);
@@ -880,6 +913,7 @@ class App {
 
  private openProtectedRoute(view: string): void {
    switch (view) {
+     case 'dashboard': if (!this.staff) this.load('artworks'); break;
      case 'checkout': if (this.customer) this.openCheckout(); else this.load('artworks'); break;
      case 'orders': if (this.customer) this.loadOrders(false); else this.load('artworks'); break;
      case 'staff-orders': if (this.staff) this.loadOrders(true); else this.load('artworks'); break;
@@ -950,9 +984,10 @@ class App {
  }
 
  get filtered() {
-   const artworkPage = this.page === 'artworks';
+   const artworkPage = this.artworkList;
    const query = this.search.trim().toLocaleLowerCase('de');
    const result = this.items.filter(item => {
+     if (this.page === 'favorites' && !this.artworkFavorites.isFavorite(item.artworkId)) return false;
      if (artworkPage && this.availability && item.availabilityStatus !== this.availability && item.availabilityStatus !== 'BOTH') return false;
      if (artworkPage && this.technique && item.responseTechniqueDto?.name !== this.technique) return false;
      if (artworkPage && this.sizeFilter && item.size !== this.sizeFilter) return false;
@@ -992,9 +1027,9 @@ class App {
  load(page:string): void {
    this.galleryArtist = null;
    this.page = page;
-   this.kind = page;
+   this.kind = page === 'favorites' ? 'artworks' : page;
    this.clearGalleryFilters();
-   this.fetch('/api/public/' + page);
+   this.fetch('/api/public/' + this.kind);
  }
 
  fetch(url:string): void {
@@ -1005,7 +1040,7 @@ class App {
    const ratingRevision = this.artworkRatings.revision;
    this.listRequest = this.http.get<any[]>(url).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
      next: items => {
-       if (this.page === 'artworks') this.artworkRatings.loadCatalog(items, ratingRevision);
+       if (this.artworkList) this.artworkRatings.loadCatalog(items, ratingRevision);
        this.items = items;
        this.busy = false;
      },
@@ -1051,7 +1086,8 @@ class App {
          this.recordActivity();
          this.password = '';
          this.busy = false;
-         if (this.customer && this.guestSelection.length) this.openCheckout();
+         if (this.staff) this.page = 'dashboard';
+         else if (this.customer && this.guestSelection.length) this.openCheckout();
          else {
            this.message = 'Angemeldet als ' + user.username;
            this.load('artworks');
@@ -1079,17 +1115,17 @@ class App {
    ];
  }
  edit(item?:any, detailsLoaded=false){
- if (item && this.page === 'artworks' && this.admin && !detailsLoaded) {
+ if (item && this.artworkList && this.admin && !detailsLoaded) {
    const galleryItems = this.items;
    this.http.get<Record<string, unknown>>('/api/admin/artworks/' + item.artworkId + '/details')
      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
        next: details => {
-         if (this.page === 'artworks' && this.items === galleryItems && this.admin) {
+         if (this.artworkList && this.items === galleryItems && this.admin) {
            this.edit({...item, artworkDetails: details}, true);
          }
        },
        error: () => {
-         if (this.page === 'artworks' && this.items === galleryItems) this.error = 'Werkdaten konnten nicht geladen werden.';
+         if (this.artworkList && this.items === galleryItems) this.error = 'Werkdaten konnten nicht geladen werden.';
        }
      });
    return;
@@ -1175,7 +1211,7 @@ class App {
  }
  if(this.file)data.append('createImageDto.image',this.file);
  const url='/api/admin/'+this.kind+(this.editId?'/'+this.editId:'');this.http.request(this.editId?'PUT':'POST',url,{body:data}).subscribe({next:()=>{this.message='Eintrag gespeichert.';this.load(this.kind);},error:()=>{this.busy=false;this.error='Speichern fehlgeschlagen. Bitte prüfen Sie Ihre Angaben und Berechtigungen.';}});}
- remove(item:any){if(!confirm('Diesen Eintrag wirklich löschen?'))return;this.http.delete('/api/admin/'+this.page+'/'+(item.artworkId||item.artistId)).subscribe({next:()=>this.load(this.page),error:()=>this.error='Löschen nicht möglich. Der Eintrag wird möglicherweise noch verwendet.'});}
+ remove(item:any){if(!confirm('Diesen Eintrag wirklich löschen?'))return;this.http.delete('/api/admin/'+this.kind+'/'+(item.artworkId||item.artistId)).subscribe({next:()=>this.load(this.page),error:()=>this.error='Löschen nicht möglich. Der Eintrag wird möglicherweise noch verwendet.'});}
 }
 @Component({selector:'vag-app', imports:[RouterOutlet], template:'<router-outlet />'})
 class VAGApplication {}
