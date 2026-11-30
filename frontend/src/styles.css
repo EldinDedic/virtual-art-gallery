@@ -11,7 +11,7 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: #ead7cf url('/assets/vag/gallery-wall.webp') center / cover no-repeat;
+  background: #ead7cf url('/assets/vag/gallery-wall-sunlight.webp') center / cover no-repeat;
 }
 .gallery-wall .artwork-card { background: transparent; }
 .gallery-wall .artwork-card-credit { color: #51433f; }
