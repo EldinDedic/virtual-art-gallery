@@ -141,6 +141,9 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
       linear-gradient(90deg, #efe2cb, #faf2e5 46%, #d9c4a5 50%, #faf2e5 54%, #efe2cb)
         center / calc(100% - 2rem) calc(100% - 2rem) no-repeat #672d35;
   }
+  .artwork-detail > button {
+    margin-inline-end: clamp(.8rem, 2.8vw, 2.25rem);
+  }
   .artwork-detail .detail-body {
     flex: 1;
     container-type: size;
@@ -149,7 +152,9 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
     overflow: visible;
   }
   .artwork-detail vag-artwork-image-viewer {
-    align-self: center;
+    align-self: start;
+    margin-block-start: .2rem;
+    margin-inline-start: 7%;
     margin-inline-end: clamp(1rem, 3vw, 2.5rem);
     --artwork-image-max-height: max(1px, calc(100cqh - 3.5rem));
   }
