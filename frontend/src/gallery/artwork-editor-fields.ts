@@ -88,7 +88,7 @@ const artworkDetailDataFields: ArtworkEditorField[] = [
 ];
 
 export const adminArtworkFields = [artistField, titleField, availabilityField, ...artworkDetailDataFields];
-export const artworkDetailFields = [titleField, artistField, ...artworkDetailDataFields];
+export const artworkDetailFields = [artistField, ...artworkDetailDataFields];
 
 export const artworkPriceFormat = new Intl.NumberFormat('de-AT', {
   style: 'currency',

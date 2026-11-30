@@ -14,7 +14,7 @@ interface DetailImage {
     '(window:keydown.arrowright)': 'keyboardChangeImage($event, 1)'
   },
   template: `
-    <div class="image-viewer">
+    <div class="image-stage">
       <div #viewport class="image-viewport" role="group" tabindex="0"
            aria-label="Werkbild. Mit Mausrad oder Plus- und Minustaste zoomen."
            [class.zoomed]="scale > 1" [class.panning]="drag !== null"
@@ -25,24 +25,38 @@ interface DetailImage {
         <img #image [src]="source" [alt]="title()" [style.transform]="transform"
              draggable="false" (error)="imageError.emit($event)">
       </div>
+    </div>
+    <div class="image-pagination">
       @if (images.length) {
-        <div class="image-pagination">
-          <button type="button" class="image-arrow" aria-label="Vorheriges Bild" aria-keyshortcuts="ArrowLeft"
-                  (click)="changeImage(-1)">
-            <span class="chevron previous" aria-hidden="true"></span>
-          </button>
-          <span class="image-position" aria-live="polite">Bild {{index + 1}} von {{images.length + 1}}</span>
-          <button type="button" class="image-arrow" aria-label="Nächstes Bild" aria-keyshortcuts="ArrowRight"
-                  (click)="changeImage(1)">
-            <span class="chevron" aria-hidden="true"></span>
-          </button>
-        </div>
+        <button type="button" class="image-arrow" aria-label="Vorheriges Bild" aria-keyshortcuts="ArrowLeft"
+                (click)="changeImage(-1)">
+          <span class="chevron previous" aria-hidden="true"></span>
+        </button>
+      }
+      <span class="image-position" aria-live="polite">Bild {{index + 1}} von {{images.length + 1}}</span>
+      @if (images.length) {
+        <button type="button" class="image-arrow" aria-label="Nächstes Bild" aria-keyshortcuts="ArrowRight"
+                (click)="changeImage(1)">
+          <span class="chevron" aria-hidden="true"></span>
+        </button>
       }
     </div>
   `,
   styles: `
-    :host { display: block; min-inline-size: 0; }
-    .image-viewer { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: .35rem; }
+    :host {
+      display: grid;
+      min-inline-size: 0;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 42dvh auto;
+      row-gap: .35rem;
+    }
+    .image-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: start;
+      justify-items: start;
+      container-type: size;
+    }
     .image-viewport { overflow: hidden; max-inline-size: 100%; cursor: zoom-in; }
     .image-viewport.zoomed { cursor: grab; touch-action: none; }
     .image-viewport.panning { cursor: grabbing; }
@@ -50,12 +64,19 @@ interface DetailImage {
       display: block;
       width: auto;
       height: auto;
-      max-height: var(--artwork-image-max-height, 70dvh);
+      max-block-size: 100cqh;
       margin: 0;
       transform-origin: 0 0;
       user-select: none;
     }
-    .image-pagination { display: flex; align-items: center; gap: .35rem; }
+    .image-pagination {
+      display: grid;
+      grid-template-columns: 2.75rem minmax(10ch, max-content) 2.75rem;
+      align-items: center;
+      justify-content: start;
+      gap: .35rem;
+      min-block-size: 2.75rem;
+    }
     .image-arrow {
       display: grid;
       place-items: center;
@@ -68,7 +89,7 @@ interface DetailImage {
     .image-arrow:hover, .image-arrow:focus-visible { background: #f3edf1; }
     .chevron { width: .65rem; height: .65rem; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
     .chevron.previous { transform: rotate(-135deg); }
-    .image-position { color: #595959; }
+    .image-position { grid-column: 2; color: #595959; font-variant-numeric: tabular-nums; }
   `
 })
 export class ArtworkImageViewerComponent implements OnInit {

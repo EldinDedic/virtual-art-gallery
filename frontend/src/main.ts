@@ -283,7 +283,9 @@ template:`
   <p>{{busy?'Daten werden geladen …':'Keine passenden Einträge vorhanden.'}}</p>
 }}
 </main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer></div>
-@if(selected){<div class="detail-backdrop" [class.artwork-backdrop]="selected.artworkId != null" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Details'" (click)="$event.stopPropagation()"><button (click)="closeDetails()">Schließen</button><div class="detail-body">
+@if(selected){<div class="detail-backdrop" [class.artwork-backdrop]="selected.artworkId != null" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Details'" (click)="$event.stopPropagation()">
+  <button type="button" aria-label="Schließen" (click)="closeDetails()">{{selected.artworkId != null ? '×' : 'Schließen'}}</button>
+  <div class="detail-body">
   @if (selected.artworkId != null) {
     <vag-artwork-image-viewer [artworkId]="selected.artworkId" [title]="selected.title"
       [primarySource]="picture(selected)" (imageError)="useImageFallback($event, selected)" />

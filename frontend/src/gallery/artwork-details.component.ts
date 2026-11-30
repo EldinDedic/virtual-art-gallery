@@ -25,17 +25,14 @@ const placeholderDescriptions = new Set(['descr', 'Kunstwerk aus der Virtual Art
 @Component({
   selector: 'vag-artwork-details',
   template: `
+    @if (title(); as title) {
+      <h2>{{title}}</h2>
+    }
     <dl class="artwork-facts" aria-label="Werkdetails">
       @for (row of rows(); track row.key) {
         <div>
           <dt>{{row.label}}</dt>
-          <dd>
-            @if (row.key === 'title') {
-              <h2>{{row.value}}</h2>
-            } @else {
-              {{row.value}}
-            }
-          </dd>
+          <dd>{{row.value}}</dd>
         </div>
       }
     </dl>
@@ -49,7 +46,7 @@ const placeholderDescriptions = new Set(['descr', 'Kunstwerk aus der Virtual Art
     .artwork-facts { display: grid; gap: .875rem; margin: 0 0 1rem; line-height: 1.45; }
     dt { font-weight: 700; }
     dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
-    h2 { margin: .15em 0 0; font: 600 clamp(1.25rem, 3vw, 1.85rem)/1.15 Georgia, serif; }
+    h2 { margin: 0 0 .875rem; overflow-wrap: anywhere; font: 600 clamp(1.25rem, 3vw, 1.85rem)/1.15 Georgia, serif; }
   `
 })
 export class ArtworkDetailsComponent implements OnInit {
@@ -60,6 +57,11 @@ export class ArtworkDetailsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly title = computed(() => {
+    const title = this.artwork().title?.trim() ?? '';
+    return emptyValues.has(title) ? null : title;
+  });
+
   readonly rows = computed(() => {
     const artwork = this.artwork();
     const details = this.details();
@@ -67,7 +69,6 @@ export class ArtworkDetailsComponent implements OnInit {
     const material = technique?.responseMaterialDtos
       ?.map(entry => entry.name?.trim() ?? '').filter(name => !emptyValues.has(name)).join(', ');
     const basicValues: Readonly<Record<string, DetailValue>> = {
-      title: artwork.title,
       artistId: artwork.artistName,
       size: artwork.size?.trim() === 'height x width' ? null : artwork.size,
       creationDate: artwork.creationDate?.trim().replace(/^(\d{4})-\d{2}-\d{2}$/, '$1'),
