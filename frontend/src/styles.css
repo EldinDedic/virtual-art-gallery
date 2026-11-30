@@ -119,19 +119,21 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
 .artwork-detail :focus-visible { outline: 2px solid #762f3e; outline-offset: 2px; }
 .artwork-detail .detail-body {
   min-block-size: 0;
+  container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: #a08372 #eddfcb;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 .artwork-toolbar {
-  --artwork-toolbar-width: max(16rem, var(--artwork-frame-width, 16rem));
-  --artwork-action-size: clamp(1.5rem, calc((var(--artwork-toolbar-width) - 7rem) / 6), 2.75rem);
+  --artwork-toolbar-width: var(--artwork-frame-width, 100cqw);
+  --artwork-action-size: clamp(1.5rem, calc((var(--artwork-toolbar-width) - 7.5rem) / 6), 2.75rem);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem .5rem;
+  gap: .25rem;
   max-inline-size: var(--artwork-toolbar-width);
 }
 .artwork-artist-link {
@@ -174,32 +176,33 @@ html:has(.artwork-detail) { overflow: hidden; scrollbar-gutter: stable; backgrou
     inset-inline-end: calc(var(--artwork-book-side-padding) + clamp(.8rem, 2.8vw, 2.25rem));
   }
   .artwork-detail .detail-body {
-    --artwork-frame-inset: 6.25cqw;
-    --artwork-frame-end-inset: 4.5cqw;
+    --artwork-page-inset: 6.25cqw;
+    --artwork-fold-inset: 5.75cqw;
+    --artwork-frame-width: calc(50cqw - var(--artwork-page-inset) - var(--artwork-fold-inset));
     flex: 1;
-    container-type: inline-size;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto minmax(0, 1fr) 2.75rem;
     column-gap: 0;
     row-gap: clamp(.4rem, 1.5dvh, 1rem);
     overflow: visible;
+    scrollbar-gutter: auto;
   }
   .artwork-toolbar {
     grid-column: 1;
     grid-row: 1;
-    margin-inline: var(--artwork-frame-inset) var(--artwork-frame-end-inset);
+    margin-inline: var(--artwork-page-inset) var(--artwork-fold-inset);
   }
   .artwork-detail vag-artwork-image-viewer {
     grid-column: 1;
     grid-row: 2 / -1;
     grid-template-rows: subgrid;
     row-gap: inherit;
-    margin-inline: var(--artwork-frame-inset) var(--artwork-frame-end-inset);
+    margin-inline: var(--artwork-page-inset) var(--artwork-fold-inset);
   }
   .artwork-detail-panel {
     grid-column: 2;
     grid-row: 2;
-    margin-inline-start: max(var(--artwork-frame-end-inset), calc(50cqw - var(--artwork-frame-inset) - var(--artwork-frame-width, 50cqw)));
+    margin-inline: var(--artwork-fold-inset) var(--artwork-page-inset);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-color: #a08372 #eddfcb;

@@ -1,4 +1,4 @@
-import {Component, DestroyRef, inject, LOCALE_ID, provideZoneChangeDetection, viewChild} from '@angular/core';
+import {Component, DestroyRef, inject, LOCALE_ID, provideZoneChangeDetection} from '@angular/core';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {HttpClient, provideHttpClient, withInterceptors, HttpInterceptorFn} from '@angular/common/http';
 import {CommonModule, Location, registerLocaleData} from '@angular/common';
@@ -287,7 +287,7 @@ template:`
 </main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a><form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer></div>
 @if(selected){<div class="detail-backdrop" [class.artwork-backdrop]="selected.artworkId != null" (click)="closeDetails()"><section class="detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Details'" (click)="$event.stopPropagation()">
   <button type="button" aria-label="Schließen" (click)="closeDetails()">{{selected.artworkId != null ? '×' : 'Schließen'}}</button>
-  <div class="detail-body" [style.--artwork-frame-width.px]="artworkImageViewer()?.frameWidth()">
+  <div class="detail-body">
   @if (selected.artworkId != null) {
     <div class="artwork-toolbar">
       @if (selected.artistId != null) {
@@ -349,7 +349,6 @@ template:`
   <button (click)="artistWorks(selected.artistId); closeDetails()">Kunstwerke ansehen</button>
 }</div></div></section></div>}`})
 class App {
- readonly artworkImageViewer = viewChild(ArtworkImageViewerComponent);
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
  artistProfile: Record<string, string | null> | null = null;
