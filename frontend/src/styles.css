@@ -192,20 +192,17 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   .book-detail .detail-body {
     --book-page-inset: 6.25cqw;
     --book-fold-inset: 5.75cqw;
-    --book-row-gap: clamp(.4rem, 1.5dvh, 1rem);
     flex: 1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(2.75rem, auto) minmax(0, 1fr) 2.75rem;
     column-gap: 0;
-    row-gap: var(--book-row-gap);
+    row-gap: clamp(.4rem, 1.5dvh, 1rem);
     overflow: visible;
     scrollbar-gutter: auto;
   }
   .artwork-detail .detail-body {
     --artwork-frame-width: calc(50cqw - var(--book-page-inset) - var(--book-fold-inset));
-    grid-template-rows: auto minmax(0, 1fr) 2.75rem;
   }
-  .artist-detail .detail-body { margin-block-start: calc(2.75rem + var(--book-row-gap)); }
   .artwork-toolbar, .artwork-detail vag-artwork-image-viewer, .artist-portrait {
     grid-column: 1;
     margin-inline: var(--book-page-inset) var(--book-fold-inset);
@@ -218,10 +215,13 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
     grid-template-rows: subgrid;
     row-gap: inherit;
   }
-  .artist-portrait { block-size: auto; }
+  .artist-portrait {
+    grid-row: 2;
+    block-size: auto;
+  }
   .book-detail-panel {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 2;
     margin-inline-start: var(--book-fold-inset);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -230,7 +230,6 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
     scrollbar-gutter: stable;
     padding: clamp(.4rem, 1.8dvh, 1rem) calc(.75rem + var(--book-page-inset)) .25rem 0;
   }
-  .artwork-detail .book-detail-panel { grid-row: 2; }
 }
 .artist-profile {
   margin: .75rem 0 1.25rem;
