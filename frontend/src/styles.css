@@ -50,6 +50,7 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
 .artist-grid > article {
   display: flex;
   flex-direction: column;
+  border: 1px solid #433f3c;
   background: #f7f2ef url('/assets/vag/artist-card-texture.webp') center / cover no-repeat;
 }
 .artist-grid .artist-works-button { align-self: flex-start; margin-block-start: auto; }
