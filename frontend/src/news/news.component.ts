@@ -45,7 +45,7 @@ interface NewsArticle {
     }
   `,
   styles: `
-    article { border-bottom: 1px solid #dedee2; padding: 1.25rem 0; }
+    article { background: transparent; border-bottom: 1px solid #dedee2; padding: 1.25rem 0; }
     .article-content { white-space: pre-wrap; overflow-wrap: anywhere; }
     .publish-toggle { display: flex; gap: .5rem; align-items: center; margin: 0 0 1rem; }
     .publish-toggle input { width: auto; margin: 0; }

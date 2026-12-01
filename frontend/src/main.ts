@@ -80,7 +80,8 @@ interface GalleryArtist {
 @Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
-<div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'" [attr.inert]="selected ? '' : null">
+<div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
+     [class.news-wall]="page === 'news' || page === 'staff-news'" [attr.inert]="selected ? '' : null">
 <header>
   <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount"
                        (refreshGallery)="load('artworks')" (signOut)="logout()" />
