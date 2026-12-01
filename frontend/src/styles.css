@@ -47,7 +47,11 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
 @media (min-width: 67rem) {
   .gallery-search-row { grid-template-columns: minmax(0, 1fr) calc((100% - 4rem) / 5); }
 }
-.artist-grid > article { display: flex; flex-direction: column; }
+.artist-grid > article {
+  display: flex;
+  flex-direction: column;
+  background: #f7f2ef url('/assets/vag/artist-card-texture.webp') center / cover no-repeat;
+}
 .artist-grid .artist-works-button { align-self: flex-start; margin-block-start: auto; }
 .artwork-card {
   --artwork-controls-width: 12.75rem;
