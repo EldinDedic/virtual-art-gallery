@@ -34,7 +34,7 @@ export class MainNavigationComponent {
   readonly page = input.required<string>();
   readonly cartCount = input.required<number>();
   readonly refreshGallery = output<void>();
-  readonly signOut = output<void>();
+  readonly signOut = output<'home' | 'artworks'>();
 
   private readonly accountMenu = viewChild<ElementRef<HTMLDetailsElement>>('accountMenu');
 

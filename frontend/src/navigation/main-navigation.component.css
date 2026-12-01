@@ -18,7 +18,7 @@
   text-decoration: none;
 }
 
-.navbar-brand { flex: none; }
+.navbar-brand { flex: none; padding: 0; }
 .navbar-logo { display: block; }
 .navbar-logo mask { mask-type: luminance; }
 .navbar-logo image { filter: invert(1); }

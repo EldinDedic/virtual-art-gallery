@@ -1,12 +1,13 @@
 <nav class="navbar" [class.navbar--staff]="staff" aria-label="Hauptnavigation">
-  <a class="navbar-brand" [routerLink]="staff ? '/dashboard' : '/home'" aria-label="Virtual Art Gallery">
+  <button type="button" class="navbar-brand" (click)="signOut.emit('home')"
+          [attr.aria-label]="role() === 'visitor' ? 'Virtual Art Gallery – Startseite' : 'Abmelden und zur Startseite'">
     <svg class="navbar-logo" width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
       <mask id="navbar-logo-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="46" height="46">
         <image href="/assets/vag/VAG_LOGO.png" width="46" height="46" />
       </mask>
       <rect width="46" height="46" fill="currentColor" mask="url(#navbar-logo-mask)" />
     </svg>
-  </a>
+  </button>
 
   <div class="navbar-links">
     @for (link of links; track link.page) {
@@ -44,7 +45,7 @@
           <div class="navbar-account-links">
             <a routerLink="/profile" (click)="accountMenu.open = false">Mein Profil</a>
             <a routerLink="/orders" (click)="accountMenu.open = false">Meine Bestellungen</a>
-            <button type="button" (click)="accountMenu.open = false; signOut.emit()">Abmelden</button>
+            <button type="button" (click)="accountMenu.open = false; signOut.emit('artworks')">Abmelden</button>
           </div>
         </details>
       } @else {

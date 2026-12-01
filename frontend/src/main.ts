@@ -84,7 +84,7 @@ template:`
      [class.news-wall]="page === 'news' || page === 'staff-news'" [attr.inert]="selected ? '' : null">
 <header>
   <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount"
-                       (refreshGallery)="load('artworks')" (signOut)="logout()" />
+                       (refreshGallery)="load('artworks')" (signOut)="logout($event)" />
 </header>
 <main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
@@ -418,6 +418,8 @@ class App {
  sizeFilter = '';
  maxPrice: number | null = null;
  private listRequest?: import('rxjs').Subscription;
+ private loginRequest?: import('rxjs').Subscription;
+ private accountProfileRequest?: import('rxjs').Subscription;
  private passwordResetToken = '';
  activationToken = '';
  private expiryTimer?: number;
@@ -436,6 +438,14 @@ class App {
 
  private endSession(redirect = true): void {
    window.clearTimeout(this.expiryTimer);
+   this.loginRequest?.unsubscribe();
+   this.accountProfileRequest?.unsubscribe();
+   this.listRequest?.unsubscribe();
+   this.busy = false;
+   this.items = [];
+   this.draft = {};
+   this.fields = [];
+   this.accountId = null;
    this.closeDetails();
    this.cart = [];
    this.restoringCart = false;
@@ -957,9 +967,11 @@ class App {
    }, {signal:events.signal});
    window.addEventListener('pointerdown', () => this.recordActivity(), {passive:true, signal:events.signal});
    window.addEventListener('keydown', () => this.recordActivity(), {signal:events.signal});
-   if (!token && sessionStorage.getItem('vag-token')) {
+   const restoredToken = sessionStorage.getItem('vag-token');
+   if (!token && restoredToken) {
      this.http.get('/api/me').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
        next: user => {
+         if (sessionStorage.getItem('vag-token') !== restoredToken) return;
          this.user = user;
          this.recordActivity();
          if (this.admin && this.selected?.artistId != null && this.selected.artworkId == null) {
@@ -967,7 +979,7 @@ class App {
          }
          this.openProtectedRoute(this.currentPage);
        },
-       error: () => { if (sessionStorage.getItem('vag-token')) this.expireSession(); }
+       error: () => { if (sessionStorage.getItem('vag-token') === restoredToken) this.expireSession(); }
      });
    }
  }
@@ -1077,9 +1089,10 @@ class App {
    return item.artworkId ? '/assets/vag/default_artwork.png' : '/assets/vag/artist_default.png';
  }
  login(): void {
+   this.loginRequest?.unsubscribe();
    this.busy = true;
    this.error = '';
-   this.http.post<any>('/api/public/login', {username: this.username, password: this.password})
+   this.loginRequest = this.http.post<any>('/api/public/login', {username: this.username, password: this.password})
      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
        next: user => {
          sessionStorage.setItem('vag-token', user.token);
@@ -1100,11 +1113,12 @@ class App {
        }
      });
  }
- logout() {
+ logout(destination: 'home' | 'artworks' = 'artworks'): void {
    if (sessionStorage.getItem('vag-token')) {
      this.http.post('/api/logout', {}).subscribe({error: () => {}});
    }
-   this.endSession();
+   this.endSession(destination === 'artworks');
+   if (destination === 'home') this.page = 'home';
  }
  openRegister(){this.page='register';this.draft={};this.confirmation='';this.fields=[{key:'username',label:'Benutzername',required:true},{key:'email',label:'E-Mail',type:'email',required:true},{key:'password',label:'Passwort',type:'password',required:true},...this.personalFields(),{key:'street',label:'Straße',required:true},{key:'houseNumber',label:'Hausnummer',required:true},{key:'zipCode',label:'Postleitzahl',type:'number',required:true},{key:'city',label:'Ort',required:true},{key:'country',label:'Land',required:true}];}
  personalFields(): Field[] {
@@ -1162,7 +1176,7 @@ class App {
  });
  }
  selectFile(event:Event){this.file=(event.target as HTMLInputElement).files?.[0]||null;if(this.file&&this.file.size>5*1024*1024){this.error='Das Bild darf maximal 5 MB groß sein.';this.file=null;}}
- openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
+ openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.accountProfileRequest?.unsubscribe();this.accountProfileRequest = this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
  openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
  loadAccounts(){this.page='accounts';this.fetch('/api/admin/accounts');}
  lock(account:any){this.http.post('/api/admin/accounts/'+account.id+'/lock',{}).subscribe({next:()=>this.loadAccounts(),error:()=>this.error='Kontostatus konnte nicht geändert werden.'});}
