@@ -6,11 +6,15 @@ import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
 import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
+import at.spengergasse.VAG_Diplomarbeit.security.InputValidation;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.authentication.*;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +25,7 @@ public class GalleryController {
  private final JwtService jwt;
  private final RegistrationService registration;
  private final PasswordResetService passwords;
+ private final Validator validator;
  private final org.springframework.boot.availability.ApplicationAvailability availability;
  @GetMapping("/ready")
  org.springframework.http.ResponseEntity<Void> ready() {
@@ -57,5 +62,15 @@ public class GalleryController {
  }
  @GetMapping("/artists/{id}/artworks") Object artistWorks(@PathVariable Long id){return gallery.artworks(id, null);}
  @PostMapping("/login") Object login(@RequestBody LogInDto dto){if (!PasswordResetService.validPassword(dto.getPassword()) || dto.getUsername()==null || dto.getUsername().length()>256) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);var a=authentication.authenticate(new UsernamePasswordAuthenticationToken(dto.getUsername(),dto.getPassword()));return Map.of("token",jwt.generateToken(a.getName()),"username",a.getName(),"roles",a.getAuthorities());}
- @PostMapping("/register") void register(@RequestBody CustomerDtos.RegistrationDto dto)throws Exception{if(!Boolean.TRUE.equals(dto.getPrivacyAcknowledged()) || dto.getUsername()==null || dto.getUsername().isBlank() || !PasswordResetService.validPassword(dto.getPassword()) || dto.getUsername().length()>256 || dto.getFirstname()==null || dto.getFirstname().isBlank() || dto.getLastname()==null || dto.getLastname().isBlank() || dto.getEmail()==null || !at.spengergasse.VAG_Diplomarbeit.security.InputValidation.isEmailValid(dto.getEmail())) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Ungültige Angaben"); if(registration.isThisUsernameRegistered(dto.getUsername()) || registration.isThisEmailRegistered(dto.getEmail())) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Konto existiert bereits"); registration.registerNewCustomer(dto);}
+ @PostMapping("/register")
+ void register(@RequestBody CustomerDtos.RegistrationDto dto) {
+     if (!validator.validate(dto, CustomerDtos.SelfRegistration.class).isEmpty()
+             || !PasswordResetService.validPassword(dto.getPassword()) || !InputValidation.isEmailValid(dto.getEmail())) {
+         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ungültige Angaben");
+     }
+     if (registration.isThisUsernameRegistered(dto.getUsername()) || registration.isThisEmailRegistered(dto.getEmail())) {
+         throw new ResponseStatusException(HttpStatus.CONFLICT, "Konto existiert bereits");
+     }
+     registration.registerNewCustomer(dto);
+ }
 }

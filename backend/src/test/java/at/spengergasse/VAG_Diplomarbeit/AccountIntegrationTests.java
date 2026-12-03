@@ -373,10 +373,46 @@ class AccountIntegrationTests {
  mvc.perform(post("/api/profile/password").with(user(u.getUsername()).roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON).content("{\"oldPassword\":\"wrong\",\"newPassword\":\"newPassword123\"}")).andExpect(status().isBadRequest());
  mvc.perform(post("/api/profile/password").with(user(u.getUsername()).roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON).content("{\"oldPassword\":\"testPassword123\",\"newPassword\":\"newPassword123\"}")).andExpect(status().isOk());
  }
+ @ParameterizedTest
+ @ValueSource(strings = {"username", "email", "password", "firstname", "lastname", "birthdate",
+         "phoneNumber", "street", "houseNumber", "zipCode", "city", "country", "privacyAcknowledged"})
+ void selfRegistrationRejectsEveryMissingField(String field) throws Exception {
+     var registration = validSelfRegistration();
+     registration.remove(field);
+     expectSelfRegistrationRejected(registration);
+ }
+
+ @ParameterizedTest
+ @CsvSource({"email, 'ungueltig'", "phoneNumber, '---'", "birthdate, '2999-01-01'",
+         "firstname, '   '", "password, '1234567'", "password, '        '"})
+ void selfRegistrationRejectsMalformedFields(String field, String value) throws Exception {
+     expectSelfRegistrationRejected(validSelfRegistration().put(field, value));
+ }
+
+ private ObjectNode validSelfRegistration() {
+     return validAdminCustomer().put("username", "self-registration-validation")
+             .put("email", "self-registration@example.test")
+             .put("password", "synthetic-password")
+             .put("privacyAcknowledged", true);
+ }
+
+ private void expectSelfRegistrationRejected(ObjectNode payload) throws Exception {
+     long customerCount = customers.count();
+     long addressCount = addresses.count();
+     mvc.perform(post("/api/public/register").contentType(MediaType.APPLICATION_JSON)
+                     .content(json.writeValueAsString(payload)))
+             .andExpect(status().isBadRequest());
+     assertThat(users.getUserByUsername("self-registration-validation")).isEmpty();
+     assertThat(users.getUserByEmail("self-registration@example.test")).isEmpty();
+     assertThat(customers.count()).isEqualTo(customerCount);
+     assertThat(addresses.count()).isEqualTo(addressCount);
+     assertThat(events.stream(RegistrationService.ActivationMail.class)).isEmpty();
+ }
+
  @Test void registrationAndLogin()throws Exception{
  String registration = """
          {"username":"migration-test-customer","password":"testPassword123","privacyAcknowledged":true,
-          "email":"fixture-3@example.test","firstname":"Test","lastname":"Customer","birthdate":"1990-01-01",
+          "email":"fixture-3@example.test","firstname":"Test","lastname":"Customer","birthdate":"1990-01-01","phoneNumber":"+431234567",
           "street":"Teststraße","houseNumber":"1","zipCode":1010,"city":"Wien","country":"Österreich"}
          """;
  String login = """

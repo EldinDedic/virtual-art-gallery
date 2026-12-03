@@ -28,7 +28,7 @@ async function post(path, payload) {
 
 const registration = {
   username, password, email, privacyAcknowledged: true,
-  firstname: 'Demo', lastname: 'Fixture', birthdate: '1990-01-01',
+  firstname: 'Demo', lastname: 'Fixture', birthdate: '1990-01-01', phoneNumber: '+431234567',
   street: 'Beispielgasse', houseNumber: '1', zipCode: 1010, city: 'Wien', country: 'Österreich',
 };
 assert.equal((await post('/api/public/register', registration)).status, 200);

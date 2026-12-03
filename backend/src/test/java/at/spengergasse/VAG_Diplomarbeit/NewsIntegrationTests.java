@@ -49,7 +49,8 @@ class NewsIntegrationTests {
     void registrationRejectsMissingPrivacyAcknowledgement() throws Exception {
         mvc.perform(post("/api/public/register").contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"demo-privacy-test","email":"demo@example.test","password":"synthetic-only",
-                 "firstname":"Demo","lastname":"Kunde"}
+                 "firstname":"Demo","lastname":"Kunde","birthdate":"1990-01-01","phoneNumber":"+431234567",
+                 "street":"Testgasse","houseNumber":"1","zipCode":1010,"city":"Wien","country":"Österreich"}
                 """)).andExpect(status().isBadRequest());
     }
 }

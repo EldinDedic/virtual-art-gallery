@@ -6,6 +6,7 @@ import at.spengergasse.VAG_Diplomarbeit.domain.authentication.User;
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 import jakarta.validation.ReportAsSingleViolation;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,7 +27,9 @@ import java.time.LocalDate;
 
 public class CustomerDtos {
 
-    public interface AdminCustomerCreation {}
+    public interface RequiredCustomerDetails {}
+    public interface AdminCustomerCreation extends RequiredCustomerDetails {}
+    public interface SelfRegistration extends RequiredCustomerDetails {}
     public interface AccountEdit {}
     public interface EmployeeAccountEdit extends AccountEdit {}
     public interface CustomerAccountEdit extends EmployeeAccountEdit {}
@@ -45,42 +48,45 @@ public class CustomerDtos {
 
     @Getter @Setter @NoArgsConstructor @AllArgsConstructor
     public static class RegistrationDto {
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Email(groups = AdminCustomerCreation.class)
-        @Size(max = 256, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Email(groups = RequiredCustomerDetails.class)
+        @Size(max = 256, groups = RequiredCustomerDetails.class)
         private String email;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 256, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 256, groups = RequiredCustomerDetails.class)
         private String username;
+        @RequiredText(groups = SelfRegistration.class)
         private String password;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 256, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 256, groups = RequiredCustomerDetails.class)
         private String firstname;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 256, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 256, groups = RequiredCustomerDetails.class)
         private String lastname;
-        @NotNull(groups = AdminCustomerCreation.class)
-        @Past(groups = AdminCustomerCreation.class)
+        @NotNull(groups = RequiredCustomerDetails.class)
+        @Past(groups = RequiredCustomerDetails.class)
         private LocalDate birthdate;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 20, groups = AdminCustomerCreation.class)
-        @Pattern(regexp = "\\+?(?=[0-9 ./()-]*[0-9])[0-9 ./()-]+", groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 20, groups = RequiredCustomerDetails.class)
+        @Pattern(regexp = "\\+?(?=[0-9 ./()-]*[0-9])[0-9 ./()-]+", groups = RequiredCustomerDetails.class)
         private String phoneNumber;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 255, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 255, groups = RequiredCustomerDetails.class)
         private String street;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 255, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 255, groups = RequiredCustomerDetails.class)
         private String houseNumber;
-        @NotNull(groups = AdminCustomerCreation.class)
-        @Positive(groups = AdminCustomerCreation.class)
+        @NotNull(groups = RequiredCustomerDetails.class)
+        @Positive(groups = RequiredCustomerDetails.class)
         private Integer zipCode;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 255, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 255, groups = RequiredCustomerDetails.class)
         private String city;
-        @RequiredText(groups = AdminCustomerCreation.class)
-        @Size(max = 255, groups = AdminCustomerCreation.class)
+        @RequiredText(groups = RequiredCustomerDetails.class)
+        @Size(max = 255, groups = RequiredCustomerDetails.class)
         private String country;
+        @NotNull(groups = SelfRegistration.class)
+        @AssertTrue(groups = SelfRegistration.class)
         private Boolean privacyAcknowledged;
     }
 

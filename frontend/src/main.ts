@@ -12,6 +12,7 @@ import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {MainNavigationComponent, type NavigationRole} from './navigation/main-navigation.component';
 import {AdminCustomerFormComponent, type AdminCustomerCreation} from './accounts/admin-customer-form.component';
+import {CustomerRegistrationFormComponent, type CustomerRegistration} from './accounts/customer-registration-form.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {ArtworkRatingsService} from './gallery/artwork-ratings.service';
 import {ArtworkFavoriteComponent} from './gallery/artwork-favorite.component';
@@ -85,7 +86,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
 <div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
@@ -115,7 +116,7 @@ template:`
     </div>
   }
 } @else if (page === 'login') {
-  <form #loginForm="ngForm" (ngSubmit)="login()">
+  <form id="vag-sign-in" #loginForm="ngForm" (ngSubmit)="login()">
     <label>Benutzername<input name="username" [(ngModel)]="username" required autocomplete="username"></label>
     <label>Passwort<input name="password" [(ngModel)]="password" required type="password" autocomplete="current-password"></label>
     <div class="login-actions">
@@ -128,12 +129,16 @@ template:`
     </div>
   </form>
 }
+@else if (page === 'register') {
+  <vag-customer-registration-form [saving]="busy" (registered)="registerCustomer($event)"
+                                  (cancelled)="load(kind)" (signIn)="page = 'login'" />
+}
 @else if(page==='activate'){<p>Bestätige dein Konto, um dich mit deinem Benutzernamen anzumelden.</p><button (click)="confirmAccount()" [disabled]="busy || !activationToken">Konto bestätigen</button>}
 @else if(page==='terms'){<section class="legal-copy"><p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p></section>}
 @else if (page === 'account-create' && newRole === 'CUSTOMER') {
   <vag-admin-customer-form [saving]="customerCreationPending" (saved)="saveCustomerAccount($event)" (cancelled)="load(kind)" />
 }
-@else if(page==='register'||page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){
+@else if(page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){
 <form #editor="ngForm" (ngSubmit)="save()">
   @for (field of fields; track field.key) {
     @let missing = editingAccount && editor.submitted && accountFieldIsMissing(field.key);
@@ -174,7 +179,7 @@ template:`
       </label>
     }
   }
-@if(page==='contact'||page==='newsletter'){<label>Bilder (maximal 5)<input type="file" accept="image/png,image/jpeg" multiple (change)="contactFiles($event)"></label>}@if(page==='register'||page==='password'||page==='reset'){<label>Passwort wiederholen<input name="confirmation" type="password" [(ngModel)]="confirmation" required></label>}
+@if(page==='contact'||page==='newsletter'){<label>Bilder (maximal 5)<input type="file" accept="image/png,image/jpeg" multiple (change)="contactFiles($event)"></label>}@if(page==='password'||page==='reset'){<label>Passwort wiederholen<input name="confirmation" type="password" [(ngModel)]="confirmation" required></label>}
 @if(page==='edit'){
   @if (kind === 'artworks') {
     <vag-artwork-image-editor [artworkId]="editId" [saving]="busy" [canEditGalleryThumbnail]="admin"
@@ -186,19 +191,11 @@ template:`
 @if(page==='profile'&&!accountId){<button type="button" (click)="openPassword()">Passwort ändern</button>}@if(page==='newsletter'){
    <button type="button" (click)="newsletterPreview=!newsletterPreview">{{newsletterPreview?'Vorschau schließen':'Vorschau anzeigen'}}</button>
    @if(newsletterPreview){<section class="newsletter-preview" aria-label="Newsletter-Vorschau"><h2>{{draft.titel}}</h2><p>{{draft.description}}</p></section>}
- }@if(page==='register'){
-   <label class="privacy-confirmation">
-     <input type="checkbox" name="privacyAcknowledged" [(ngModel)]="draft.privacyAcknowledged" required>
-     Ich akzeptiere die <a href="#/terms" target="_blank" rel="noopener">Nutzungsbedingungen der Demo</a> und habe den <a href="#/privacy" target="_blank" rel="noopener">Datenschutzhinweis der Demo</a> gelesen.
-   </label>
  }
-  <button [disabled]="(!editingAccount && editor.invalid) || busy || (page === 'profile' && profileSaving)">{{page==='register'?'Registrieren':'Speichern'}}</button>
+  <button [disabled]="(!editingAccount && editor.invalid) || busy || (page === 'profile' && profileSaving)">Speichern</button>
   <button type="button" [disabled]="page === 'profile' && profileSaving" (click)="cancelEditor()">Abbrechen</button>
   @if (editingAccount && editor.submitted && hasMissingAccountFields) {
     <p id="account-edit-required-message" class="account-edit-required-message" role="alert">Bitte füllen Sie alle Pflichtfelder aus.</p>
-  }
-  @if (page === 'register') {
-    <button type="button" [disabled]="busy" (click)="page = 'login'">Zur Anmeldung</button>
   }
  </form>}
 @else if(page==='newsletters'){<button (click)="newNewsletter()">Newsletter erstellen</button>@for(news of items;track news.id){<article><h2>{{news.titel}}</h2><p>{{news.description}}</p><button (click)="sendNewsletter(news.id)">An Abonnenten senden</button></article>}}
@@ -1179,7 +1176,28 @@ class App {
    this.endSession(destination === 'artworks');
    if (destination === 'home') this.page = 'home';
  }
- openRegister(){this.page='register';this.draft={};this.confirmation='';this.fields=[{key:'username',label:'Benutzername',required:true},{key:'email',label:'E-Mail',type:'email',required:true},{key:'password',label:'Passwort',type:'password',required:true},...this.personalFields(),{key:'street',label:'Straße',required:true},{key:'houseNumber',label:'Hausnummer',required:true},{key:'zipCode',label:'Postleitzahl',type:'number',required:true},{key:'city',label:'Ort',required:true},{key:'country',label:'Land',required:true}];}
+ openRegister(): void {
+   this.message = '';
+   this.page = 'register';
+ }
+
+ registerCustomer(registration: CustomerRegistration): void {
+   if (this.busy) return;
+   this.error = '';
+   this.busy = true;
+   this.http.post('/api/public/register', registration)
+     .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.busy = false))
+     .subscribe({
+       next: () => {
+         if (this.page !== 'register') return;
+         this.page = 'login';
+         this.message = 'Registrierung gespeichert. Bestätige dein Konto über den Link in der E-Mail.';
+       },
+       error: () => {
+         if (this.page === 'register') this.error = 'Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';
+       }
+     });
+ }
  personalFields(): Field[] {
    return [
      {key:'firstname', label:'Vorname', required:true},
@@ -1371,11 +1389,14 @@ class App {
      this.page = 'account-create';
      return;
    }
-   this.openRegister();
+   this.draft = {};
    this.page = 'account-create';
    this.newRole = role;
-   this.fields = this.fields.filter(field => ['username', 'email'].includes(field.key)
-     || (role === 'EMPLOYEE' && ['firstname', 'lastname', 'phoneNumber'].includes(field.key)));
+   this.fields = [
+     {key:'username', label:'Benutzername', required:true},
+     {key:'email', label:'E-Mail', type:'email', required:true}
+   ];
+   if (role === 'EMPLOYEE') this.fields.push(...this.personalFields().filter(field => field.key !== 'birthdate'));
  }
 
  customerCreationPending = false;
@@ -1404,8 +1425,7 @@ class App {
  openContact(){this.page='contact';this.draft={};this.attachments=[];this.fields=[{key:'email',label:'E-Mail',type:'email',required:true},{key:'message',label:'Nachricht (maximal 800 Zeichen)',required:true}];}
  contactFiles(e:Event){this.attachments=Array.from((e.target as HTMLInputElement).files||[]);}
  openPasswordHelp(view: 'password-help' | 'registration-confirmation' = 'password-help'){this.page=view;this.draft={};this.fields=[{key:'email',label:'Registrierte E-Mail-Adresse',type:'email',required:true}];}
- save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.saveProfile();return;}if(this.page==='register' && String(this.draft.password||'').length<8){this.error='Das Passwort muss mindestens 8 Zeichen enthalten.';return;}if(this.page==='register'&&this.draft.password!==this.confirmation){this.error='Die Passwörter stimmen nicht überein.';return;}this.busy=true;
- if(this.page==='register'){this.http.post('/api/public/register',this.draft).subscribe({next:()=>{this.busy=false;this.draft={};this.page='login';this.message='Registrierung gespeichert. Bestätige dein Konto über den Link in der E-Mail.';},error:()=>{this.busy=false;this.error='Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}
+ save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.saveProfile();return;}this.busy=true;
  const data = new FormData();
  for (const field of this.fields) {
    let value = this.draft[field.key];

@@ -53,10 +53,22 @@ async function expectLogin(page) {
 }
 
 async function showRegistration(page) {
-  await page.locator('main form').getByRole('button', {name: 'Registrieren', exact: true}).click();
+  const form = page.locator('main form');
+  await form.getByLabel('Benutzername', {exact: true}).fill('previous-sign-in-fixture');
+  await form.getByLabel('Passwort', {exact: true}).fill('previous-fixture-password');
+  assert.equal(await form.getByLabel('Passwort', {exact: true}).getAttribute('autocomplete'), 'current-password');
+  await form.getByRole('button', {name: 'Registrieren', exact: true}).click();
   await page.waitForURL('**/#/register');
   await page.getByRole('heading', {name: 'Registrieren', exact: true}).waitFor();
   assert.equal(page.context().pages().length, 1);
+  assert.equal(await form.getAttribute('id'), 'vag-sign-up');
+  assert.equal(await form.getByLabel('E-Mail', {exact: true}).getAttribute('name'), 'sign-up-email');
+  assert.equal(await form.getByLabel('Passwort', {exact: true}).getAttribute('autocomplete'), 'new-password');
+  assert.equal(await form.getByLabel('Passwort wiederholen', {exact: true}).getAttribute('autocomplete'), 'new-password');
+  assert.equal(await form.locator('input').evaluateAll(fields => fields.every(field =>
+    field.type === 'checkbox' ? !field.checked : field.value === ''
+  )), true);
+  assert.equal(await form.locator('[aria-invalid="true"]').count(), 0);
 }
 
 try {
@@ -84,14 +96,41 @@ try {
   const registration = {
     Benutzername: customer.username, 'E-Mail': 'auth-fixture@example.test', Passwort: 'fixture-password',
     'Passwort wiederholen': 'fixture-password', Vorname: 'Test', Nachname: 'Fixture',
-    Geburtsdatum: '1990-01-01', Straße: 'Testgasse', Hausnummer: '1',
+    Geburtsdatum: '1990-01-01', Telefon: '+431234567', Straße: 'Testgasse', Hausnummer: '1',
     Postleitzahl: '1010', Ort: 'Wien', Land: 'Österreich'
   };
+  const submitRegistration = form.getByRole('button', {name: 'Registrieren', exact: true});
+  const validationMessage = form.getByText('Bitte füllen Sie alle Pflichtfelder aus.', {exact: true});
+  const field = label => form.getByLabel(label, {exact: true});
+  assert.equal(await submitRegistration.isEnabled(), true);
+  await submitRegistration.click();
+  await validationMessage.waitFor();
+  assert.equal(await form.locator('[aria-invalid="true"]').count(), Object.keys(registration).length + 1);
+  assert.equal(await validationMessage.evaluate(message => getComputedStyle(message).color), 'rgb(183, 28, 28)');
+  assert.equal(await field('E-Mail').evaluate(input => getComputedStyle(input).borderTopColor), 'rgb(198, 40, 40)');
+  assert.equal(registrations.length, 0);
+
   for (const [label, value] of Object.entries(registration)) {
-    await form.getByLabel(label, {exact: true}).fill(value);
+    await field(label).fill(value);
   }
   await form.getByRole('checkbox').check();
-  await form.getByRole('button', {name: 'Registrieren', exact: true}).click();
+  assert.equal(await validationMessage.count(), 0);
+
+  const invalidFields = {'E-Mail': 'keine-mailadresse', Geburtsdatum: '2999-01-01', Telefon: '  ',
+    Postleitzahl: '1a', 'Passwort wiederholen': 'abweichendes-kennwort'};
+  for (const [label, value] of Object.entries(invalidFields)) await field(label).fill(value);
+  await submitRegistration.click();
+  await validationMessage.waitFor();
+  assert.equal(await form.locator('[aria-invalid="true"]').count(), Object.keys(invalidFields).length);
+  assert.equal(await field('Vorname').inputValue(), registration.Vorname);
+  assert.equal(registrations.length, 0);
+  for (const label of Object.keys(invalidFields)) {
+    assert.equal(await field(label).getAttribute('aria-invalid'), 'true');
+    await field(label).fill(registration[label]);
+    assert.equal(await field(label).getAttribute('aria-invalid'), null);
+  }
+  assert.equal(await validationMessage.count(), 0);
+  await submitRegistration.click();
   await page.getByRole('status').filter({hasText: 'Registrierung gespeichert.'}).waitFor();
   await expectLogin(page);
   assert.equal(registrations.length, 1);
@@ -110,7 +149,7 @@ try {
   await page.waitForURL('**/#/checkout');
   await page.getByText(artwork.title, {exact: true}).waitFor();
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: Gast-Symbole, Home-Einstieg, Registrierung im gleichen Tab und Gastwarenkorb-Übernahme geprüft.');
+  console.log('Edge: Gast-Einstiege, leere Registrierung, Feldvalidierung und Gastwarenkorb-Übernahme geprüft.');
 } finally {
   await browser.close();
 }
