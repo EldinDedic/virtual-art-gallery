@@ -17,6 +17,8 @@ import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {ArtworkRatingsService} from './gallery/artwork-ratings.service';
 import {ArtworkFavoriteComponent} from './gallery/artwork-favorite.component';
 import {ArtworkFavoritesService} from './gallery/artwork-favorites.service';
+import {CustomerArtworkInteractions} from './gallery/customer-artwork-interactions.service';
+import {ArtworkStatisticsComponent} from './gallery/artwork-statistics.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
@@ -86,7 +88,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
 <div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
@@ -114,6 +116,9 @@ template:`
       <a routerLink="/profile">Mein Profil</a>
       <button type="button" (click)="logout()">Abmelden</button>
     </div>
+  }
+  @if (admin) {
+    <vag-artwork-statistics />
   }
 } @else if (page === 'login') {
   <form id="vag-sign-in" #loginForm="ngForm" (ngSubmit)="login()">
@@ -240,8 +245,8 @@ template:`
     <p><strong>Datenschutzhinweis für die lokale VAG-Demo</strong> · Version Demo-1</p>
     <p>Verwende fiktive Namen, Adressen und E-Mail-Adressen. Zur Erprobung der Funktionen speichert die lokale Datenbank Angaben zu deinem Testkonto, deine Bestellungen und die Bestätigung dieses Hinweises.</p>
     <p>Passwörter werden als BCrypt-Hashes gespeichert. Der Browser hält die Anmeldesitzung im Sitzungsspeicher. Der lokale Test-Mailserver Mailpit nimmt Registrierungs-, Kontakt- und Reset-Nachrichten entgegen.</p>
-    <p>Die Galerie und die Werkdetails verwenden ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme zu speichern und wiederzuerkennen. Das Cookie gilt ein Jahr. Die Sternbewertungen werden ohne Kontozuordnung gespeichert. Öffentlich sichtbar sind der Durchschnitt und die Anzahl der Stimmen.</p>
-    <p>Das Herz speichert die ID des gemerkten Kunstwerks im lokalen Browser-Speicher. Ein weiterer Klick entfernt die Markierung.</p>
+    <p>Für Gäste verwendet die Galerie ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme wiederzuerkennen. Das Cookie gilt ein Jahr. Die Gastbewertungen werden ohne Kontozuordnung gespeichert. Die öffentliche Galerie zeigt ihren Durchschnitt und ihre Anzahl. Gastfavoriten bleiben im Browser-Speicher.</p>
+    <p>Für angemeldete Kunden speichert die Datenbank pro Konto und Kunstwerk die aktuelle Sternbewertung, den Favoritenstatus und ob die Person die Details geöffnet, Sterne vergeben oder das Werk als Favorit gespeichert hat. Im Admin-Dashboard erscheinen daraus berechnete Gesamtzahlen pro Werk. Beim Löschen des Kontos werden diese Zuordnungen gelöscht.</p>
     <p>Im Checkout wählst du einen Testausgang. Die Demo erfasst keine Karten- oder Bankdaten.</p>
   </section>
 }
@@ -297,6 +302,10 @@ template:`
   </div>
 }
 @if (artworkList) {
+  @if (customer && customerInteractions.loadState() === 'error') {
+    <p role="alert">Deine Bewertungen und Favoriten konnten nicht geladen werden.</p>
+    <button type="button" (click)="customerInteractions.load()">Erneut laden</button>
+  }
   <div class="gallery-filters">
     <label>Verfügbarkeit<select [(ngModel)]="availability">
       <option value="">Alle Kunstwerke</option><option value="BUYING">Kaufen</option><option value="RENTING">Mieten</option>
@@ -311,8 +320,10 @@ template:`
     <label>Sortieren<select [(ngModel)]="gallerySort">
       <option value="">Standard</option><option value="title">Titel A bis Z</option>
       <option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option>
-      <option value="rating-asc">Bewertung aufsteigend</option>
-      <option value="rating-desc">Bewertung absteigend</option>
+      @if (!staff) {
+        <option value="rating-asc">{{ customer ? 'Eigene Bewertung' : 'Bewertung' }} aufsteigend</option>
+        <option value="rating-desc">{{ customer ? 'Eigene Bewertung' : 'Bewertung' }} absteigend</option>
+      }
     </select></label>
   </div>
 }
@@ -350,10 +361,12 @@ template:`
           }
           @if (item.description?.trim(); as description) { <p>{{description}}</p> }
         </div>
-        <div class="artwork-card-reactions">
-          <vag-artwork-rating [artworkId]="item.artworkId" [artworkTitle]="item.title" />
-          <vag-artwork-favorite [artworkId]="item.artworkId" />
-        </div>
+        @if (!staff) {
+          <div class="artwork-card-reactions">
+            <vag-artwork-rating [artworkId]="item.artworkId" [artworkTitle]="item.title" [customer]="customer" />
+            <vag-artwork-favorite [artworkId]="item.artworkId" [customer]="customer" />
+          </div>
+        }
         @if (staff) {
           <ng-container [ngTemplateOutlet]="managementActions" />
         }
@@ -400,10 +413,12 @@ template:`
         <button class="book-toolbar-action" type="button" [disabled]="artistLinkLoading"
                 (click)="openArtworkArtist(selected.artistId)">Zum Künstler</button>
       }
-      <div class="artwork-reactions">
-        <vag-artwork-rating [artworkId]="selected.artworkId" [artworkTitle]="selected.title" />
-        <vag-artwork-favorite [artworkId]="selected.artworkId" />
-      </div>
+      @if (!staff) {
+        <div class="artwork-reactions">
+          <vag-artwork-rating [artworkId]="selected.artworkId" [artworkTitle]="selected.title" [customer]="customer" />
+          <vag-artwork-favorite [artworkId]="selected.artworkId" [customer]="customer" />
+        </div>
+      }
       @if (artistLinkError) {
         <span class="artwork-artist-link-error" role="alert">Der Künstler konnte nicht geladen werden.</span>
       }
@@ -448,6 +463,7 @@ template:`
 class App {
  private readonly artworkRatings = inject(ArtworkRatingsService);
  private readonly artworkFavorites = inject(ArtworkFavoritesService);
+ protected readonly customerInteractions = inject(CustomerArtworkInteractions);
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
  galleryArtist: GalleryArtist | null = null;
@@ -474,6 +490,18 @@ class App {
    if (this.user) this.expiryTimer = window.setTimeout(() => this.expireSession(), this.inactivityLimitMs);
  }
 
+  private setSessionUser(user: unknown): void {
+    this.user = user;
+    if (this.customer && !this.staff) {
+      this.customerInteractions.start();
+      if (this.selected?.artworkId != null) this.customerInteractions.view(this.selected.artworkId);
+    } else {
+      this.customerInteractions.clear();
+    }
+    if (this.staff && this.gallerySort.startsWith('rating-')) this.gallerySort = '';
+    this.recordActivity();
+  }
+
  private expireSession(): void {
    this.endSession();
    this.message = 'Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.';
@@ -499,6 +527,7 @@ class App {
    this.checkoutRequestId = null;
    sessionStorage.removeItem('vag-token');
    this.user = null;
+    this.customerInteractions.clear();
    this.password = '';
    this.message = '';
    if (redirect) this.load('artworks');
@@ -730,6 +759,7 @@ class App {
    this.artistProfile = null;
    this.artistProfileError = false;
    this.selected = item;
+    if (this.customer && !this.staff && item.artworkId != null) this.customerInteractions.view(item.artworkId);
    if (item.artworkId == null && item.artistId != null) {
      const profilePath = this.admin ? '/api/admin/artist-profiles/' : '/api/public/artists/';
      this.artistProfileRequest = this.http.get<Record<string, string | null>>(profilePath + item.artistId)
@@ -963,8 +993,7 @@ class App {
      this.http.get('/api/me').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
        next: user => {
          if (sessionStorage.getItem('vag-token') !== restoredToken) return;
-         this.user = user;
-         this.recordActivity();
+          this.setSessionUser(user);
          if (this.admin && this.selected?.artistId != null && this.selected.artworkId == null) {
            this.select(this.selected);
          }
@@ -991,7 +1020,9 @@ class App {
    const artworkPage = this.artworkList;
    const query = this.search.trim().toLocaleLowerCase('de');
    const result = this.items.filter(item => {
-     if (this.page === 'favorites' && !this.artworkFavorites.isFavorite(item.artworkId)) return false;
+      if (this.page === 'favorites' && !(this.customer
+        ? this.customerInteractions.stateFor(item.artworkId).favorite
+        : this.artworkFavorites.isFavorite(item.artworkId))) return false;
      if (artworkPage && this.availability && item.availabilityStatus !== this.availability && item.availabilityStatus !== 'BOTH') return false;
      if (artworkPage && this.technique && item.responseTechniqueDto?.name !== this.technique) return false;
      if (artworkPage && this.sizeFilter && item.size !== this.sizeFilter) return false;
@@ -1007,14 +1038,20 @@ class App {
    if (this.gallerySort === 'rating-asc' || this.gallerySort === 'rating-desc') {
      const direction = this.gallerySort === 'rating-asc' ? 1 : -1;
      return result.sort((first, second) => {
-       const firstAverage = this.artworkRatings.stateFor(first.artworkId)().summary.average ?? 0;
-       const secondAverage = this.artworkRatings.stateFor(second.artworkId)().summary.average ?? 0;
+       const firstRating = this.galleryRating(first.artworkId);
+       const secondRating = this.galleryRating(second.artworkId);
        const newerFirst = second.artworkId - first.artworkId;
-       return direction * (firstAverage - secondAverage) || newerFirst;
+       return direction * (firstRating - secondRating) || newerFirst;
      });
    }
    return result;
  }
+
+  private galleryRating(artworkId: number): number {
+    return (this.customer
+      ? this.customerInteractions.stateFor(artworkId).stars
+      : this.artworkRatings.stateFor(artworkId)().summary.average) ?? 0;
+  }
 
  private galleryPrice(item: {price: number; rentPrice: number}): number {
    return this.availability === 'RENTING' ? item.rentPrice : item.price;
@@ -1087,8 +1124,7 @@ class App {
      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
        next: user => {
          sessionStorage.setItem('vag-token', user.token);
-         this.user = user;
-         this.recordActivity();
+          this.setSessionUser(user);
          this.password = '';
          this.busy = false;
          if (this.staff) this.page = 'dashboard';

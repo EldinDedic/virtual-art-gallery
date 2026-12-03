@@ -1,14 +1,18 @@
 import {Component, computed, inject, input, signal} from '@angular/core';
 import {ArtworkFavoritesService} from './artwork-favorites.service';
+import {CustomerArtworkInteractions} from './customer-artwork-interactions.service';
 
 @Component({
   selector: 'vag-artwork-favorite',
   template: `
     <button type="button" aria-label="Favorit" title="Favorit merken oder entfernen"
+            [disabled]="customer() && (customerState().favoriteSaving || customerInteractions.loadState() !== 'ready')"
             [attr.aria-pressed]="active()" (click)="toggleFavorite()">
       <span class="favorite-heart" aria-hidden="true">{{active() ? '♥' : '♡'}}</span>
     </button>
-    @if (saveFailed()) {
+    @if (customer() && customerState().favoriteError) {
+      <span class="favorite-error" role="alert">{{customerState().favoriteError}}</span>
+    } @else if (!customer() && saveFailed()) {
       <span class="favorite-error" role="alert">Favorit konnte im Browser nicht gespeichert werden.</span>
     }
   `,
@@ -44,12 +48,17 @@ import {ArtworkFavoritesService} from './artwork-favorites.service';
 })
 export class ArtworkFavoriteComponent {
   readonly artworkId = input.required<number>();
+  readonly customer = input(false);
   private readonly favorites = inject(ArtworkFavoritesService);
+  protected readonly customerInteractions = inject(CustomerArtworkInteractions);
 
-  protected readonly active = computed(() => this.favorites.isFavorite(this.artworkId()));
+  protected readonly customerState = computed(() => this.customerInteractions.stateFor(this.artworkId()));
+  protected readonly active = computed(() => this.customer()
+    ? this.customerState().favorite : this.favorites.isFavorite(this.artworkId()));
   protected readonly saveFailed = signal(false);
 
   protected toggleFavorite(): void {
-    this.saveFailed.set(!this.favorites.toggle(this.artworkId()));
+    if (this.customer()) this.customerInteractions.toggleFavorite(this.artworkId());
+    else this.saveFailed.set(!this.favorites.toggle(this.artworkId()));
   }
 }

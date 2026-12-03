@@ -46,7 +46,8 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/public/**", "/vag-assets/**", "/error").permitAll()
-                        .requestMatchers("/api/orders", "/api/orders/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/orders", "/api/orders/**", "/api/customer/artwork-interactions",
+                                "/api/customer/artwork-interactions/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/admin/artworks/*/details").hasRole("ADMIN")
                         .requestMatchers("/api/staff/**", "/api/admin/artists", "/api/admin/artists/**",
                                 "/api/admin/artworks", "/api/admin/artworks/**", "/api/admin/newsletters",

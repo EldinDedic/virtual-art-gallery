@@ -18,6 +18,10 @@ public interface CustomerRepository extends JpaRepository<Customer, Long>, JpaSp
     Optional<Customer> findByUserId(Long userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Customer c where c.user.id = :userId")
+    Optional<Customer> findLockedByUserId(long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Customer c where c.user.username = :username")
     Optional<Customer> findLockedByUsername(String username);
 

@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require(process.env.VAG_PLAYWRIGHT_PATH ?? 'playwright');
+const app = new URL(process.argv[2] ?? 'http://127.0.0.1:18086');
+assert.equal(app.protocol, 'http:');
+assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
+
+const collection = '/api/customer/artwork-interactions';
+const statistics = '/api/admin/artwork-statistics';
+const firstArtwork = {artworkId: 7, title: 'Statistik-Testwerk', ratingAverage: 4.8, ratingCount: 9};
+const secondArtwork = {artworkId: 8, title: 'Werk ohne Interaktionen'};
+const fixture = [firstArtwork, secondArtwork];
+const accounts = Object.fromEntries(
+  [['first', 'CUSTOMER'], ['second', 'CUSTOMER'], ['administrator', 'ADMIN'], ['employee', 'EMPLOYEE']]
+    .map(([username, role]) => [username, {username, token: username, roles: [{authority: 'ROLE_' + role}]}])
+);
+const states = {first: new Map(), second: new Map()};
+let viewRequests = 0;
+let statisticsRequests = 0;
+const pageErrors = [];
+const browser = await chromium.launch({channel: 'msedge', headless: true});
+try {
+  const page = await browser.newPage({locale: 'de-AT', viewport: {width: 1380, height: 900}});
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const {pathname} = new URL(request.url());
+    const account = request.headers().authorization?.replace('Bearer ', '');
+    if (pathname === '/api/public/login') {
+      return route.fulfill({json: accounts[request.postDataJSON().username]});
+    }
+    if (pathname === '/api/me') return route.fulfill({json: accounts[account]});
+    if (pathname === '/api/public/artworks') return route.fulfill({json: fixture});
+    if (pathname === '/api/logout') return route.fulfill({status: 204});
+    if (pathname === statistics) {
+      assert.equal(account, 'administrator');
+      statisticsRequests++;
+      return route.fulfill({json: [
+        {...firstArtwork, average: 4.6, ratingCount: 25, favorites: 30, viewers: 50},
+        {...secondArtwork, average: null, ratingCount: 0, favorites: 0, viewers: 0}
+      ]});
+    }
+    if (pathname === collection || pathname.startsWith(collection + '/')) {
+      const personal = states[account];
+      assert(personal, 'Customer requests must use their own account token');
+      if (pathname === collection) return route.fulfill({json: [...personal.values()]});
+      const [, id, action] = pathname.slice(collection.length).split('/');
+      const artworkId = Number(id);
+      const entry = personal.get(artworkId) ?? {artworkId, stars: null, favorite: false};
+      if (action === 'view') viewRequests++;
+      else if (action === 'favorite') entry.favorite = request.postDataJSON().favorite;
+      else if (action === 'rating') entry.stars = request.postDataJSON().stars;
+      personal.set(artworkId, entry);
+      return route.fulfill({status: 204});
+    }
+    assert(!pathname.endsWith('/rating'), 'A signed-in Customer must not submit anonymous ratings');
+    return route.fulfill({json: []});
+  });
+
+  const nav = page.getByRole('navigation', {name: 'Hauptnavigation'});
+  const card = page.getByRole('article').filter({has: page.getByRole('heading', {name: firstArtwork.title, exact: true})});
+  const rating = (scope, value) => scope.getByRole('button', {name: value + ' Sterne', exact: true});
+  const heart = scope => scope.getByRole('button', {name: 'Favorit', exact: true});
+  const dialog = page.getByRole('dialog', {name: 'Werkdetails', exact: true});
+  const dashboard = page.getByRole('region', {name: 'Kunstwerkstatistik'});
+  const openDetails = () => card.getByRole('button', {name: 'Details ansehen', exact: true}).click();
+  const closeDetails = () => dialog.getByRole('button', {name: 'Schließen', exact: true}).click();
+  const waitPressed = (locator, pressed) => locator.and(page.locator(`[aria-pressed="${pressed}"]`)).waitFor();
+
+  async function login(username) {
+    await nav.getByRole('link', {name: 'Anmelden', exact: true}).click();
+    await page.getByLabel('Benutzername', {exact: true}).fill(username);
+    await page.getByLabel('Passwort', {exact: true}).fill('fixture-password');
+    await page.getByRole('button', {name: 'Anmelden', exact: true}).click();
+    await page.waitForURL(/#\/(artworks|dashboard)$/);
+  }
+
+  async function signOutCustomer() {
+    await nav.getByLabel('Konto', {exact: true}).click();
+    await nav.getByRole('button', {name: 'Abmelden', exact: true}).click();
+    await nav.getByRole('link', {name: 'Anmelden', exact: true}).waitFor();
+  }
+
+  await page.goto(new URL('/#/artworks', app).href);
+  await login('first');
+  await waitPressed(heart(card), false);
+  assert.equal(await card.locator('vag-artwork-rating button').allTextContents().then(stars => stars.join('').trim()), '☆☆☆☆☆');
+  await openDetails();
+  await dialog.waitFor();
+  await rating(dialog, 4).click();
+  await waitPressed(rating(dialog, 4), true);
+  await closeDetails();
+  await waitPressed(rating(card, 4), true);
+  await heart(card).click();
+  await waitPressed(heart(card), true);
+  await openDetails();
+  await waitPressed(heart(dialog), true);
+  await closeDetails();
+  assert.equal(viewRequests, 1);
+  await nav.getByRole('link', {name: 'Favoriten', exact: true}).click();
+  await card.waitFor();
+  await page.reload();
+  await waitPressed(rating(card, 4), true);
+  await waitPressed(heart(card), true);
+  await signOutCustomer();
+
+  await login('second');
+  await waitPressed(rating(card, 4), false);
+  await waitPressed(heart(card), false);
+  await nav.getByRole('link', {name: 'Favoriten', exact: true}).click();
+  await page.getByText('Keine passenden Favoriten vorhanden.', {exact: true}).waitFor();
+  assert.equal(await dashboard.count(), 0);
+  assert.equal(statisticsRequests, 0);
+  await signOutCustomer();
+
+  await login('administrator');
+  await dashboard.getByText('4,6 / 5', {exact: true}).waitFor();
+  for (const value of ['25', '30', '50', '60 %']) {
+    assert.equal(await dashboard.getByText(value, {exact: true}).isVisible(), true);
+  }
+  await dashboard.getByLabel('Kunstwerk', {exact: true}).selectOption(String(secondArtwork.artworkId));
+  assert.equal(await dashboard.getByText('–', {exact: true}).count(), 2);
+  assert.equal(await dashboard.getByRole('progressbar').count(), 0);
+  await nav.getByRole('link', {name: 'Kunstwerke', exact: true}).click();
+  await card.waitFor();
+  assert.equal(await dashboard.count(), 0);
+  assert.equal(await heart(card).count(), 0);
+  await nav.getByRole('button', {name: 'Abmelden und zur Startseite', exact: true}).click();
+  await nav.getByRole('link', {name: 'Anmelden', exact: true}).waitFor();
+  await login('employee');
+  await page.getByRole('heading', {name: 'Dashboard', exact: true}).waitFor();
+  assert.equal(await dashboard.count(), 0);
+  assert.equal(statisticsRequests, 1);
+  assert.deepEqual(pageErrors, []);
+  console.log('Edge: kontoabhängige Sterne und Favoriten, eindeutige Werkaufrufe und Admin-Dashboard mit Favoritenquote geprüft.');
+} finally {
+  await browser.close();
+}

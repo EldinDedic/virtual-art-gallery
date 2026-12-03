@@ -11,12 +11,14 @@ import java.util.stream.Collectors;
 
 public class CustomUserDetails implements UserDetails {
 
+    private final Long userId;
     private String username;
     private String password;
     private List<GrantedAuthority> authorities;
     private boolean nonLocked;
 
     public CustomUserDetails(User user) {
+        this.userId = user.getId();
         this.username = user.getUsername();
         this.password = user.getPassword();
         this.authorities = user.getRoles()
@@ -25,6 +27,10 @@ public class CustomUserDetails implements UserDetails {
                         "ROLE_" + role))
                 .collect(Collectors.toList());
         this.nonLocked = user.isUnlocked();
+    }
+
+    public Long getUserId() {
+        return userId;
     }
 
     @Override
