@@ -28,6 +28,7 @@ const placeholderDescriptions = new Set(['descr', 'Kunstwerk aus der Virtual Art
     @if (title(); as title) {
       <h2>{{title}}</h2>
     }
+    <ng-content />
     <dl class="artwork-facts" aria-label="Werkdetails">
       @for (row of rows(); track row.key) {
         <div>

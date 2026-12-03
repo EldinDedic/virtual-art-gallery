@@ -18,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Set;
 
 import static org.hamcrest.Matchers.contains;
@@ -34,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class CustomerArtworkInteractionIntegrationTests {
     private static final String CUSTOMER_ENDPOINT = "/api/customer/artwork-interactions";
-    private static final String ADMIN_ENDPOINT = "/api/admin/artwork-statistics";
+    private static final String STAFF_ENDPOINT = "/api/staff/artwork-statistics";
 
     @Autowired MockMvc mvc;
     @Autowired ArtworkRepository artworks;
@@ -43,7 +44,7 @@ class CustomerArtworkInteractionIntegrationTests {
     @Autowired JwtService jwt;
 
     @Test
-    void customersKeepSeparateStatesAndOnlyAdminsSeeCurrentAggregates() throws Exception {
+    void customersKeepSeparateStatesAndStaffSeeCurrentAggregates() throws Exception {
         long work = artwork("Artwork interaction test");
         long untouchedWork = artwork("Artwork without interactions");
         String first = customerToken("artwork-customer-one");
@@ -78,15 +79,17 @@ class CustomerArtworkInteractionIntegrationTests {
         mvc.perform(get("/api/public/artworks/" + work + "/rating"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(0));
-        mvc.perform(get(ADMIN_ENDPOINT).with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                .andExpect(jsonPath(stat(work, "average")).value(3.5))
-                .andExpect(jsonPath(stat(work, "ratingCount")).value(2))
-                .andExpect(jsonPath(stat(work, "favorites")).value(2))
-                .andExpect(jsonPath(stat(work, "viewers")).value(3))
-                .andExpect(jsonPath(stat(untouchedWork, "average")).value(contains(nullValue())))
-                .andExpect(jsonPath(stat(untouchedWork, "viewers")).value(0));
+        for (String role : Set.of("ADMIN", "EMPLOYEE")) {
+            mvc.perform(get(STAFF_ENDPOINT).with(user("staff").roles(role)))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(jsonPath(stat(work, "average")).value(3.5))
+                    .andExpect(jsonPath(stat(work, "ratingCount")).value(2))
+                    .andExpect(jsonPath(stat(work, "favorites")).value(2))
+                    .andExpect(jsonPath(stat(work, "viewers")).value(3))
+                    .andExpect(jsonPath(stat(untouchedWork, "average")).value(contains(nullValue())))
+                    .andExpect(jsonPath(stat(untouchedWork, "viewers")).value(0));
+        }
     }
 
     @Test
@@ -96,13 +99,23 @@ class CustomerArtworkInteractionIntegrationTests {
         String rating = CUSTOMER_ENDPOINT + "/" + work + "/rating";
         String favorite = CUSTOMER_ENDPOINT + "/" + work + "/favorite";
 
-        mvc.perform(get(ADMIN_ENDPOINT)).andExpect(status().isUnauthorized());
-        mvc.perform(get(ADMIN_ENDPOINT).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isForbidden());
-        mvc.perform(get(ADMIN_ENDPOINT).header(HttpHeaders.AUTHORIZATION, customer)).andExpect(status().isForbidden());
-        mvc.perform(get(CUSTOMER_ENDPOINT).with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
-        mvc.perform(put(rating).with(user("staff").roles("EMPLOYEE"))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"stars\":3}"))
+        mvc.perform(get(STAFF_ENDPOINT)).andExpect(status().isUnauthorized());
+        mvc.perform(get(STAFF_ENDPOINT).header(HttpHeaders.AUTHORIZATION, customer)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/artwork-statistics").with(user("staff").roles("EMPLOYEE")))
                 .andExpect(status().isForbidden());
+        for (String[] roles : List.of(new String[]{"ADMIN"}, new String[]{"EMPLOYEE"}, new String[]{"EMPLOYEE", "CUSTOMER"})) {
+            var staff = user("staff").roles(roles);
+            mvc.perform(get(CUSTOMER_ENDPOINT).with(staff)).andExpect(status().isForbidden());
+            mvc.perform(put(rating).with(staff)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"stars\":3}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put(favorite).with(staff)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"favorite\":true}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/public/artworks/" + work + "/rating").with(staff)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"stars\":3}"))
+                    .andExpect(status().isForbidden());
+        }
         mvc.perform(put(favorite).contentType(MediaType.APPLICATION_JSON).content("{\"favorite\":true}"))
                 .andExpect(status().isUnauthorized());
 

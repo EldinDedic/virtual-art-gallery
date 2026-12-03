@@ -49,7 +49,7 @@ public class CustomerArtworkInteractionController {
         interactions.favorite(customer.getUserId(), artworkId, favorite.booleanValue());
     }
 
-    @GetMapping("/api/admin/artwork-statistics")
+    @GetMapping({"/api/staff/artwork-statistics", "/api/admin/artwork-statistics"})
     ResponseEntity<List<ArtworkStatistics>> statistics() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(interactions.statistics());
     }

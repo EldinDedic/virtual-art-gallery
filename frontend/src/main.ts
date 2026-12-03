@@ -18,7 +18,7 @@ import {ArtworkRatingsService} from './gallery/artwork-ratings.service';
 import {ArtworkFavoriteComponent} from './gallery/artwork-favorite.component';
 import {ArtworkFavoritesService} from './gallery/artwork-favorites.service';
 import {CustomerArtworkInteractions} from './gallery/customer-artwork-interactions.service';
-import {ArtworkStatisticsComponent} from './gallery/artwork-statistics.component';
+import {ArtworkStatisticsComponent, type ArtworkStatistics} from './gallery/artwork-statistics.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
@@ -91,6 +91,14 @@ interface AccountRow {
 @Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
+ <ng-template #statisticsStatus>
+   @if (artworkStatisticsState === 'loading') {
+     <p role="status">Die Kunstwerkstatistik wird geladen …</p>
+   } @else if (artworkStatisticsState === 'error') {
+     <p role="alert">Die Kunstwerkstatistik konnte nicht geladen werden.</p>
+     <button type="button" (click)="loadArtworkStatistics()">Erneut laden</button>
+   }
+ </ng-template>
 <div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
      [class.news-wall]="page === 'news' || page === 'staff-news'" [attr.inert]="selected ? '' : null">
 <header>
@@ -116,9 +124,6 @@ template:`
       <a routerLink="/profile">Mein Profil</a>
       <button type="button" (click)="logout()">Abmelden</button>
     </div>
-  }
-  @if (admin) {
-    <vag-artwork-statistics />
   }
 } @else if (page === 'login') {
   <form id="vag-sign-in" #loginForm="ngForm" (ngSubmit)="login()">
@@ -246,7 +251,7 @@ template:`
     <p>Verwende fiktive Namen, Adressen und E-Mail-Adressen. Zur Erprobung der Funktionen speichert die lokale Datenbank Angaben zu deinem Testkonto, deine Bestellungen und die Bestätigung dieses Hinweises.</p>
     <p>Passwörter werden als BCrypt-Hashes gespeichert. Der Browser hält die Anmeldesitzung im Sitzungsspeicher. Der lokale Test-Mailserver Mailpit nimmt Registrierungs-, Kontakt- und Reset-Nachrichten entgegen.</p>
     <p>Für Gäste verwendet die Galerie ein Cookie mit einer zufälligen Browserkennung, um pro Werk eine Stimme wiederzuerkennen. Das Cookie gilt ein Jahr. Die Gastbewertungen werden ohne Kontozuordnung gespeichert. Die öffentliche Galerie zeigt ihren Durchschnitt und ihre Anzahl. Gastfavoriten bleiben im Browser-Speicher.</p>
-    <p>Für angemeldete Kunden speichert die Datenbank pro Konto und Kunstwerk die aktuelle Sternbewertung, den Favoritenstatus und ob die Person die Details geöffnet, Sterne vergeben oder das Werk als Favorit gespeichert hat. Im Admin-Dashboard erscheinen daraus berechnete Gesamtzahlen pro Werk. Beim Löschen des Kontos werden diese Zuordnungen gelöscht.</p>
+    <p>Für angemeldete Kunden speichert die Datenbank pro Konto und Kunstwerk die aktuelle Sternbewertung, den Favoritenstatus und ob die Person die Details geöffnet, Sterne vergeben oder das Werk als Favorit gespeichert hat. Admins und Mitarbeitende sehen daraus berechnete Gesamtzahlen in der Galerie und in den Werkdetails. Beim Löschen des Kontos werden diese Zuordnungen gelöscht.</p>
     <p>Im Checkout wählst du einen Testausgang. Die Demo erfasst keine Karten- oder Bankdaten.</p>
   </section>
 }
@@ -326,6 +331,9 @@ template:`
       }
     </select></label>
   </div>
+  @if (staff) {
+    <ng-container [ngTemplateOutlet]="statisticsStatus" />
+  }
 }
 <section class="grid" [class.artist-grid]="page === 'artists'">
   @for (item of filtered; track item.artworkId ?? item.artistId) {
@@ -361,14 +369,18 @@ template:`
           }
           @if (item.description?.trim(); as description) { <p>{{description}}</p> }
         </div>
-        @if (!staff) {
+        @if (staff) {
+          <div class="artwork-card-statistics">
+            @if (artworkStatistics.get(item.artworkId); as statistics) {
+              <vag-artwork-statistics [statistics]="statistics" />
+            }
+          </div>
+          <ng-container [ngTemplateOutlet]="managementActions" />
+        } @else {
           <div class="artwork-card-reactions">
             <vag-artwork-rating [artworkId]="item.artworkId" [artworkTitle]="item.title" [customer]="customer" />
             <vag-artwork-favorite [artworkId]="item.artworkId" [customer]="customer" />
           </div>
-        }
-        @if (staff) {
-          <ng-container [ngTemplateOutlet]="managementActions" />
         }
         @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
         @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
@@ -437,7 +449,15 @@ template:`
   <div class="book-detail-panel" tabindex="0" role="region"
        [attr.aria-label]="selected.artworkId != null ? 'Werkangaben' : 'Künstlersteckbrief'">
 @if (selected.artworkId != null) {
-  <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin" />
+  <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin">
+    @if (staff) {
+      @if (artworkStatistics.get(selected.artworkId); as statistics) {
+        <vag-artwork-statistics [statistics]="statistics" />
+      } @else {
+        <ng-container [ngTemplateOutlet]="statisticsStatus" />
+      }
+    }
+  </vag-artwork-details>
 } @else {
   <h2>{{selected.fullName}}</h2>
   @if (artistProfile; as profile) {
@@ -464,6 +484,9 @@ class App {
  private readonly artworkRatings = inject(ArtworkRatingsService);
  private readonly artworkFavorites = inject(ArtworkFavoritesService);
  protected readonly customerInteractions = inject(CustomerArtworkInteractions);
+ protected artworkStatistics = new Map<number, ArtworkStatistics>();
+ protected artworkStatisticsState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+ private artworkStatisticsRequest?: import('rxjs').Subscription;
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
  galleryArtist: GalleryArtist | null = null;
@@ -499,6 +522,8 @@ class App {
       this.customerInteractions.clear();
     }
     if (this.staff && this.gallerySort.startsWith('rating-')) this.gallerySort = '';
+    if (this.staff && this.artworkList) this.loadArtworkStatistics();
+    else this.clearArtworkStatistics();
     this.recordActivity();
   }
 
@@ -527,6 +552,7 @@ class App {
    this.checkoutRequestId = null;
    sessionStorage.removeItem('vag-token');
    this.user = null;
+   this.clearArtworkStatistics();
     this.customerInteractions.clear();
    this.password = '';
    this.message = '';
@@ -1078,6 +1104,7 @@ class App {
    this.error = '';
    this.items = [];
    this.busy = true;
+   if (this.staff && this.artworkList) this.loadArtworkStatistics();
    const ratingRevision = this.artworkRatings.revision;
    this.listRequest = this.http.get<any[]>(url).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
      next: items => {
@@ -1087,6 +1114,25 @@ class App {
      },
      error: () => { this.busy = false; this.error = 'Die Daten konnten nicht geladen werden.'; },
    });
+ }
+
+ protected loadArtworkStatistics(): void {
+   this.clearArtworkStatistics();
+   this.artworkStatisticsState = 'loading';
+   this.artworkStatisticsRequest = this.http.get<ArtworkStatistics[]>('/api/staff/artwork-statistics')
+     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+       next: statistics => {
+         this.artworkStatistics = new Map(statistics.map(artwork => [artwork.artworkId, artwork]));
+         this.artworkStatisticsState = 'ready';
+       },
+       error: () => { this.artworkStatisticsState = 'error'; }
+     });
+ }
+
+ private clearArtworkStatistics(): void {
+   this.artworkStatisticsRequest?.unsubscribe();
+   this.artworkStatistics.clear();
+   this.artworkStatisticsState = 'idle';
  }
 
  artistWorks(artist: GalleryArtist): void {

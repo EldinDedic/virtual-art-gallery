@@ -3,9 +3,13 @@ package at.spengergasse.VAG_Diplomarbeit.security;
 import at.spengergasse.VAG_Diplomarbeit.service.authentication.CustomUserDetailsService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -13,6 +17,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 @Configuration
 public class SecurityConfiguration {
@@ -41,13 +46,19 @@ public class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain chain(HttpSecurity http, JwtAuthenticationFilter jwt) throws Exception {
+        var artworkCustomer = AuthorizationManagers.allOf(
+                AuthorityAuthorizationManager.<RequestAuthorizationContext>hasRole("CUSTOMER"),
+                AuthorizationManagers.not(AuthorityAuthorizationManager.hasAnyRole("ADMIN", "EMPLOYEE")));
+        var publicRatingWriter = AuthorizationManagers.anyOf(AuthenticatedAuthorizationManager.anonymous(), artworkCustomer);
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.PUT, "/api/public/artworks/*/rating").access(publicRatingWriter)
                         .requestMatchers("/api/public/**", "/vag-assets/**", "/error").permitAll()
-                        .requestMatchers("/api/orders", "/api/orders/**", "/api/customer/artwork-interactions",
-                                "/api/customer/artwork-interactions/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/orders", "/api/orders/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/customer/artwork-interactions",
+                                "/api/customer/artwork-interactions/**").access(artworkCustomer)
                         .requestMatchers("/api/admin/artworks/*/details").hasRole("ADMIN")
                         .requestMatchers("/api/staff/**", "/api/admin/artists", "/api/admin/artists/**",
                                 "/api/admin/artworks", "/api/admin/artworks/**", "/api/admin/newsletters",
