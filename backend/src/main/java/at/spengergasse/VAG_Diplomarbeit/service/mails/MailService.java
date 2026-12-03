@@ -360,6 +360,17 @@ public class MailService {
         }
     }
 
+    public void sendGeneratedAccountPassword(String email, String password) throws MessagingException {
+        MimeMessage message = mailSender.createMimeMessage();
+        var helper = new MimeMessageHelper(message, false, "UTF-8");
+        helper.setFrom(useEmail);
+        helper.setTo(email);
+        helper.setSubject("Neues VAG-Kennwort");
+        helper.setText("Für dein VAG-Konto wurde ein neues Kennwort erstellt.\n\n"
+                + password + "\n\nBitte ändere es nach der Anmeldung unter „Mein Profil“.");
+        mailSender.send(message);
+    }
+
     public void sendPasswordResetLink(String email, String link) throws MessagingException {
         MimeMessage message = mailSender.createMimeMessage();
         var helper = new MimeMessageHelper(message, false, "UTF-8");

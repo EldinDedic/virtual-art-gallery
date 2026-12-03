@@ -14,8 +14,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Validator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import at.spengergasse.VAG_Diplomarbeit.security.InputValidation;
+import at.spengergasse.VAG_Diplomarbeit.security.PasswordGenerator;
 @RestController @RequiredArgsConstructor
 public class ProfileController {
  private final at.spengergasse.VAG_Diplomarbeit.service.mails.MailService mail; private final at.spengergasse.VAG_Diplomarbeit.service.AddressService addresses; private final UserService users;private final CustomerService customers;private final EmployeeService employees;private final PasswordEncoder passwords;
@@ -55,9 +58,39 @@ public class ProfileController {
  private void notifyChange(User u,boolean password){try {Object dto=profile(u);if(dto instanceof CustomerDtos.ProfileDto c){if(password)mail.sendCustomerConfirmationChangedPassword(c);else mail.sendCustomerConfirmationChangedEmail(c);}else if(dto instanceof EmployeeDtos.ProfileDto e){if(password)mail.sendEmployeeConfirmationChangedPassword(e);else mail.sendEmployeeConfirmationChangedEmail(e);}else if(dto instanceof AdminDtos.ProfileDto a){if(password)mail.sendAdminConfirmationChangedPassword(a);else mail.sendAdminConfirmationChangedEmail(a);}}catch(jakarta.mail.MessagingException e){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Bestätigung konnte nicht versendet werden",e);}}
  public record PasswordChange(String oldPassword,String newPassword){}
  @PostMapping("/api/profile/password") @Transactional void password(Authentication a,@RequestBody PasswordChange dto){var u=user(a);if(!PasswordResetService.validPassword(dto.oldPassword())||!PasswordResetService.validPassword(dto.newPassword())||!passwords.matches(dto.oldPassword(),u.getPassword()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);u.setPassword(passwords.encode(dto.newPassword()));u.setResetTokenHash(null);u.setResetExpiresAt(null);users.update(u);sessions.revokeAll(u.getId());notifyChange(u,true);}
- @GetMapping("/api/admin/accounts") Object accounts(){return users.getAll();}
+ private record AccountListEntry(Long id, String username, String email, Set<Role> roles, String registrationNumber,
+                                 boolean unlocked, boolean activationPending) {}
+
+ @GetMapping("/api/admin/accounts")
+ List<AccountListEntry> accounts() {
+   return users.getAll().stream()
+       .map(account -> new AccountListEntry(account.getId(), account.getUsername(), account.getEmail(),
+           account.getRoles(), account.getRegistrationNumber(), account.isUnlocked(), account.getActivationTokenHash() != null))
+       .toList();
+ }
  @GetMapping("/api/admin/accounts/{id}") Object account(@PathVariable Long id){return profile(users.get(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)));}
  @PostMapping("/api/admin/accounts/{id}/password-reset") void resetAccount(@PathVariable Long id){resets.request(users.get(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)).getEmail());}
+ @PostMapping("/api/admin/accounts/{id}/generated-password")
+ @ResponseStatus(HttpStatus.NO_CONTENT)
+ @Transactional
+ void sendGeneratedPassword(@PathVariable Long id) {
+   var account = accountRepository.findLockedById(id)
+       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+   if (!account.isUnlocked() || account.getActivationTokenHash() != null || !InputValidation.isEmailValid(account.getEmail())) {
+     throw new ResponseStatusException(HttpStatus.CONFLICT, "Das Konto muss aktiv sein und eine gültige E-Mail-Adresse haben.");
+   }
+   String password = PasswordGenerator.generatePassword();
+   account.setPassword(passwords.encode(password));
+   clearReset(account);
+   sessions.revokeAll(id);
+   accountRepository.flush();
+   try {
+     mail.sendGeneratedAccountPassword(account.getEmail(), password);
+   } catch (jakarta.mail.MessagingException | org.springframework.mail.MailException e) {
+     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Die Kennwort-E-Mail konnte nicht gesendet werden.");
+   }
+ }
+
  @PutMapping("/api/admin/accounts/{id}")
  @Transactional
  ResponseEntity<Object> accountUpdate(Authentication authentication, @PathVariable Long id,

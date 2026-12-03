@@ -9,6 +9,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -18,6 +19,9 @@ import at.spengergasse.VAG_Diplomarbeit.domain.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.repository.AddressRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
 import org.springframework.http.MediaType;
+import org.springframework.mail.MailSendException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.mockito.ArgumentCaptor;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
@@ -29,6 +33,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 @ActiveProfiles("test")
 @SpringBootTest(properties="vag.demo-data=false") @AutoConfigureMockMvc @Transactional
 @RecordApplicationEvents
@@ -39,6 +48,8 @@ class AccountIntegrationTests {
  @Autowired AddressRepository addresses;
  @Autowired CustomerRepository customers;
  @Autowired CustomerService customerService;
+ @Autowired LoginSessionService sessions;
+ @Autowired PasswordEncoder passwords;
  @MockBean MailService mail;
 
  @ParameterizedTest
@@ -240,6 +251,96 @@ class AccountIntegrationTests {
                      + updated.getResponse().getHeader("X-VAG-Session-Token")))
              .andExpect(status().isOk())
              .andExpect(jsonPath("$[*].username").value(org.hamcrest.Matchers.hasItem("renamed-admin-fixture")));
+ }
+
+ @ParameterizedTest
+ @ValueSource(strings = {"CUSTOMER", "EMPLOYEE", "ADMIN"})
+ void adminCanGenerateAPasswordForAnActiveAccountOfAnyRole(String role) throws Exception {
+     String username = "generated-" + role;
+     String previousPassword = UUID.randomUUID().toString();
+     var account = users.add(username, previousPassword, username + "@example.test", Set.of(Role.valueOf(role)));
+     account.setResetRequestedAt(Instant.now());
+     account.setResetExpiresAt(Instant.now().plusSeconds(120));
+     account.setResetTokenHash("a".repeat(64));
+     users.update(account);
+     String previousToken = loginToken(username, previousPassword);
+
+     mvc.perform(post("/api/admin/accounts/" + account.getId() + "/generated-password")
+                     .with(user("fixture-admin").roles("ADMIN")))
+             .andExpect(status().isNoContent()).andExpect(content().string(""));
+
+     var sentPassword = ArgumentCaptor.forClass(String.class);
+     verify(mail).sendGeneratedAccountPassword(eq(account.getEmail()), sentPassword.capture());
+     var updated = users.getUserByUsername(username).orElseThrow();
+     assertThat(passwords.matches(sentPassword.getValue(), updated.getPassword())).isTrue();
+     assertThat(passwords.matches(previousPassword, updated.getPassword())).isFalse();
+     assertThat(updated.getResetTokenHash()).isNull();
+     assertThat(updated.getResetExpiresAt()).isNull();
+     assertThat(updated.getResetRequestedAt()).isNull();
+     assertThat(updated.getRoles()).containsExactly(Role.valueOf(role));
+     assertThat(updated.isUnlocked()).isTrue();
+     mvc.perform(get("/api/me").header("Authorization", "Bearer " + previousToken))
+             .andExpect(status().isUnauthorized());
+     mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON)
+                     .content(json.writeValueAsString(Map.of("username", username, "password", previousPassword))))
+             .andExpect(status().isUnauthorized());
+     assertThat(loginToken(username, sentPassword.getValue()).isBlank()).isFalse();
+ }
+
+ @Test void passwordGenerationRejectsOtherRolesAndUnavailableAccounts() throws Exception {
+     var locked = users.add("generated-locked", UUID.randomUUID().toString(),
+             "generated-locked@example.test", Set.of(Role.EMPLOYEE));
+     locked.setUnlocked(false);
+     users.update(locked);
+     var pending = users.add("generated-pending", UUID.randomUUID().toString(),
+             "generated-pending@example.test", Set.of(Role.CUSTOMER));
+     pending.setActivationTokenHash("b".repeat(64));
+     pending.setActivationExpiresAt(Instant.now().plusSeconds(120));
+     users.update(pending);
+
+     for (var account : List.of(locked, pending)) {
+         String endpoint = "/api/admin/accounts/" + account.getId() + "/generated-password";
+         mvc.perform(post(endpoint).with(user("fixture-employee").roles("EMPLOYEE")))
+                 .andExpect(status().isForbidden());
+         mvc.perform(post(endpoint).with(user("fixture-admin").roles("ADMIN")))
+                 .andExpect(status().isConflict());
+     }
+     mvc.perform(get("/api/admin/accounts").with(user("fixture-admin").roles("ADMIN")))
+             .andExpect(status().isOk())
+             .andExpect(jsonPath("$[?(@.username == 'generated-pending')].activationPending")
+                     .value(org.hamcrest.Matchers.hasItem(true)))
+             .andExpect(jsonPath("$[*].activationTokenHash").isEmpty())
+             .andExpect(jsonPath("$[*].password").isEmpty());
+     verifyNoInteractions(mail);
+ }
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void failedPasswordDeliveryPreservesTheOldPasswordAndSession() throws Exception {
+     String username = "generated-delivery-failure-" + UUID.randomUUID();
+     String password = UUID.randomUUID().toString();
+     var account = users.add(username, password, username + "@example.test", Set.of(Role.ADMIN));
+     try {
+         String token = loginToken(username, password);
+         doThrow(new MailSendException("SMTP unavailable")).when(mail).sendGeneratedAccountPassword(eq(account.getEmail()), anyString());
+         mvc.perform(post("/api/admin/accounts/" + account.getId() + "/generated-password")
+                         .header("Authorization", "Bearer " + token))
+                 .andExpect(status().isServiceUnavailable());
+         var updated = users.getUserByUsername(username).orElseThrow();
+         assertThat(passwords.matches(password, updated.getPassword())).isTrue();
+         mvc.perform(get("/api/me").header("Authorization", "Bearer " + token))
+                 .andExpect(status().isOk());
+     } finally {
+         sessions.revokeAll(account.getId());
+         users.delete(account.getId());
+     }
+ }
+
+ private String loginToken(String username, String password) throws Exception {
+     var response = mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON)
+                     .content(json.writeValueAsString(Map.of("username", username, "password", password))))
+             .andExpect(status().isOk()).andExpect(jsonPath("$.token").isString()).andReturn();
+     return json.readTree(response.getResponse().getContentAsString()).get("token").asText();
  }
 
  @Test void adminPasswordChangeRevokesTheOldTokenAndRequiresTheNewPassword() throws Exception {

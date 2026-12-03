@@ -77,12 +77,12 @@ interface GalleryArtist {
   fullName: string;
   imageEntity?: GalleryImage | null;
 }
-
 interface AccountRow {
   id: number;
   username: string;
   roles: string[];
   unlocked: boolean;
+  activationPending: boolean;
 }
 
 @Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
@@ -189,7 +189,31 @@ template:`
  }
  </form>}
 @else if(page==='newsletters'){<button (click)="newNewsletter()">Newsletter erstellen</button>@for(news of items;track news.id){<article><h2>{{news.titel}}</h2><p>{{news.description}}</p><button (click)="sendNewsletter(news.id)">An Abonnenten senden</button></article>}}
-@else if(page==='accounts'){<button (click)="createAccount('CUSTOMER')">Kunde anlegen</button><button (click)="createAccount('EMPLOYEE')">Mitarbeiter anlegen</button><button (click)="createAccount('ADMIN')">Administrator anlegen</button><table><thead><tr><th>Benutzername</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>@for(account of items;track account.id){<tr><td>{{account.username}}</td><td>{{account.email}}</td><td>{{account.roles.join(', ')}}</td><td>{{account.unlocked?'Aktiv':'Gesperrt'}}</td><td><button (click)="openProfile(account)">Bearbeiten</button><button [disabled]="account.username===user.username" (click)="lock(account)">{{account.unlocked?'Sperren':'Entsperren'}}</button><button [disabled]="account.username===user.username" (click)="deleteAccount(account)">Löschen</button></td></tr>}</tbody></table>}
+@else if (page === 'accounts') {
+  <button type="button" (click)="createAccount('CUSTOMER')">Kunde anlegen</button>
+  <button type="button" (click)="createAccount('EMPLOYEE')">Mitarbeiter anlegen</button>
+  <button type="button" (click)="createAccount('ADMIN')">Administrator anlegen</button>
+  <table>
+    <thead><tr><th>Benutzername</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Aktionen</th></tr></thead>
+    <tbody>
+      @for (account of items; track account.id) {
+        <tr>
+          <td>{{account.username}}</td><td>{{account.email}}</td><td>{{account.roles.join(', ')}}</td>
+          <td>{{account.unlocked ? 'Aktiv' : 'Gesperrt'}}</td>
+          <td>
+            <button type="button" (click)="openProfile(account)">Bearbeiten</button>
+            <button type="button" [disabled]="account.username === user.username" (click)="lock(account)">
+              {{account.unlocked ? 'Sperren' : 'Entsperren'}}
+            </button>
+            <button type="button" [disabled]="account.username === user.username" (click)="deleteAccount(account)">Löschen</button>
+            <button type="button" [disabled]="!account.unlocked || account.activationPending || passwordDeliveryPending"
+                    (click)="sendGeneratedPassword(account)">Kennwort erstellen</button>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
 @else if(page==='imprint'){
   <section class="legal-copy">
     <p><strong>Demo-Muster für die lokale Entwicklungsumgebung</strong></p>
@@ -441,6 +465,7 @@ class App {
  private loginRequest?: import('rxjs').Subscription;
  private accountProfileRequest?: import('rxjs').Subscription;
  profileSaving = false;
+ passwordDeliveryPending = false;
  private passwordResetToken = '';
  activationToken = '';
  private expiryTimer?: number;
@@ -1223,6 +1248,38 @@ class App {
        },
        error: () => {
          if (this.page === origin && this.user === currentUser) this.error = 'Profil konnte nicht geladen werden.';
+       }
+     });
+ }
+
+ sendGeneratedPassword(account: AccountRow): void {
+   if (!this.admin || this.passwordDeliveryPending || !account.unlocked || account.activationPending) return;
+   const currentUser = this.user;
+   const ownAccount = account.username === currentUser.username;
+   const prompt = `Ein neues Kennwort für ${account.username} erstellen und per E-Mail senden? ` +
+     (ownAccount ? 'Du wirst danach abgemeldet.' : 'Bisherige Sitzungen dieses Kontos werden beendet.');
+   if (!confirm(prompt)) return;
+   this.error = '';
+   this.message = '';
+   this.passwordDeliveryPending = true;
+   this.http.post(`/api/admin/accounts/${account.id}/generated-password`, {})
+     .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.passwordDeliveryPending = false))
+     .subscribe({
+       next: () => {
+         if (this.user !== currentUser) return;
+         if (ownAccount) {
+           this.endSession(false);
+           this.page = 'login';
+           this.message = 'Das neue Kennwort wurde per E-Mail gesendet. Bitte melde dich erneut an.';
+         } else {
+           this.message = 'Das neue Kennwort wurde an die gespeicherte E-Mail-Adresse gesendet.';
+         }
+       },
+       error: response => {
+         if (this.user !== currentUser) return;
+         this.error = response.status === 409
+           ? 'Das Konto muss aktiv sein und eine gültige E-Mail-Adresse haben.'
+           : 'Das neue Kennwort konnte nicht gesendet werden.';
        }
      });
  }
