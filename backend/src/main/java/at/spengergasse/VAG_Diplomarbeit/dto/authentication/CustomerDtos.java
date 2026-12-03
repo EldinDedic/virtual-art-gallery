@@ -27,6 +27,9 @@ import java.time.LocalDate;
 public class CustomerDtos {
 
     public interface AdminCustomerCreation {}
+    public interface AccountEdit {}
+    public interface EmployeeAccountEdit extends AccountEdit {}
+    public interface CustomerAccountEdit extends EmployeeAccountEdit {}
 
     @NotBlank
     @Pattern(regexp = "(?sU).*\\S.*")
@@ -104,16 +107,27 @@ public class CustomerDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ProfileDto {
+        @RequiredText(groups = AccountEdit.class)
         private String email;
+        @RequiredText(groups = AccountEdit.class)
         private String username;
+        @RequiredText(groups = EmployeeAccountEdit.class)
         private String firstname;
+        @RequiredText(groups = EmployeeAccountEdit.class)
         private String lastname;
+        @NotNull(groups = CustomerAccountEdit.class)
         private LocalDate birthdate;
+        @RequiredText(groups = EmployeeAccountEdit.class)
         private String phoneNumber;
+        @RequiredText(groups = CustomerAccountEdit.class)
         private String street;
+        @RequiredText(groups = CustomerAccountEdit.class)
         private String houseNumber;
+        @NotNull(groups = CustomerAccountEdit.class)
         private Integer zipCode;
+        @RequiredText(groups = CustomerAccountEdit.class)
         private String city;
+        @RequiredText(groups = CustomerAccountEdit.class)
         private String country;
         private String registrationNumber;
     }

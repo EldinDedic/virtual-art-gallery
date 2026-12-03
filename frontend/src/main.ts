@@ -123,6 +123,7 @@ template:`
 @else if(page==='register'||page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){
 <form #editor="ngForm" (ngSubmit)="save()">
   @for (field of fields; track field.key) {
+    @let missing = editingAccount && editor.submitted && accountFieldIsMissing(field.key);
     <label>{{field.label}}
       @if (field.key === 'artistId') {
         <select name="artistId" [(ngModel)]="draft.artistId" required>
@@ -147,7 +148,10 @@ template:`
         <input [name]="field.key" [(ngModel)]="draft[field.key]"
           [type]="field.type === 'currency' ? 'text' : field.type || 'text'"
           [attr.inputmode]="field.type === 'currency' ? 'decimal' : null"
-          [required]="!!field.required" [attr.maxlength]="field.maxLength ?? null">
+          [required]="editingAccount || !!field.required" [attr.maxlength]="field.maxLength ?? null"
+          [class.account-edit-field-missing]="missing"
+          [attr.aria-invalid]="missing ? 'true' : null"
+          [attr.aria-describedby]="missing ? 'account-edit-required-message' : null">
       }
     </label>
     @if (page === 'edit' && kind === 'artists' && admin && field.key === 'email') {
@@ -175,8 +179,11 @@ template:`
      Ich akzeptiere die <a href="#/terms" target="_blank" rel="noopener">Nutzungsbedingungen der Demo</a> und habe den <a href="#/privacy" target="_blank" rel="noopener">Datenschutzhinweis der Demo</a> gelesen.
    </label>
  }
-  <button [disabled]="editor.invalid || busy || (page === 'profile' && profileSaving)">{{page==='register'?'Registrieren':'Speichern'}}</button>
+  <button [disabled]="(!editingAccount && editor.invalid) || busy || (page === 'profile' && profileSaving)">{{page==='register'?'Registrieren':'Speichern'}}</button>
   <button type="button" [disabled]="page === 'profile' && profileSaving" (click)="cancelEditor()">Abbrechen</button>
+  @if (editingAccount && editor.submitted && hasMissingAccountFields) {
+    <p id="account-edit-required-message" class="account-edit-required-message" role="alert">Bitte füllen Sie alle Pflichtfelder aus.</p>
+  }
  @if (page === 'register' && guestSelection.length) {
    <p>Bereits registriert? <a href="#/login" (click)="$event.preventDefault(); page='login'">Jetzt anmelden</a></p>
  }
@@ -1209,9 +1216,7 @@ class App {
          this.fields = [{key:'email', label:'E-Mail', type:'email', required:true, maxLength:256}];
          if (account) this.fields.unshift({key:'username', label:'Benutzername', required:true, maxLength:256});
          if (personalProfile) {
-           this.fields.push(...this.personalFields()
-             .filter(field => customerProfile || field.key !== 'birthdate')
-             .map(field => account && field.key === 'birthdate' ? {...field, required: false} : field));
+           this.fields.push(...this.personalFields().filter(field => customerProfile || field.key !== 'birthdate'));
          }
          if (customerProfile) this.fields.push({key:'street', label:'Straße'}, {key:'houseNumber', label:'Hausnummer'},
            {key:'zipCode', label:'Postleitzahl', type:'number'}, {key:'city', label:'Ort'}, {key:'country', label:'Land'});
@@ -1222,8 +1227,21 @@ class App {
      });
  }
 
+ get editingAccount(): boolean {
+   return this.page === 'profile' && this.accountId !== null;
+ }
+
+ accountFieldIsMissing(key: string): boolean {
+   const value = this.draft[key];
+   return value == null || (typeof value === 'string' && value.trim().length === 0);
+ }
+
+ get hasMissingAccountFields(): boolean {
+   return this.fields.some(field => this.accountFieldIsMissing(field.key));
+ }
+
  private saveProfile(): void {
-   if (this.profileSaving) return;
+   if (this.profileSaving || (this.editingAccount && this.hasMissingAccountFields)) return;
    const id = this.accountId;
    const currentUser = this.user;
    const draft = this.draft;

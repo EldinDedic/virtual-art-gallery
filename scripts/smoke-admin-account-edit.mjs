@@ -12,7 +12,7 @@ const accounts = [
     username: 'test-customer', email: 'customer@example.test', firstname: 'Test', lastname: 'Customer'
   }},
   {id: 2, roles: ['EMPLOYEE'], unlocked: true, profile: {
-    username: 'test-employee', email: 'employee@example.test', firstname: 'Test', lastname: 'Employee'
+    username: 'test-employee', email: 'employee@example.test', firstname: 'Test', lastname: 'Employee', phoneNumber: '123'
   }},
   {id: 3, roles: ['ADMIN'], unlocked: true, profile: {
     username: 'test-other-admin', email: 'other-admin@example.test'
@@ -83,13 +83,18 @@ try {
   const editHeading = page.getByRole('heading', {name: 'Konto bearbeiten', exact: true});
   const rows = page.locator('main tbody tr');
   const row = name => rows.filter({has: page.getByText(name, {exact: true})});
-  const field = label => page.locator('main form').getByLabel(label, {exact: true});
-  const save = page.getByRole('button', {name: 'Speichern', exact: true});
-  const cancel = page.getByRole('button', {name: 'Abbrechen', exact: true});
+  const form = page.locator('main form');
+  const field = label => form.getByLabel(label, {exact: true});
+  const save = form.getByRole('button', {name: 'Speichern', exact: true});
+  const cancel = form.getByRole('button', {name: 'Abbrechen', exact: true});
+  const requiredMessage = form.getByText('Bitte füllen Sie alle Pflichtfelder aus.', {exact: true});
+  const redFields = form.locator('input[aria-invalid="true"]');
   async function edit(name) {
     await row(name).getByRole('button', {name: 'Bearbeiten', exact: true}).click();
     await editHeading.waitFor();
     assert.equal(await field('Benutzername').inputValue(), name);
+    assert.equal(await requiredMessage.count(), 0);
+    assert.equal(await redFields.count(), 0);
   }
   async function expectList(name, expectedReads) {
     await page.waitForURL('**/#/accounts');
@@ -118,6 +123,39 @@ try {
     assert.equal(writes.length, writesBefore);
 
     await edit(before);
+    const completion = account.roles.includes('CUSTOMER') ? {
+      Geburtsdatum: '1990-01-01', Telefon: '+431234567', Straße: 'Teststraße',
+      Hausnummer: '1', Postleitzahl: '1010', Ort: 'Wien', Land: 'Österreich'
+    } : account.roles.includes('EMPLOYEE') ? {Telefon: '123'} : {};
+    assert.equal(await form.locator('input[required]').count(), account.roles.includes('CUSTOMER') ? 11
+      : account.roles.includes('EMPLOYEE') ? 5 : 2);
+    await field('Benutzername').clear();
+    if ('Telefon' in completion) await field('Telefon').fill(' \u00a0 ');
+    assert.equal(await save.isEnabled(), true);
+    assert.equal(await requiredMessage.count(), 0);
+    await save.click();
+    await requiredMessage.waitFor();
+    assert.equal(writes.length, writesBefore);
+    assert.equal(listReads, readsBefore + 1);
+    assert.equal(await field('E-Mail').inputValue(), account.profile.email);
+    assert.equal(await requiredMessage.evaluate(element => getComputedStyle(element).color), 'rgb(183, 28, 28)');
+    assert.equal(await requiredMessage.evaluate(element => element.previousElementSibling.textContent.trim()), 'Abbrechen');
+    assert.equal(await redFields.count(), 1 + Object.keys(completion).length);
+    for (const label of ['Benutzername', ...Object.keys(completion)]) {
+      assert.equal(await field(label).getAttribute('aria-invalid'), 'true');
+      assert.equal(await field(label).evaluate(input => getComputedStyle(input).borderTopColor), 'rgb(198, 40, 40)');
+    }
+
+    await field('Benutzername').fill(before);
+    assert.equal(await field('Benutzername').getAttribute('aria-invalid'), null);
+    for (const [label, value] of Object.entries(completion)) {
+      assert.equal(await requiredMessage.isVisible(), true);
+      await field(label).fill(value);
+      assert.equal(await field(label).getAttribute('aria-invalid'), null);
+    }
+    assert.equal(await redFields.count(), 0);
+    assert.equal(await requiredMessage.count(), 0);
+
     if (index === 0) {
       await field('Benutzername').fill('taken');
       await save.click();
@@ -134,7 +172,7 @@ try {
   }
   assert.equal(await page.evaluate(() => sessionStorage.getItem('vag-token')), expectedToken);
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: Kontenliste nach Speichern und Abbrechen für alle Rollen, Fehlerversuch und eigene Umbenennung geprüft.');
+  console.log('Edge: Pflichtfelder, rote Rahmen, Sammelmeldung und Rücksprung zur Kontenliste für alle Rollen geprüft.');
 } finally {
   await browser.close();
 }

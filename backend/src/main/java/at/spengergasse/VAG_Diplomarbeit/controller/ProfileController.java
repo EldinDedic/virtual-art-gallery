@@ -64,8 +64,12 @@ public class ProfileController {
                                       @RequestBody CustomerDtos.ProfileDto dto) {
    var account = accountRepository.findLockedById(id)
        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-   String username = dto.getUsername() == null ? account.getUsername() : dto.getUsername().trim();
-   if (username.isBlank() || username.length() > 256) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+   Class<?> validationGroup = editValidationGroup(account);
+   if (!validator.validate(dto, validationGroup).isEmpty()) {
+     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bitte füllen Sie alle Pflichtfelder aus.");
+   }
+   String username = dto.getUsername().trim();
+   if (username.length() > 256) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
    boolean renamed = !account.getUsername().equals(username);
    boolean renamedOwnAccount = renamed && account.getUsername().equals(authentication.getName());
    try {
@@ -85,6 +89,13 @@ public class ProfileController {
      throw new ResponseStatusException(HttpStatus.CONFLICT, "Benutzername oder E-Mail-Adresse ist bereits vergeben.");
    }
  }
+
+ private Class<?> editValidationGroup(User account) {
+   if (account.getRoles().contains(Role.CUSTOMER)) return CustomerDtos.CustomerAccountEdit.class;
+   if (account.getRoles().contains(Role.EMPLOYEE)) return CustomerDtos.EmployeeAccountEdit.class;
+   return CustomerDtos.AccountEdit.class;
+ }
+
  @PostMapping("/api/admin/accounts/{id}/lock") @Transactional void lock(Authentication a,@PathVariable Long id){var u=accountRepository.findLockedById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));if(u.getId().equals(user(a).getId()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);if(u.getActivationTokenHash()!=null)throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Konto steht die E-Mail-Bestätigung aus.");u.setUnlocked(!u.isUnlocked());u.setResetTokenHash(null);u.setResetExpiresAt(null);users.update(u);sessions.revokeAll(id);}
  @PostMapping("/api/admin/accounts") @Transactional void createAccount(@RequestParam Role role,@RequestBody CustomerDtos.RegistrationDto dto)throws Exception{
  if (role == Role.CUSTOMER && !validator.validate(dto, CustomerDtos.AdminCustomerCreation.class).isEmpty()) {

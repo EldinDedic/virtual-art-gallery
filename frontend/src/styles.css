@@ -130,6 +130,8 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
 .legal-copy { max-width: 46rem; margin: 0 auto; line-height: 1.55; }
 .privacy-confirmation { display: block; margin: 1rem 0; }
 .privacy-confirmation input { display: inline; width: auto; margin: 0 .35rem 0 0; }
+.account-edit-field-missing { border-color: #c62828; }
+.account-edit-required-message { color: #b71c1c; margin: 12px 0 0; }
 footer > a { margin-inline-start: .75rem; }
 
 .entry-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }

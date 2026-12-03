@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -139,7 +140,7 @@ class AccountIntegrationTests {
      users.update(account);
      customerService.add("Test", "Customer", null, null, null, account);
 
-     var profile = json.createObjectNode().put("email", account.getEmail())
+     var profile = json.createObjectNode().put("username", account.getUsername()).put("email", account.getEmail())
              .put("firstname", "Updated").put("lastname", "Customer");
      String endpoint = "/api/admin/accounts/" + account.getId();
      mvc.perform(put(endpoint).with(user("fixture-employee").roles("EMPLOYEE"))
@@ -149,10 +150,13 @@ class AccountIntegrationTests {
              .andExpect(status().isOk()).andExpect(jsonPath("$.firstname").value("Test"));
      mvc.perform(put(endpoint).with(user("fixture-admin").roles("ADMIN"))
                      .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
-             .andExpect(status().isOk()).andExpect(jsonPath("$.firstname").value("Updated"));
-     assertThat(customers.findByUserId(account.getId()).orElseThrow().getAddress()).isNull();
+             .andExpect(status().isBadRequest());
+     var incompleteCustomer = customers.findByUserId(account.getId()).orElseThrow();
+     assertThat(incompleteCustomer.getFirstname()).isEqualTo("Test");
+     assertThat(incompleteCustomer.getAddress()).isNull();
 
-     profile.put("street", "Teststraße").put("houseNumber", "1")
+     profile.put("birthdate", "1990-01-01").put("phoneNumber", "+431234567")
+             .put("street", "Teststraße").put("houseNumber", "1")
              .put("zipCode", 1010).put("city", "Wien").put("country", "Österreich");
      mvc.perform(put(endpoint).with(user("fixture-admin").roles("ADMIN"))
                      .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
@@ -160,6 +164,40 @@ class AccountIntegrationTests {
      assertThat(customers.findByUserId(account.getId()).orElseThrow().getAddress().getZipCode()).isEqualTo(1010);
      assertThat(account.isUnlocked()).isFalse();
      assertThat(account.getActivationTokenHash()).isNotNull();
+ }
+
+ @ParameterizedTest
+ @ValueSource(strings = {"ADMIN", "EMPLOYEE", "CUSTOMER"})
+ void adminCannotSaveAnAccountIfAnyFieldOfItsRoleIsMissing(String roleName) throws Exception {
+     var role = Role.valueOf(roleName);
+     var account = users.add("edit-required-" + roleName, UUID.randomUUID().toString(),
+             "edit-required-" + roleName + "@example.test", Set.of(role));
+     if (role == Role.EMPLOYEE) {
+         employees.add(account, "Test", "Employee", "123");
+     } else if (role == Role.CUSTOMER) {
+         customerService.add("Test", "Customer", null, null, null, account);
+     }
+     var requiredFields = switch (role) {
+         case ADMIN -> List.of("username", "email");
+         case EMPLOYEE -> List.of("username", "email", "firstname", "lastname", "phoneNumber");
+         case CUSTOMER -> List.of("username", "email", "firstname", "lastname", "phoneNumber",
+                 "birthdate", "street", "houseNumber", "zipCode", "city", "country");
+     };
+     var complete = validAdminCustomer().put("username", "updated-" + roleName).put("email", account.getEmail())
+             .retain(requiredFields);
+     String endpoint = "/api/admin/accounts/" + account.getId();
+     for (String requiredField : requiredFields) {
+         var incomplete = complete.deepCopy();
+         incomplete.remove(requiredField);
+         mvc.perform(put(endpoint).with(user("fixture-admin").roles("ADMIN"))
+                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(incomplete)))
+                 .andExpect(status().isBadRequest());
+     }
+     var blankField = role == Role.ADMIN ? "username" : "phoneNumber";
+     mvc.perform(put(endpoint).with(user("fixture-admin").roles("ADMIN"))
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(complete.deepCopy().put(blankField, " \u00a0 "))))
+             .andExpect(status().isBadRequest());
+     assertThat(users.getUserByUsername("updated-" + roleName)).isEmpty();
  }
 
  @ParameterizedTest
