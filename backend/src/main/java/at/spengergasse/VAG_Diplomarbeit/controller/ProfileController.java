@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Pageable;
 import jakarta.transaction.Transactional;
+import jakarta.validation.Validator;
 import java.util.Map;
 @RestController @RequiredArgsConstructor
 public class ProfileController {
@@ -17,6 +18,7 @@ public class ProfileController {
  private final LoginSessionService sessions;
  private final at.spengergasse.VAG_Diplomarbeit.repository.authentication.UserRepository accountRepository;
  private final PasswordResetService resets;
+ private final Validator validator;
  private User user(Authentication a){return users.getUserByUsername(a.getName()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));}
  @GetMapping("/api/profile") Object profile(Authentication a){return profile(user(a));}
  private Object profile(User u){
@@ -43,6 +45,9 @@ public class ProfileController {
  @PutMapping("/api/admin/accounts/{id}") @Transactional Object accountUpdate(@PathVariable Long id,@RequestBody CustomerDtos.ProfileDto dto){var u=accountRepository.findLockedById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));if(dto.getUsername()!=null&&!dto.getUsername().isBlank()){var existing=users.getUserByUsername(dto.getUsername());if(existing.isPresent()&&!existing.get().getId().equals(id))throw new ResponseStatusException(HttpStatus.CONFLICT);u.setUsername(dto.getUsername());}save(u,dto);return profile(u);}
  @PostMapping("/api/admin/accounts/{id}/lock") @Transactional void lock(Authentication a,@PathVariable Long id){var u=accountRepository.findLockedById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));if(u.getId().equals(user(a).getId()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);if(u.getActivationTokenHash()!=null)throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Konto steht die E-Mail-Bestätigung aus.");u.setUnlocked(!u.isUnlocked());u.setResetTokenHash(null);u.setResetExpiresAt(null);users.update(u);sessions.revokeAll(id);}
  @PostMapping("/api/admin/accounts") @Transactional void createAccount(@RequestParam Role role,@RequestBody CustomerDtos.RegistrationDto dto)throws Exception{
+ if (role == Role.CUSTOMER && !validator.validate(dto, CustomerDtos.AdminCustomerCreation.class).isEmpty()) {
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bitte prüfen Sie die Pflichtfelder und deren Format.");
+ }
  if(dto.getUsername()==null||dto.getUsername().isBlank()||dto.getEmail()==null||!at.spengergasse.VAG_Diplomarbeit.security.InputValidation.isEmailValid(dto.getEmail())||users.getUserByUsername(dto.getUsername()).isPresent()||users.getUserByEmail(dto.getEmail()).isPresent())throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
  String password=at.spengergasse.VAG_Diplomarbeit.security.PasswordGenerator.generatePassword();var u=users.add(dto.getUsername(),password,dto.getEmail(),java.util.Set.of(role));
  if(role==Role.EMPLOYEE){

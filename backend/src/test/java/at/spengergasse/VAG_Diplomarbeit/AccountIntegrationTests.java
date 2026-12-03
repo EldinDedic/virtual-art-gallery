@@ -1,5 +1,8 @@
 package at.spengergasse.VAG_Diplomarbeit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -12,14 +15,18 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import at.spengergasse.VAG_Diplomarbeit.service.mails.MailService;
 import at.spengergasse.VAG_Diplomarbeit.service.authentication.*;
 import at.spengergasse.VAG_Diplomarbeit.domain.authentication.*;
+import at.spengergasse.VAG_Diplomarbeit.repository.AddressRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
 import org.springframework.http.MediaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @SpringBootTest(properties="vag.demo-data=false") @AutoConfigureMockMvc @Transactional
 @RecordApplicationEvents
@@ -27,7 +34,100 @@ class AccountIntegrationTests {
  @Autowired MockMvc mvc; @Autowired UserService users; @Autowired EmployeeService employees;
  @Autowired ApplicationEvents events;
  @Autowired ObjectMapper json;
+ @Autowired AddressRepository addresses;
+ @Autowired CustomerRepository customers;
  @MockBean MailService mail;
+
+ @ParameterizedTest
+ @ValueSource(strings = {"username", "email", "firstname", "lastname", "birthdate", "phoneNumber",
+         "street", "houseNumber", "zipCode", "city", "country"})
+ void adminCannotCreateCustomerWithAnyRequiredFieldMissing(String missingField) throws Exception {
+     var customer = validAdminCustomer();
+     customer.remove(missingField);
+     expectAdminCustomerRejected(customer);
+ }
+
+ @Test void adminCannotCreateCustomerWithEmptyOrPartialPayload() throws Exception {
+     expectAdminCustomerRejected(json.createObjectNode());
+     expectAdminCustomerRejected(json.createObjectNode()
+             .put("username", "admin-create-customer-fixture")
+             .put("email", "admin-create-customer@example.test"));
+ }
+
+ @ParameterizedTest
+ @CsvSource({"phoneNumber, '   '", "street, '\u00a0\u00a0'", "email, 'not-an-email'",
+         "birthdate, '2999-01-01'", "birthdate, '2000-02-30'", "phoneNumber, 'abc'", "zipCode, '0'"})
+ void adminCannotCreateCustomerWithBlankOrInvalidValues(String field, String value) throws Exception {
+     expectAdminCustomerRejected(validAdminCustomer().put(field, value));
+ }
+
+ @Test void onlyAdminCanCreateACompleteCustomer() throws Exception {
+     var customer = validAdminCustomer();
+     for (String role : Set.of("CUSTOMER", "EMPLOYEE")) {
+         mvc.perform(post("/api/admin/accounts").param("role", "CUSTOMER")
+                         .with(user("fixture-" + role).roles(role))
+                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(customer)))
+                 .andExpect(status().isForbidden());
+     }
+     mvc.perform(post("/api/admin/accounts").param("role", "CUSTOMER")
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(customer)))
+             .andExpect(status().isUnauthorized());
+     assertThat(users.getUserByUsername(customer.get("username").asText())).isEmpty();
+     assertThat(events.stream(PasswordResetService.ResetMail.class)).isEmpty();
+
+     mvc.perform(post("/api/admin/accounts").param("role", "CUSTOMER")
+                     .with(user("fixture-admin").roles("ADMIN"))
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(customer)))
+             .andExpect(status().isOk());
+
+     var account = users.getUserByUsername(customer.get("username").asText()).orElseThrow();
+     assertThat(account.getRoles()).containsExactly(Role.CUSTOMER);
+     var profile = customers.findByUserId(account.getId()).orElseThrow();
+     assertThat(profile.getPhoneNumber()).isEqualTo(customer.get("phoneNumber").asText());
+     assertThat(profile.getAddress().getZipCode()).isEqualTo(customer.get("zipCode").asInt());
+     assertThat(events.stream(PasswordResetService.ResetMail.class)).hasSize(1);
+ }
+
+ @Test void adminCreationDoesNotRequireCustomerFieldsForAdminOrEmployee() throws Exception {
+     for (String role : Set.of("ADMIN", "EMPLOYEE")) {
+         String username = "admin-create-" + role.toLowerCase(java.util.Locale.ROOT);
+         var account = json.createObjectNode()
+                 .put("username", username).put("email", username + "@example.test");
+         if (role.equals("EMPLOYEE")) {
+             account.put("firstname", "Test").put("lastname", "Employee");
+         }
+         mvc.perform(post("/api/admin/accounts").param("role", role)
+                         .with(user("fixture-admin").roles("ADMIN"))
+                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(account)))
+                 .andExpect(status().isOk());
+         assertThat(users.getUserByUsername(username).orElseThrow().getRoles()).containsExactly(Role.valueOf(role));
+     }
+ }
+
+ private ObjectNode validAdminCustomer() {
+     return json.createObjectNode()
+             .put("username", "admin-create-customer-fixture")
+             .put("email", "admin-create-customer@example.test")
+             .put("firstname", "Test").put("lastname", "Customer")
+             .put("birthdate", "2000-02-29").put("phoneNumber", "+431234567")
+             .put("street", "Teststraße").put("houseNumber", "1a")
+             .put("zipCode", 1010).put("city", "Wien").put("country", "Österreich");
+ }
+
+ private void expectAdminCustomerRejected(ObjectNode payload) throws Exception {
+     long customerCount = customers.count();
+     long addressCount = addresses.count();
+     mvc.perform(post("/api/admin/accounts").param("role", "CUSTOMER")
+                     .with(user("fixture-admin").roles("ADMIN"))
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload)))
+             .andExpect(status().isBadRequest());
+     assertThat(users.getUserByEmail("admin-create-customer@example.test")).isEmpty();
+     assertThat(users.getUserByUsername("admin-create-customer-fixture")).isEmpty();
+     assertThat(customers.count()).isEqualTo(customerCount);
+     assertThat(addresses.count()).isEqualTo(addressCount);
+     assertThat(events.stream(PasswordResetService.ResetMail.class)).isEmpty();
+ }
+
  @Test void adminPasswordChangeRevokesTheOldTokenAndRequiresTheNewPassword() throws Exception {
      String name = "password-change-admin-fixture";
      String oldPassword = UUID.randomUUID().toString();
