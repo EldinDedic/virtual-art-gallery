@@ -20,6 +20,7 @@ import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerReposi
 import org.springframework.http.MediaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -36,6 +37,7 @@ class AccountIntegrationTests {
  @Autowired ObjectMapper json;
  @Autowired AddressRepository addresses;
  @Autowired CustomerRepository customers;
+ @Autowired CustomerService customerService;
  @MockBean MailService mail;
 
  @ParameterizedTest
@@ -126,6 +128,80 @@ class AccountIntegrationTests {
      assertThat(customers.count()).isEqualTo(customerCount);
      assertThat(addresses.count()).isEqualTo(addressCount);
      assertThat(events.stream(PasswordResetService.ResetMail.class)).isEmpty();
+ }
+
+ @Test void adminCanEditAnUnconfirmedCustomerWithoutAnAddress() throws Exception {
+     var account = users.add("edit-customer-fixture", UUID.randomUUID().toString(),
+             "edit-customer@example.test", Set.of(Role.CUSTOMER));
+     account.setUnlocked(false);
+     account.setActivationTokenHash("a".repeat(64));
+     account.setActivationExpiresAt(Instant.now().plusSeconds(3600));
+     users.update(account);
+     customerService.add("Test", "Customer", null, null, null, account);
+
+     var profile = json.createObjectNode().put("email", account.getEmail())
+             .put("firstname", "Updated").put("lastname", "Customer");
+     String endpoint = "/api/admin/accounts/" + account.getId();
+     mvc.perform(put(endpoint).with(user("fixture-employee").roles("EMPLOYEE"))
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
+             .andExpect(status().isForbidden());
+     mvc.perform(get(endpoint).with(user("fixture-admin").roles("ADMIN")))
+             .andExpect(status().isOk()).andExpect(jsonPath("$.firstname").value("Test"));
+     mvc.perform(put(endpoint).with(user("fixture-admin").roles("ADMIN"))
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
+             .andExpect(status().isOk()).andExpect(jsonPath("$.firstname").value("Updated"));
+     assertThat(customers.findByUserId(account.getId()).orElseThrow().getAddress()).isNull();
+
+     profile.put("street", "Teststraße").put("houseNumber", "1")
+             .put("zipCode", 1010).put("city", "Wien").put("country", "Österreich");
+     mvc.perform(put(endpoint).with(user("fixture-admin").roles("ADMIN"))
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
+             .andExpect(status().isOk()).andExpect(jsonPath("$.city").value("Wien"));
+     assertThat(customers.findByUserId(account.getId()).orElseThrow().getAddress().getZipCode()).isEqualTo(1010);
+     assertThat(account.isUnlocked()).isFalse();
+     assertThat(account.getActivationTokenHash()).isNotNull();
+ }
+
+ @ParameterizedTest
+ @ValueSource(strings = {"ADMIN", "EMPLOYEE"})
+ void adminCanEditOtherAccountsAndReadTheUpdatedNameInTheList(String role) throws Exception {
+     var account = users.add("edit-" + role, UUID.randomUUID().toString(),
+             "edit-" + role + "@example.test", Set.of(Role.valueOf(role)));
+     var profile = json.createObjectNode().put("username", "updated-" + role).put("email", account.getEmail());
+     if (role.equals("EMPLOYEE")) {
+         employees.add(account, "Test", "Employee", "123");
+         profile.put("firstname", "Updated").put("lastname", "Employee").put("phoneNumber", "456");
+     }
+     mvc.perform(put("/api/admin/accounts/" + account.getId()).with(user("fixture-admin").roles("ADMIN"))
+                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
+             .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("updated-" + role))
+             .andExpect(header().doesNotExist("X-VAG-Session-Token"));
+     mvc.perform(get("/api/admin/accounts").with(user("fixture-admin").roles("ADMIN")))
+             .andExpect(status().isOk()).andExpect(jsonPath("$[*].username").value(org.hamcrest.Matchers.hasItem("updated-" + role)));
+ }
+
+ @Test void adminCanStillOpenTheAccountsListAfterRenamingTheirOwnLogin() throws Exception {
+     String password = UUID.randomUUID().toString();
+     var account = users.add("self-rename-fixture", password, "self-rename@example.test", Set.of(Role.ADMIN));
+     var login = json.createObjectNode().put("username", account.getUsername()).put("password", password);
+     var session = mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON)
+                     .content(json.writeValueAsString(login)))
+             .andExpect(status().isOk()).andReturn();
+     String previousToken = json.readTree(session.getResponse().getContentAsString()).get("token").asText();
+     var profile = json.createObjectNode().put("username", "renamed-admin-fixture").put("email", account.getEmail());
+     var updated = mvc.perform(put("/api/admin/accounts/" + account.getId())
+                     .header("Authorization", "Bearer " + previousToken).contentType(MediaType.APPLICATION_JSON)
+                     .content(json.writeValueAsString(profile)))
+             .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("renamed-admin-fixture"))
+             .andExpect(header().string("Cache-Control", "no-store"))
+             .andExpect(header().exists("X-VAG-Session-Token")).andReturn();
+
+     mvc.perform(get("/api/admin/accounts").header("Authorization", "Bearer " + previousToken))
+             .andExpect(status().isUnauthorized());
+     mvc.perform(get("/api/admin/accounts").header("Authorization", "Bearer "
+                     + updated.getResponse().getHeader("X-VAG-Session-Token")))
+             .andExpect(status().isOk())
+             .andExpect(jsonPath("$[*].username").value(org.hamcrest.Matchers.hasItem("renamed-admin-fixture")));
  }
 
  @Test void adminPasswordChangeRevokesTheOldTokenAndRequiresTheNewPassword() throws Exception {

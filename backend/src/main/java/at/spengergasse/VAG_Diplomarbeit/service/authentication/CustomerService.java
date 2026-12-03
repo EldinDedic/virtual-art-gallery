@@ -168,11 +168,16 @@ public class CustomerService {
                     foundCustomer.setPhoneNumber(customerProfileDto.getPhoneNumber());
                     foundCustomer.setBirthdate(customerProfileDto.getBirthdate());
 
-                    Customer updatedCustomer = customerRepository.save(foundCustomer);
-
-                    updateAddress(customerProfileDto);
-
-                    return updatedCustomer;
+                    if (foundCustomer.getAddress() != null) {
+                        updateAddress(customerProfileDto);
+                    } else if (customerProfileDto.getStreet() != null || customerProfileDto.getHouseNumber() != null
+                            || customerProfileDto.getZipCode() != null || customerProfileDto.getCity() != null
+                            || customerProfileDto.getCountry() != null) {
+                        foundCustomer.setAddress(addressService.add(customerProfileDto.getStreet(),
+                                customerProfileDto.getHouseNumber(), customerProfileDto.getZipCode(),
+                                customerProfileDto.getCity(), customerProfileDto.getCountry()));
+                    }
+                    return customerRepository.save(foundCustomer);
                 }).orElseThrow(() -> new EntityNotFoundException("Customer not found"));
     }
 }

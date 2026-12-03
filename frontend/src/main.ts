@@ -78,6 +78,13 @@ interface GalleryArtist {
   imageEntity?: GalleryImage | null;
 }
 
+interface AccountRow {
+  id: number;
+  username: string;
+  roles: string[];
+  unlocked: boolean;
+}
+
 @Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
@@ -87,7 +94,7 @@ template:`
   <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount"
                        (refreshGallery)="load('artworks')" (signOut)="logout($event)" />
 </header>
-<main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?'Mein Profil':page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
+<main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? 'Mein Profil' : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
 @if (page === 'home') {
   <div class="entry-actions">
@@ -167,7 +174,9 @@ template:`
      <input type="checkbox" name="privacyAcknowledged" [(ngModel)]="draft.privacyAcknowledged" required>
      Ich akzeptiere die <a href="#/terms" target="_blank" rel="noopener">Nutzungsbedingungen der Demo</a> und habe den <a href="#/privacy" target="_blank" rel="noopener">Datenschutzhinweis der Demo</a> gelesen.
    </label>
- }<button [disabled]="editor.invalid || busy">{{page==='register'?'Registrieren':'Speichern'}}</button> <button type="button" (click)="load(kind)">Abbrechen</button>
+ }
+  <button [disabled]="editor.invalid || busy || (page === 'profile' && profileSaving)">{{page==='register'?'Registrieren':'Speichern'}}</button>
+  <button type="button" [disabled]="page === 'profile' && profileSaving" (click)="cancelEditor()">Abbrechen</button>
  @if (page === 'register' && guestSelection.length) {
    <p>Bereits registriert? <a href="#/login" (click)="$event.preventDefault(); page='login'">Jetzt anmelden</a></p>
  }
@@ -424,6 +433,7 @@ class App {
  private listRequest?: import('rxjs').Subscription;
  private loginRequest?: import('rxjs').Subscription;
  private accountProfileRequest?: import('rxjs').Subscription;
+ profileSaving = false;
  private passwordResetToken = '';
  activationToken = '';
  private expiryTimer?: number;
@@ -1180,9 +1190,86 @@ class App {
  });
  }
  selectFile(event:Event){this.file=(event.target as HTMLInputElement).files?.[0]||null;if(this.file&&this.file.size>5*1024*1024){this.error='Das Bild darf maximal 5 MB groß sein.';this.file=null;}}
- openProfile(account?:any){this.accountId=account?.id||null;this.error='';this.accountProfileRequest?.unsubscribe();this.accountProfileRequest = this.http.get<any>(this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:d=>{this.draft=d;this.page='profile';this.fields=[{key:'email',label:'E-Mail',type:'email',required:true}];if(this.accountId)this.fields.unshift({key:'username',label:'Benutzername',required:true});if('firstname' in d)this.fields.push(...this.personalFields().filter(f=>f.key!=='birthdate'||'birthdate' in d));if('street' in d)this.fields.push({key:'street',label:'Straße'},{key:'houseNumber',label:'Hausnummer'},{key:'zipCode',label:'Postleitzahl',type:'number'},{key:'city',label:'Ort'},{key:'country',label:'Land'});},error:()=>this.error='Profil konnte nicht geladen werden.'});}
+ openProfile(account?: AccountRow): void {
+   const origin = this.page;
+   const currentUser = this.user;
+   this.error = '';
+   this.message = '';
+   this.accountProfileRequest?.unsubscribe();
+   const url = account ? `/api/admin/accounts/${account.id}` : '/api/profile';
+   this.accountProfileRequest = this.http.get<Record<string, unknown>>(url)
+     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+       next: profile => {
+         if (this.page !== origin || this.user !== currentUser) return;
+         const customerProfile = account ? account.roles.includes('CUSTOMER') : 'birthdate' in profile;
+         const personalProfile = customerProfile || (account ? account.roles.includes('EMPLOYEE') : 'firstname' in profile);
+         this.accountId = account?.id ?? null;
+         this.draft = profile;
+         this.page = 'profile';
+         this.fields = [{key:'email', label:'E-Mail', type:'email', required:true, maxLength:256}];
+         if (account) this.fields.unshift({key:'username', label:'Benutzername', required:true, maxLength:256});
+         if (personalProfile) {
+           this.fields.push(...this.personalFields()
+             .filter(field => customerProfile || field.key !== 'birthdate')
+             .map(field => account && field.key === 'birthdate' ? {...field, required: false} : field));
+         }
+         if (customerProfile) this.fields.push({key:'street', label:'Straße'}, {key:'houseNumber', label:'Hausnummer'},
+           {key:'zipCode', label:'Postleitzahl', type:'number'}, {key:'city', label:'Ort'}, {key:'country', label:'Land'});
+       },
+       error: () => {
+         if (this.page === origin && this.user === currentUser) this.error = 'Profil konnte nicht geladen werden.';
+       }
+     });
+ }
+
+ private saveProfile(): void {
+   if (this.profileSaving) return;
+   const id = this.accountId;
+   const currentUser = this.user;
+   const draft = this.draft;
+   const url = id === null ? '/api/profile' : `/api/admin/accounts/${id}`;
+   this.profileSaving = true;
+   this.message = '';
+   this.http.put<{username?: string}>(url, draft, {observe: 'response'})
+     .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.profileSaving = false))
+     .subscribe({
+       next: response => {
+         if (this.user !== currentUser) return;
+         const token = response.headers.get('X-VAG-Session-Token');
+         if (token && response.body?.username) {
+           sessionStorage.setItem('vag-token', token);
+           this.user.username = response.body.username;
+           this.recordActivity();
+         }
+         if (this.page !== 'profile' || this.draft !== draft) return;
+         this.message = 'Änderungen gespeichert.';
+         if (id !== null) this.loadAccounts();
+       },
+       error: response => {
+         if (this.user !== currentUser || this.page !== 'profile' || this.draft !== draft) return;
+         this.error = response.status === 409 ? 'Prüfe, ob Benutzername oder E-Mail bereits vergeben sind oder die Kontoaktivierung aussteht.'
+           : 'Änderung fehlgeschlagen. Bitte prüfe deine Angaben.';
+       }
+     });
+ }
+
+ cancelEditor(): void {
+   if (this.page === 'profile' && this.accountId !== null) {
+     this.loadAccounts();
+   } else {
+     this.load(this.kind);
+   }
+ }
+
  openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
- loadAccounts(){this.page='accounts';this.fetch('/api/admin/accounts');}
+ loadAccounts(): void {
+   this.accountProfileRequest?.unsubscribe();
+   this.accountId = null;
+   this.draft = {};
+   this.fields = [];
+   this.page = 'accounts';
+   this.fetch('/api/admin/accounts');
+ }
  lock(account:any){this.http.post('/api/admin/accounts/'+account.id+'/lock',{}).subscribe({next:()=>this.loadAccounts(),error:()=>this.error='Kontostatus konnte nicht geändert werden.'});}
  loadNewsletters(){this.page='newsletters';this.fetch('/api/admin/newsletters');}
  newNewsletter(){this.newsletterPreview=false;this.attachments=[];this.page='newsletter';this.draft={};this.fields=[{key:'titel',label:'Betreff',required:true},{key:'description',label:'Nachricht',required:true}];}
@@ -1229,7 +1316,7 @@ class App {
  openContact(){this.page='contact';this.draft={};this.attachments=[];this.fields=[{key:'email',label:'E-Mail',type:'email',required:true},{key:'message',label:'Nachricht (maximal 800 Zeichen)',required:true}];}
  contactFiles(e:Event){this.attachments=Array.from((e.target as HTMLInputElement).files||[]);}
  openPasswordHelp(view: 'password-help' | 'registration-confirmation' = 'password-help'){this.page=view;this.draft={};this.fields=[{key:'email',label:'Registrierte E-Mail-Adresse',type:'email',required:true}];}
- save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.busy=true;const url=this.accountId?'/api/admin/accounts/'+this.accountId:'/api/profile';this.http.put(url,this.draft).subscribe({next:()=>{this.busy=false;this.message='Änderungen gespeichert.';},error:()=>{this.busy=false;this.error='Änderung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}if(this.page==='register' && String(this.draft.password||'').length<8){this.error='Das Passwort muss mindestens 8 Zeichen enthalten.';return;}if(this.page==='register'&&this.draft.password!==this.confirmation){this.error='Die Passwörter stimmen nicht überein.';return;}this.busy=true;
+ save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.saveProfile();return;}if(this.page==='register' && String(this.draft.password||'').length<8){this.error='Das Passwort muss mindestens 8 Zeichen enthalten.';return;}if(this.page==='register'&&this.draft.password!==this.confirmation){this.error='Die Passwörter stimmen nicht überein.';return;}this.busy=true;
  if(this.page==='register'){this.http.post('/api/public/register',this.draft).subscribe({next:()=>{this.busy=false;this.draft={};this.page='login';this.message='Registrierung gespeichert. Bestätige dein Konto über den Link in der E-Mail.';},error:()=>{this.busy=false;this.error='Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';}});return;}
  const data = new FormData();
  for (const field of this.fields) {
