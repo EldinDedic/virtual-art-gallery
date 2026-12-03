@@ -48,8 +48,7 @@ export class MainNavigationComponent {
   }
 
   protected get cartRoute(): string {
-    if (this.role() === 'customer') return '/checkout';
-    return this.cartCount() > 0 ? '/register' : '/login';
+    return this.role() === 'customer' ? '/checkout' : '/login';
   }
 
   protected activateLink(page: string, event: MouseEvent): void {

@@ -135,6 +135,7 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
 footer > a { margin-inline-start: .75rem; }
 
 .entry-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.login-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .entry-actions a, .entry-actions button {
   padding: .75rem 1.25rem;
   border-radius: 4px;

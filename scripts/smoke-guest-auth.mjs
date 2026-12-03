@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require(process.env.VAG_PLAYWRIGHT_PATH ?? 'playwright');
+const app = new URL(process.argv[2] ?? 'http://127.0.0.1:18086');
+assert.equal(app.protocol, 'http:');
+assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
+
+const artwork = {artworkId: 7, title: 'Vorgemerktes Testwerk', price: 42, rentPrice: 3, availabilityStatus: 'BOTH'};
+const guestCart = [{artworkId: artwork.artworkId, type: 'BUYING'}];
+const customer = {username: 'auth-fixture', roles: [{authority: 'ROLE_CUSTOMER'}], token: 'fixture-session'};
+const registrations = [];
+const browser = await chromium.launch({channel: 'msedge', headless: true});
+
+async function openHome(selection) {
+  const page = await browser.newPage({locale: 'de-AT', viewport: {width: 390, height: 844}});
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error));
+  if (selection.length) {
+    await page.addInitScript(items => localStorage.setItem('vag-guest-cart', JSON.stringify(items)), selection);
+  }
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    switch (new URL(request.url()).pathname) {
+      case '/api/public/register':
+        registrations.push(request.postDataJSON());
+        await route.fulfill({status: 200});
+        break;
+      case '/api/public/login':
+      case '/api/me':
+        await route.fulfill({json: customer});
+        break;
+      case '/api/public/artworks':
+        await route.fulfill({json: [artwork]});
+        break;
+      default:
+        await route.fulfill({json: []});
+    }
+  });
+  await page.goto(new URL('/#/home', app).href);
+  return {page, pageErrors};
+}
+
+async function expectLogin(page) {
+  await page.waitForURL('**/#/login');
+  await page.getByRole('heading', {name: 'Willkommen zurück', exact: true}).waitFor();
+  const form = page.locator('main form');
+  assert.equal(await form.getByRole('button', {name: 'Registrieren', exact: true}).isEnabled(), true);
+  for (const label of ['Anmelden', 'Passwort vergessen?', 'Bestätigungslink anfordern']) {
+    assert.equal(await form.getByRole('button', {name: label, exact: true}).isVisible(), true);
+  }
+}
+
+async function showRegistration(page) {
+  await page.locator('main form').getByRole('button', {name: 'Registrieren', exact: true}).click();
+  await page.waitForURL('**/#/register');
+  await page.getByRole('heading', {name: 'Registrieren', exact: true}).waitFor();
+  assert.equal(page.context().pages().length, 1);
+}
+
+try {
+  const empty = await openHome([]);
+  await empty.page.getByRole('link', {name: 'Anmelden/Registrieren', exact: true}).click();
+  await expectLogin(empty.page);
+  await showRegistration(empty.page);
+  await empty.page.getByRole('button', {name: 'Zur Anmeldung', exact: true}).click();
+  await expectLogin(empty.page);
+  await empty.page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Home', exact: true}).click();
+  await empty.page.getByRole('link', {name: 'Warenkorb', exact: true}).click();
+  await expectLogin(empty.page);
+  await empty.page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Home', exact: true}).click();
+  await empty.page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Anmelden', exact: true}).click();
+  await expectLogin(empty.page);
+  assert.deepEqual(empty.pageErrors, []);
+
+  const {page, pageErrors} = await openHome(guestCart);
+  await page.getByRole('link', {name: 'Warenkorb (1)', exact: true}).click();
+  await expectLogin(page);
+  await showRegistration(page);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('vag-guest-cart'))), guestCart);
+
+  const form = page.locator('main form');
+  const registration = {
+    Benutzername: customer.username, 'E-Mail': 'auth-fixture@example.test', Passwort: 'fixture-password',
+    'Passwort wiederholen': 'fixture-password', Vorname: 'Test', Nachname: 'Fixture',
+    Geburtsdatum: '1990-01-01', Straße: 'Testgasse', Hausnummer: '1',
+    Postleitzahl: '1010', Ort: 'Wien', Land: 'Österreich'
+  };
+  for (const [label, value] of Object.entries(registration)) {
+    await form.getByLabel(label, {exact: true}).fill(value);
+  }
+  await form.getByRole('checkbox').check();
+  await form.getByRole('button', {name: 'Registrieren', exact: true}).click();
+  await page.getByRole('status').filter({hasText: 'Registrierung gespeichert.'}).waitFor();
+  await expectLogin(page);
+  assert.equal(registrations.length, 1);
+  assert.equal(registrations[0].privacyAcknowledged, true);
+  assert.equal(registrations[0].email, registration['E-Mail']);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('vag-guest-cart'))), guestCart);
+
+  await form.getByLabel('Benutzername', {exact: true}).fill(customer.username);
+  await form.getByLabel('Passwort', {exact: true}).fill(registration.Passwort);
+  await form.getByRole('button', {name: 'Anmelden', exact: true}).click();
+  await page.waitForURL('**/#/checkout');
+  await page.getByText(artwork.title, {exact: true}).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem('vag-guest-cart')), null);
+  await page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Home', exact: true}).click();
+  await page.getByRole('link', {name: 'Warenkorb (1)', exact: true}).click();
+  await page.waitForURL('**/#/checkout');
+  await page.getByText(artwork.title, {exact: true}).waitFor();
+  assert.deepEqual(pageErrors, []);
+  console.log('Edge: Gast-Symbole, Home-Einstieg, Registrierung im gleichen Tab und Gastwarenkorb-Übernahme geprüft.');
+} finally {
+  await browser.close();
+}

@@ -101,7 +101,7 @@ template:`
     <a routerLink="/artworks">Zur Galerie</a>
     <a routerLink="/artists">Künstler entdecken</a>
     @if (!user) {
-      <a routerLink="/login">Anmelden</a>
+      <a routerLink="/login">Anmelden/Registrieren</a>
       <a routerLink="/register">Registrieren</a>
     }
   </div>
@@ -114,7 +114,20 @@ template:`
       <button type="button" (click)="logout()">Abmelden</button>
     </div>
   }
-} @else if(page==='login'){<form #loginForm="ngForm" (ngSubmit)="login()"><label>Benutzername<input name="username" [(ngModel)]="username" required autocomplete="username"></label><label>Passwort<input name="password" [(ngModel)]="password" required type="password" autocomplete="current-password"></label><button [disabled]="loginForm.invalid || busy">Anmelden</button><button type="button" (click)="openPasswordHelp()">Passwort vergessen?</button><button type="button" (click)="openPasswordHelp('registration-confirmation')">Bestätigungslink anfordern</button></form>}
+} @else if (page === 'login') {
+  <form #loginForm="ngForm" (ngSubmit)="login()">
+    <label>Benutzername<input name="username" [(ngModel)]="username" required autocomplete="username"></label>
+    <label>Passwort<input name="password" [(ngModel)]="password" required type="password" autocomplete="current-password"></label>
+    <div class="login-actions">
+      <button type="submit" [disabled]="loginForm.invalid || busy">Anmelden</button>
+      @if (!user) {
+        <button type="button" [disabled]="busy" (click)="openRegister()">Registrieren</button>
+      }
+      <button type="button" (click)="openPasswordHelp()">Passwort vergessen?</button>
+      <button type="button" (click)="openPasswordHelp('registration-confirmation')">Bestätigungslink anfordern</button>
+    </div>
+  </form>
+}
 @else if(page==='activate'){<p>Bestätige dein Konto, um dich mit deinem Benutzernamen anzumelden.</p><button (click)="confirmAccount()" [disabled]="busy || !activationToken">Konto bestätigen</button>}
 @else if(page==='terms'){<section class="legal-copy"><p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p></section>}
 @else if (page === 'account-create' && newRole === 'CUSTOMER') {
@@ -184,9 +197,9 @@ template:`
   @if (editingAccount && editor.submitted && hasMissingAccountFields) {
     <p id="account-edit-required-message" class="account-edit-required-message" role="alert">Bitte füllen Sie alle Pflichtfelder aus.</p>
   }
- @if (page === 'register' && guestSelection.length) {
-   <p>Bereits registriert? <a href="#/login" (click)="$event.preventDefault(); page='login'">Jetzt anmelden</a></p>
- }
+  @if (page === 'register') {
+    <button type="button" [disabled]="busy" (click)="page = 'login'">Zur Anmeldung</button>
+  }
  </form>}
 @else if(page==='newsletters'){<button (click)="newNewsletter()">Newsletter erstellen</button>@for(news of items;track news.id){<article><h2>{{news.titel}}</h2><p>{{news.description}}</p><button (click)="sendNewsletter(news.id)">An Abonnenten senden</button></article>}}
 @else if (page === 'accounts') {
