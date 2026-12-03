@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require(process.env.VAG_PLAYWRIGHT_PATH ?? 'playwright');
+const app = new URL(process.argv[2] ?? 'http://127.0.0.1:18086');
+assert.equal(app.protocol, 'http:');
+assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
+
+const rental = {
+  artworkId: 7, title: 'Testwerk für die Leihe', description: 'Eine Beschreibung des Testwerks.',
+  price: 240, rentPrice: 25, availabilityStatus: 'BOTH'
+};
+const purchase = {artworkId: 8, title: 'Testwerk für den Kauf', price: 120, availabilityStatus: 'BUYING'};
+const customer = {username: 'fixture-customer', roles: [{authority: 'ROLE_CUSTOMER'}], token: 'fixture-session'};
+const browser = await chromium.launch({channel: 'msedge', headless: true});
+try {
+  const page = await browser.newPage({locale: 'de-AT', viewport: {width: 1380, height: 900}});
+  const rentalChecks = [];
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error));
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url());
+    switch (url.pathname) {
+      case '/api/public/artworks':
+        await route.fulfill({json: [rental, purchase]});
+        break;
+      case `/api/public/artworks/${rental.artworkId}/details`:
+        await route.fulfill({json: {}});
+        break;
+      case '/api/public/login':
+      case '/api/me':
+        await route.fulfill({json: customer});
+        break;
+      case `/api/orders/rental-availability/${rental.artworkId}`:
+        rentalChecks.push(Object.fromEntries(url.searchParams));
+        await route.fulfill({status: 204});
+        break;
+      default:
+        await route.fulfill({json: []});
+    }
+  });
+
+  const card = name => page.locator('main article.artwork-card')
+    .filter({has: page.getByRole('heading', {name, exact: true})});
+  const nav = page.getByRole('navigation', {name: 'Hauptnavigation'});
+  const dialog = page.getByRole('dialog', {name: 'Werkdetails', exact: true});
+  const facts = dialog.getByRole('region', {name: 'Werkangaben', exact: true});
+
+  async function checkArtworkDetail() {
+    await card(rental.title).getByRole('button', {name: 'Details ansehen', exact: true}).click();
+    await facts.getByRole('heading', {name: rental.title, exact: true}).waitFor();
+    assert.equal(await dialog.getByRole('img', {name: rental.title, exact: true}).isVisible(), true);
+    assert.equal(await facts.getByText(rental.description, {exact: true}).isVisible(), true);
+    assert.equal(await facts.getByText('Kaufpreis inkl. UST', {exact: true}).isVisible(), true);
+    assert.equal(await facts.getByText('Monatlicher Mietsatz inkl. UST', {exact: true}).isVisible(), true);
+    for (const label of ['Zum Kauf in den Warenkorb', 'Leihe in den Warenkorb']) {
+      assert.equal(await dialog.getByRole('button', {name: label, exact: true, includeHidden: true}).count(), 0);
+    }
+    assert.equal(await dialog.locator('input[type="date"]').count(), 0);
+    assert.equal(await facts.getByRole('button', {includeHidden: true}).count(), 0);
+    await facts.getByText('Werkdetails werden geladen …', {exact: true}).waitFor({state: 'detached'});
+    const text = await facts.innerText();
+    assert.match(text, /240,00/);
+    assert.match(text, /25,00/);
+    await dialog.getByRole('button', {name: 'Schließen', exact: true}).click();
+    return text;
+  }
+
+  await page.goto(new URL('/#/artworks', app).href);
+  const guestDetail = await checkArtworkDetail();
+  await nav.getByRole('link', {name: 'Anmelden', exact: true}).click();
+  const login = page.locator('main form');
+  await login.getByLabel('Benutzername', {exact: true}).fill(customer.username);
+  await login.getByLabel('Passwort', {exact: true}).fill('fixture-password');
+  await login.getByRole('button', {name: 'Anmelden', exact: true}).click();
+  await page.waitForURL('**/#/artworks');
+  assert.equal(await checkArtworkDetail(), guestDetail);
+  assert.deepEqual(rentalChecks, []);
+
+  await card(rental.title).getByRole('button', {name: 'Mieten', exact: true}).click();
+  await card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true}).click();
+  await nav.getByRole('link', {name: 'Warenkorb (2)', exact: true}).click();
+  await page.waitForURL('**/#/checkout');
+  const checkout = page.locator('vag-checkout');
+  await checkout.getByText(purchase.title, {exact: true}).waitFor();
+  await checkout.getByText('Kauf', {exact: true}).waitFor();
+  const from = checkout.getByLabel('Leihe von', {exact: true});
+  const through = checkout.getByLabel('Leihe bis', {exact: true});
+  const today = await from.getAttribute('min');
+  assert.match(today, /^\d{4}-\d{2}-\d{2}$/);
+  await from.fill(today);
+  await through.fill(today);
+  await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
+  await checkout.getByText(`Leihe vom ${today} bis ${today}`, {exact: true}).waitFor();
+  assert.deepEqual(rentalChecks, [{from: today, through: today}]);
+  assert.equal(await checkout.getByRole('button', {name: 'Testzahlung ausführen', exact: true}).isEnabled(), true);
+  assert.deepEqual(pageErrors, []);
+  console.log('Edge: gleiche Werkdetails für Gäste und Kunden, Werkauswahl in der Galerie und Leihdaten im Warenkorb geprüft.');
+} finally {
+  await browser.close();
+}

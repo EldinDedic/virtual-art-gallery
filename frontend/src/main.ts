@@ -420,22 +420,10 @@ template:`
     </div>
   }
   <div class="book-detail-panel" tabindex="0" role="region"
-       [attr.aria-label]="selected.artworkId != null ? 'Werkangaben und Aktionen' : 'Künstlersteckbrief'">
+       [attr.aria-label]="selected.artworkId != null ? 'Werkangaben' : 'Künstlersteckbrief'">
 @if (selected.artworkId != null) {
   <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin" />
-  @if(customer){
-  <div class="order-actions">
-    @if(selected.availabilityStatus==='BUYING'||selected.availabilityStatus==='BOTH'){
-      <button (click)="addToCart(selected,'BUYING')">Zum Kauf in den Warenkorb</button>
-    }
-    @if(selected.availabilityStatus==='RENTING'||selected.availabilityStatus==='BOTH'){
-      <label>Leihe von<input type="date" [min]="rentalToday" [(ngModel)]="rentFrom"></label>
-      <label>Leihe bis<input type="date" [min]="rentFrom || rentalToday" [(ngModel)]="rentThrough"></label>
-      <button (click)="addToCart(selected,'RENTING')" [disabled]="!rentFrom || !rentThrough || rentalPending">Leihe in den Warenkorb</button>
-      @if(rentalError){<p role="alert">{{rentalError}}</p>}
-    }
-  </div>
-}} @else {
+} @else {
   <h2>{{selected.fullName}}</h2>
   @if (artistProfile; as profile) {
     <dl class="artist-profile" aria-label="Steckbrief">
@@ -596,9 +584,6 @@ class App {
  orders: OrderView[] = [];
  checkoutPending = false;
  checkoutResult: CheckoutResult | null = null;
- rentFrom = '';
- rentThrough = '';
- rentalError = '';
  rentalPending = false;
  get rentalToday(): string {
    return new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Vienna'}).format(new Date());
@@ -745,9 +730,6 @@ class App {
    this.artistProfile = null;
    this.artistProfileError = false;
    this.selected = item;
-   this.rentFrom = '';
-   this.rentThrough = '';
-   this.rentalError = '';
    if (item.artworkId == null && item.artistId != null) {
      const profilePath = this.admin ? '/api/admin/artist-profiles/' : '/api/public/artists/';
      this.artistProfileRequest = this.http.get<Record<string, string | null>>(profilePath + item.artistId)
@@ -771,53 +753,6 @@ class App {
        !this.selected) return;
    event.preventDefault();
    this.closeDetails();
- }
-
- addToCart(item: ArtworkOffer, type: OrderType): void {
-   if (!this.customer || this.checkoutPending || this.rentalPending) return;
-   this.message = '';
-   this.error = '';
-   this.rentalError = '';
-   if (this.cart.length >= CART_LIMIT || this.cart.some(line => line.artworkId === item.artworkId)) {
-     this.selected = null;
-     this.error = 'Dieses Werk ist bereits im Warenkorb oder der Warenkorb ist voll.';
-     return;
-   }
-   const line = createCartItem(item, type);
-   if (type === 'BUYING') {
-     this.storeCartLine(line);
-     return;
-   }
-   const from = this.rentFrom;
-   const through = this.rentThrough;
-   const rental = withRentalPeriod(line, from, through, this.rentalToday);
-   if (!rental) {
-     this.rentalError = 'Wähle für die Leihe einen Zeitraum von 1 bis 30 Tagen.';
-     return;
-   }
-   this.rentalPending = true;
-   const selected = this.selected;
-   this.checkRentalAvailability({artworkId: item.artworkId, from, through})
-     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-       next: () => {
-         this.rentalPending = false;
-         if (this.selected === selected && this.customer && this.rentFrom === from && this.rentThrough === through) {
-           this.storeCartLine(rental);
-         }
-       },
-       error: (response: {status: number}) => {
-         this.rentalPending = false;
-         if (this.selected === selected) {
-           this.rentalError = this.rentalAvailabilityMessage(response.status);
-         }
-       }
-     });
- }
-
- private storeCartLine(line: CartItem): void {
-   this.closeDetails();
-   this.setCart([...this.cart, line]);
-   this.message = 'Werk zum Warenkorb hinzugefügt.';
  }
 
  private setCart(items: CartItem[]): void {
