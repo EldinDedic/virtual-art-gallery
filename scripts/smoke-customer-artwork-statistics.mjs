@@ -96,6 +96,25 @@ try {
     assert.equal(await progress.getAttribute('value'), '60');
     assert.equal(await panel.locator('.filled-stars').evaluate(stars => parseFloat(stars.style.inlineSize)), 92);
     assert.equal(await panel.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+    const labels = await panel.locator('dt').evaluateAll(elements => elements.map(label => {
+      const bounds = label.getBoundingClientRect();
+      const text = label.firstChild;
+      const range = document.createRange();
+      const brokenWords = Array.from(text.textContent.matchAll(/\S+/g), word => {
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        const [box, secondLine] = range.getClientRects();
+        return !box || secondLine || box.left < bounds.left - 1 || box.right > bounds.right + 1
+          ? word[0]
+          : null;
+      }).filter(Boolean);
+      return {fontSize: parseFloat(getComputedStyle(label).fontSize), brokenWords};
+    }));
+    assert.equal(labels.length, 4);
+    assert.equal(new Set(labels.map(label => label.fontSize)).size, 1);
+    assert(labels[0].fontSize <= 10);
+    assert.deepEqual(labels.flatMap(label => label.brokenWords), [],
+      `Beschriftungen bei ${page.viewportSize().width} px in ${await scope.getAttribute('class')}`);
     assert.equal(await scope.locator('vag-artwork-rating, vag-artwork-favorite').count(), 0);
     assert.equal(await panel.getByRole('button').count(), 0);
   }
@@ -132,8 +151,8 @@ try {
   assert.deepEqual(statisticsRequests, []);
   await signOutCustomer();
 
-  for (const [account, width] of [['administrator', 1380], ['employee', 390]]) {
-    await page.setViewportSize({width, height: 900});
+  for (const [account, widths] of [['administrator', [1920, 1001, 960]], ['employee', [390, 320]]]) {
+    await page.setViewportSize({width: widths[0], height: 900});
     const previousRequests = statisticsRequests.length;
     await login(account);
     await page.getByRole('heading', {name: 'Dashboard', exact: true}).waitFor();
@@ -141,14 +160,17 @@ try {
     assert.equal(statisticsRequests.length, previousRequests);
 
     await nav.getByRole('link', {name: 'Kunstwerke', exact: true}).click();
-    await checkStatistics(card);
+    for (const width of widths) {
+      await page.setViewportSize({width, height: 900});
+      await checkStatistics(card);
+      await openDetails();
+      await checkStatistics(dialog);
+      await closeDetails();
+    }
     const empty = staffStatistics(artworkCard(secondArtwork));
     assert.equal(await empty.getByText('–', {exact: true}).count(), 2);
     assert.equal(await empty.getByRole('progressbar').count(), 0);
 
-    await openDetails();
-    await checkStatistics(dialog);
-    await closeDetails();
     assert.deepEqual(statisticsRequests.slice(previousRequests), [account]);
     assert.equal(viewRequests, 1);
     await nav.getByRole('link', {name: 'Dashboard', exact: true}).click();
@@ -157,7 +179,7 @@ try {
     await nav.getByRole('link', {name: 'Anmelden', exact: true}).waitFor();
   }
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: persönliche Kundenreaktionen und schreibgeschützte Werkstatistik für Admin und Employee in Galerie und Werkdetails geprüft.');
+  console.log('Edge: persönliche Kundenreaktionen und Werkstatistik mit ganzen Wörtern bei 1920, 1001, 960, 390 und 320 px geprüft.');
 } finally {
   await browser.close();
 }

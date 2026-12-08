@@ -51,9 +51,9 @@ export interface ArtworkStatistics {
       background: #fff;
       line-height: 1.3;
     }
-    .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; margin: 0; }
+    .metrics { display: grid; grid-template-columns: repeat(2, minmax(min-content, 1fr)); gap: .625rem; margin: 0; }
     .metrics > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: .2rem; }
-    dt { color: #555; font-size: .8125rem; overflow-wrap: anywhere; }
+    dt { color: #555; font-size: .5625rem; }
     dd { margin: 0; font-size: 1.125rem; font-weight: 700; }
     .average { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .375rem; }
     .stars {
