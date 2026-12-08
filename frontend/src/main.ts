@@ -226,7 +226,7 @@ template:`
             <button type="button" [disabled]="account.username === user.username" (click)="lock(account)">
               {{account.unlocked ? 'Sperren' : 'Entsperren'}}
             </button>
-            <button type="button" [disabled]="account.username === user.username" (click)="deleteAccount(account)">Löschen</button>
+            <button type="button" class="delete-button" [disabled]="account.username === user.username" (click)="deleteAccount(account)">Löschen</button>
             <button type="button" [disabled]="!account.unlocked || account.activationPending || passwordDeliveryPending"
                     (click)="sendGeneratedPassword(account)">Kennwort erstellen</button>
           </td>
@@ -343,7 +343,7 @@ template:`
       <ng-template #managementActions>
         <div class="actions gallery-card-actions">
           <button type="button" (click)="edit(item)">Bearbeiten</button>
-          <button type="button" class="gallery-card-delete" (click)="remove(item)">Löschen</button>
+          <button type="button" class="delete-button" (click)="remove(item)">Löschen</button>
         </div>
       </ng-template>
       <div class="gallery-card-content">

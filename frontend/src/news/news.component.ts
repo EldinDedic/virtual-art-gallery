@@ -38,7 +38,7 @@ interface NewsArticle {
         @if (staff()) {
           <div class="actions">
             <button type="button" (click)="openEditor(article)">Bearbeiten</button>
-            <button type="button" [disabled]="pending()" (click)="remove(article)">Löschen</button>
+            <button type="button" class="delete-button" [disabled]="pending()" (click)="remove(article)">Löschen</button>
           </div>
         }
       </article>

@@ -80,6 +80,10 @@ try {
 
   await card(rental.title).getByRole('button', {name: 'Mieten', exact: true}).click();
   await card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true}).click();
+  const acquire = page.getByRole('button', {name: 'Zum Warenkorb (2)', exact: true});
+  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 233, 237)');
+  await acquire.hover();
+  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(176, 202, 11)');
   await nav.getByRole('link', {name: 'Warenkorb (2)', exact: true}).click();
   await page.waitForURL('**/#/checkout');
   const checkout = page.locator('vag-checkout');
@@ -94,7 +98,11 @@ try {
   await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
   await checkout.getByText(`Leihe vom ${today} bis ${today}`, {exact: true}).waitFor();
   assert.deepEqual(rentalChecks, [{from: today, through: today}]);
-  assert.equal(await checkout.getByRole('button', {name: 'Testzahlung ausführen', exact: true}).isEnabled(), true);
+  const pay = checkout.getByRole('button', {name: 'Testzahlung ausführen', exact: true});
+  assert.equal(await pay.isEnabled(), true);
+  assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 233, 237)');
+  await pay.hover();
+  assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
   assert.deepEqual(pageErrors, []);
   console.log('Edge: gleiche Werkdetails für Gäste und Kunden, Werkauswahl in der Galerie und Leihdaten im Warenkorb geprüft.');
 } finally {

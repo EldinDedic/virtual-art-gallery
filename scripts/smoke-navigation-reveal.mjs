@@ -12,6 +12,8 @@ const artworks = Array.from({length: 24}, (_, index) => ({
   availabilityStatus: ['BOTH', 'RENTING', 'BUYING'][index % 3]
 }));
 const artists = Array.from({length: 24}, (_, index) => ({artistId: index + 1, fullName: 'Testkünstler ' + (index + 1)}));
+const buttonBackground = 'rgb(233, 233, 237)';
+const standardHover = 'rgb(118, 84, 107)';
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
   async function visit(page, route) {
@@ -31,6 +33,16 @@ try {
         return route.fulfill({json: {username: 'fixture', roles: [{authority: 'ROLE_' + role}]}});
       }
       if (pathname === '/api/profile') return route.fulfill({json: {email: 'fixture@example.test'}});
+      if (pathname === '/api/staff/orders') {
+        return route.fulfill({json: [{id: 1, date: '2026-12-01', status: 'PAID', items: [], total: 0}]});
+      }
+      if (pathname === '/api/staff/news') {
+        return route.fulfill({json: [{id: 1, title: 'Testmeldung', content: 'Beispieltext', published: true}]});
+      }
+      if (pathname === '/api/admin/accounts') {
+        return route.fulfill({json: [{id: 1, username: 'testkunde', email: 'testkunde@example.test',
+          roles: ['CUSTOMER'], unlocked: true, activationPending: false}]});
+      }
       if (pathname === '/api/staff/artwork-statistics') {
         return route.fulfill({json: artworks.map(({artworkId}) =>
           ({artworkId, average: null, ratingCount: 0, favorites: 0, viewers: 0}))});
@@ -75,7 +87,7 @@ try {
     }
   }
 
-  async function assertButtonColors(button, normal = 'rgb(240, 232, 243)', hover = 'rgb(211, 198, 231)') {
+  async function assertButtonColors(button, normal = buttonBackground, hover = 'rgb(211, 198, 231)') {
     const color = () => button.evaluate(element => getComputedStyle(element).backgroundColor);
     await button.page().mouse.move(0, 120);
     assert.equal(await color(), normal);
@@ -87,6 +99,11 @@ try {
   const desktop = await browser.newPage({viewport: {width: 1440, height: 900}});
   await stubCatalog(desktop);
   const nav = desktop.getByRole('navigation', {name: 'Hauptnavigation'});
+
+  await desktop.goto(new URL('/#/home', app).href);
+  await assertButtonColors(desktop.getByRole('link', {name: 'Zur Galerie', exact: true}), buttonBackground, standardHover);
+  await desktop.getByRole('textbox', {name: 'Newsletter abonnieren'}).fill('layout@example.test');
+  await assertButtonColors(desktop.getByRole('button', {name: 'Abonnieren', exact: true}), buttonBackground, standardHover);
 
   for (const route of ['artworks', 'artists']) {
     await desktop.mouse.move(700, 500);
@@ -142,12 +159,28 @@ try {
     if (role === 'CUSTOMER') await page.locator('.navbar-account').waitFor();
     await checkNavigationTargets(page, routes);
 
+    if (role === 'ADMIN') {
+      await page.goto(new URL('/#/dashboard', app).href);
+      await assertButtonColors(page.getByRole('link', {name: 'Kunstwerke verwalten', exact: true}), buttonBackground, standardHover);
+      await assertButtonColors(page.getByRole('button', {name: 'Abmelden', exact: true}), buttonBackground, standardHover);
+      await page.goto(new URL('/#/staff-orders', app).href);
+      await assertButtonColors(page.getByRole('button', {name: 'Annehmen', exact: true}), buttonBackground, standardHover);
+      await page.goto(new URL('/#/staff-news', app).href);
+      await assertButtonColors(page.getByRole('button', {name: 'Meldung erstellen', exact: true}), buttonBackground, standardHover);
+      await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
+      await page.goto(new URL('/#/newsletters', app).href);
+      await assertButtonColors(page.getByRole('button', {name: 'Newsletter erstellen', exact: true}), buttonBackground, standardHover);
+      await page.goto(new URL('/#/accounts', app).href);
+      await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
+    }
+
     for (const width of [1440, 390]) {
       await page.setViewportSize({width, height: 900});
       await page.mouse.move(0, 500);
       await visit(page, 'artworks');
       const first = page.locator('.artwork-card').first();
       if (role !== 'CUSTOMER') {
+        await assertButtonColors(page.getByRole('button', {name: 'Kunstwerk anlegen', exact: true}), buttonBackground, standardHover);
         await first.getByRole('region', {name: 'Kunstwerkstatistik'}).waitFor();
         await assertActionRow(first, '.actions button', ['Bearbeiten', 'Löschen'], '.artwork-card-statistics');
         await assertButtonColors(first.getByRole('button', {name: 'Bearbeiten'}));
@@ -161,6 +194,9 @@ try {
         await assertActionRow(page.locator('.artwork-card').nth(2), '.artwork-card-options button', ['Kaufen']);
       }
       await visit(page, 'artists');
+      if (role !== 'CUSTOMER') {
+        await assertButtonColors(page.getByRole('button', {name: 'Künstler anlegen', exact: true}), buttonBackground, standardHover);
+      }
       const artist = page.locator('.artist-grid article').first();
       await assertActionRow(artist, '.artist-works-button', ['Kunstwerke ansehen']);
       await assertButtonColors(artist.getByRole('button', {name: 'Kunstwerke ansehen'}));

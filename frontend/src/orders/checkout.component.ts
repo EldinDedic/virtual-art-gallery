@@ -109,7 +109,7 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
     select { display: block; width: 100%; max-width: none; margin-top: .35rem; }
     .checkout-actions { display: grid; gap: .5rem; margin-top: 1rem; }
     .checkout-actions button { width: 100%; margin: 0; }
-    .checkout-confirm { background: #1d554c; color: #fff; }
+    .checkout-confirm:hover { background: #1d554c; color: #fff; }
     .checkout-result { margin-bottom: 1rem; }
     @media (max-width: 700px) { .checkout-layout { grid-template-columns: 1fr; } }
   `
