@@ -7,7 +7,10 @@ const app = new URL(process.argv[2] ?? 'http://127.0.0.1:18086');
 assert.equal(app.protocol, 'http:');
 assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 
-const artworks = Array.from({length: 24}, (_, index) => ({artworkId: index + 1, title: 'Testwerk ' + (index + 1)}));
+const artworks = Array.from({length: 24}, (_, index) => ({
+  artworkId: index + 1, title: 'Testwerk ' + (index + 1),
+  availabilityStatus: ['BOTH', 'RENTING', 'BUYING'][index % 3]
+}));
 const artists = Array.from({length: 24}, (_, index) => ({artistId: index + 1, fullName: 'Testkünstler ' + (index + 1)}));
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
@@ -18,12 +21,58 @@ try {
     await page.waitForFunction(() => window.scrollY === 0);
   }
 
-  async function stubCatalog(page) {
+  async function stubCatalog(page, role = null) {
+    if (role) await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-session'));
     await page.route('**/api/**', route => {
       const {pathname} = new URL(route.request().url());
-      const fixture = pathname === '/api/public/artists' ? artists : artworks;
-      return route.fulfill({json: fixture});
+      if (pathname === '/api/public/artists') return route.fulfill({json: artists});
+      if (pathname === '/api/public/artworks') return route.fulfill({json: artworks});
+      if (pathname === '/api/me') {
+        return route.fulfill({json: {username: 'fixture', roles: [{authority: 'ROLE_' + role}]}});
+      }
+      if (pathname === '/api/profile') return route.fulfill({json: {email: 'fixture@example.test'}});
+      if (pathname === '/api/staff/artwork-statistics') {
+        return route.fulfill({json: artworks.map(({artworkId}) =>
+          ({artworkId, average: null, ratingCount: 0, favorites: 0, viewers: 0}))});
+      }
+      return route.fulfill({json: []});
     });
+  }
+
+  async function checkNavigationTargets(page, expectedRoutes) {
+    const navigation = page.getByRole('navigation', {name: 'Hauptnavigation'});
+    const routes = await navigation.locator('a[href^="#/"]').evaluateAll(
+      links => links.map(link => link.getAttribute('href').slice(2)));
+    assert.deepEqual(new Set(routes), new Set(expectedRoutes));
+    for (const route of routes) {
+      await page.mouse.move(700, 250);
+      await page.goto(new URL('/#/' + route, app).href);
+      await page.locator('header.reveal-navigation').waitFor();
+      await page.waitForURL('**/#/' + route);
+      const position = await page.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        return window.scrollY;
+      });
+      assert(position > 65, route);
+      await page.waitForFunction(() => document.querySelector('.navbar').getBoundingClientRect().bottom <= 0.5, null, {timeout: 8000})
+        .catch(error => { throw new Error('Navigation blieb sichtbar auf ' + route, {cause: error}); });
+      await page.mouse.move(700, 3);
+      await page.waitForFunction(() => Math.abs(document.querySelector('.navbar').getBoundingClientRect().top) < 0.5);
+      assert.equal(await page.evaluate(() => window.scrollY), position, route);
+    }
+  }
+
+  async function assertActionRow(card, selector, texts, reference = '.gallery-card-content') {
+    const area = await card.locator(reference).boundingBox();
+    const controls = card.locator(selector);
+    assert.deepEqual(await controls.allTextContents(), texts);
+    for (const [index, control] of (await controls.all()).entries()) {
+      const bounds = await control.boundingBox();
+      const expectedWidth = area.width / texts.length;
+      assert(Math.abs(bounds.width - expectedWidth) <= 1, texts[index]);
+      assert(Math.abs(bounds.x - (area.x + index * expectedWidth)) <= 1, texts[index]);
+    }
   }
 
   const desktop = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -63,9 +112,52 @@ try {
     link => link === document.activeElement), true);
   await desktop.waitForFunction(() => document.querySelector('.navbar').getBoundingClientRect().bottom > 40);
 
-  await desktop.goto(new URL('/#/home', app).href);
-  await desktop.getByRole('heading', {name: 'Virtual Art Gallery'}).waitFor();
+  await desktop.goto(new URL('/#/register', app).href);
+  await desktop.getByRole('heading', {name: 'Registrieren'}).waitFor();
   assert.equal(await desktop.locator('header').evaluate(el => getComputedStyle(el).position), 'static');
+
+  const publicRoutes = ['home', 'artworks', 'artists', 'news', 'contact', 'favorites'];
+  const staffRoutes = ['dashboard', 'artworks', 'artists', 'staff-orders', 'staff-news', 'newsletters'];
+  await desktop.setViewportSize({width: 1440, height: 360});
+  await checkNavigationTargets(desktop, [...publicRoutes, 'login']);
+
+  for (const [role, readyLink, routes] of [
+    ['CUSTOMER', 'Galerie', [...publicRoutes, 'checkout', 'profile', 'orders']],
+    ['EMPLOYEE', 'Dashboard', staffRoutes],
+    ['ADMIN', 'Konten', [...staffRoutes, 'accounts']]
+  ]) {
+    const page = await browser.newPage({viewport: {width: 1440, height: 360}});
+    await stubCatalog(page, role);
+    await visit(page, 'artworks');
+    await page.getByRole('navigation').getByRole('link', {name: readyLink, exact: true}).waitFor();
+    if (role === 'CUSTOMER') await page.locator('.navbar-account').waitFor();
+    await checkNavigationTargets(page, routes);
+
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({width, height: 900});
+      await page.mouse.move(0, 500);
+      await visit(page, 'artworks');
+      const first = page.locator('.artwork-card').first();
+      if (role !== 'CUSTOMER') {
+        await first.getByRole('region', {name: 'Kunstwerkstatistik'}).waitFor();
+        await assertActionRow(first, '.actions button', ['Bearbeiten', 'Löschen'], '.artwork-card-statistics');
+        assert.equal(await first.getByRole('button', {name: 'Löschen'}).evaluate(el => getComputedStyle(el).backgroundColor),
+          'rgb(163, 38, 57)');
+        assert.match(await first.getByRole('button', {name: 'Bearbeiten'}).evaluate(el => getComputedStyle(el).backgroundImage),
+          /^linear-gradient/);
+      }
+      if (role !== 'ADMIN') {
+        await assertActionRow(first, '.artwork-card-options button', ['Mieten', 'Kaufen']);
+        await assertActionRow(page.locator('.artwork-card').nth(1), '.artwork-card-options button', ['Mieten']);
+        await assertActionRow(page.locator('.artwork-card').nth(2), '.artwork-card-options button', ['Kaufen']);
+      }
+      await visit(page, 'artists');
+      const artist = page.locator('.artist-grid article').first();
+      await assertActionRow(artist, '.artist-works-button', ['Kunstwerke ansehen']);
+      if (role !== 'CUSTOMER') await assertActionRow(artist, '.actions button', ['Bearbeiten', 'Löschen']);
+    }
+    await page.close();
+  }
 
   const mobile = await browser.newPage({viewport: {width: 390, height: 800}, hasTouch: true, isMobile: true});
   await stubCatalog(mobile);
@@ -77,7 +169,7 @@ try {
     assert.equal(await mobile.locator('header').evaluate(el => getComputedStyle(el).position), 'static');
   }
 
-  console.log('Edge: Einblenden, Ausblenden, Navigation, Tastatur und Touch-Ansicht geprüft.');
+  console.log('Edge: alle Navigationsziele pro Rolle und bündige Kartenbuttons geprüft.');
 } finally {
   await browser.close();
 }

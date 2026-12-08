@@ -10,7 +10,7 @@ import {finalize, tap} from 'rxjs';
 import {CheckoutComponent} from './orders/checkout.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
-import {MainNavigationComponent, type NavigationRole} from './navigation/main-navigation.component';
+import {mainNavigationPages, MainNavigationComponent, type NavigationRole} from './navigation/main-navigation.component';
 import {RevealNavigationDirective} from './navigation/reveal-navigation.directive';
 import {AdminCustomerFormComponent, type AdminCustomerCreation} from './accounts/admin-customer-form.component';
 import {CustomerRegistrationFormComponent, type CustomerRegistration} from './accounts/customer-registration-form.component';
@@ -102,7 +102,7 @@ template:`
  </ng-template>
 <div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
      [class.news-wall]="page === 'news' || page === 'staff-news'" [attr.inert]="selected ? '' : null">
-<header [revealNavigation]="page === 'artworks' || page === 'artists'">
+<header [revealNavigation]="navigationPages.has(page)">
   <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount"
                        (refreshGallery)="load('artworks')" (signOut)="logout($event)" />
 </header>
@@ -341,9 +341,9 @@ template:`
     @let isArtwork = item.artworkId != null;
     <article [class.artwork-card]="isArtwork">
       <ng-template #managementActions>
-        <div class="actions">
+        <div class="actions gallery-card-actions">
           <button type="button" (click)="edit(item)">Bearbeiten</button>
-          <button type="button" (click)="remove(item)">Löschen</button>
+          <button type="button" class="gallery-card-delete" (click)="remove(item)">Löschen</button>
         </div>
       </ng-template>
       <div class="gallery-card-content">
@@ -389,7 +389,7 @@ template:`
           @if (!admin || (!canBuy && !canRent)) {
             @let selection = selectedOrderType(item.artworkId);
             <p><strong>Verfügbarkeit:</strong></p>
-            <div class="artwork-card-options">
+            <div class="artwork-card-options gallery-card-actions">
               @if (canRent) {
                 <button type="button" [attr.aria-pressed]="selection === 'RENTING'"
                         (click)="toggleGallerySelection(item, 'RENTING')">Mieten</button>
@@ -657,6 +657,7 @@ class App {
    return this.customer ? 'customer' : 'visitor';
  }
 
+ protected readonly navigationPages = mainNavigationPages;
  get artworkList(): boolean { return this.page === 'artworks' || this.page === 'favorites'; }
 
  get hasGallerySelection(): boolean {

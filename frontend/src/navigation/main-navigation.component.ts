@@ -22,6 +22,12 @@ const employeeLinks = [
 
 const adminLinks = [...employeeLinks, {page: 'accounts', label: 'Konten'}];
 
+export const mainNavigationPages: ReadonlySet<string> = new Set([
+  ...publicLinks.map(link => link.page),
+  ...adminLinks.map(link => link.page),
+  'favorites', 'login', 'checkout', 'profile', 'orders'
+]);
+
 @Component({
   selector: 'vag-main-navigation',
   imports: [RouterLink],
