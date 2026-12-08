@@ -15,6 +15,8 @@ const artists = Array.from({length: 24}, (_, index) => ({artistId: index + 1, fu
 const buttonBackground = 'rgb(205, 193, 224)';
 const standardHover = 'rgb(40, 91, 154)';
 const artistHover = 'rgb(213, 148, 116)';
+const deleteBackground = 'rgb(252, 232, 225)';
+const deleteHover = 'rgb(163, 38, 57)';
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
   async function visit(page, route) {
@@ -169,12 +171,12 @@ try {
       await assertButtonColors(page.getByRole('button', {name: 'Annehmen', exact: true}), buttonBackground, standardHover);
       await page.goto(new URL('/#/staff-news', app).href);
       await assertButtonColors(page.getByRole('button', {name: 'Meldung erstellen', exact: true}), buttonBackground, standardHover);
-      await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
+      await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), deleteBackground, deleteHover);
       await page.goto(new URL('/#/newsletters', app).href);
       await assertButtonColors(page.getByRole('button', {name: 'Newsletter erstellen', exact: true}), buttonBackground, standardHover);
       await page.goto(new URL('/#/accounts', app).href);
       await assertButtonColors(page.getByRole('button', {name: 'Kunde anlegen', exact: true}), buttonBackground, standardHover);
-      await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
+      await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), deleteBackground, deleteHover);
     }
 
     for (const width of [1440, 390]) {
@@ -187,7 +189,7 @@ try {
         await first.getByRole('region', {name: 'Kunstwerkstatistik'}).waitFor();
         await assertActionRow(first, '.actions button', ['Bearbeiten', 'Löschen'], '.artwork-card-statistics');
         await assertButtonColors(first.getByRole('button', {name: 'Bearbeiten'}));
-        await assertButtonColors(first.getByRole('button', {name: 'Löschen'}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
+        await assertButtonColors(first.getByRole('button', {name: 'Löschen'}), deleteBackground, deleteHover);
       }
       if (role !== 'ADMIN') {
         await assertActionRow(first, '.artwork-card-options button', ['Mieten', 'Kaufen']);
@@ -206,7 +208,7 @@ try {
       if (role !== 'CUSTOMER') {
         await assertActionRow(artist, '.actions button', ['Bearbeiten', 'Löschen']);
         await assertButtonColors(artist.getByRole('button', {name: 'Bearbeiten', exact: true}), buttonBackground, artistHover);
-        await assertButtonColors(artist.getByRole('button', {name: 'Löschen', exact: true}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
+        await assertButtonColors(artist.getByRole('button', {name: 'Löschen', exact: true}), deleteBackground, deleteHover);
       }
     }
     await page.close();
