@@ -11,6 +11,7 @@ import {CheckoutComponent} from './orders/checkout.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {MainNavigationComponent, type NavigationRole} from './navigation/main-navigation.component';
+import {RevealNavigationDirective} from './navigation/reveal-navigation.directive';
 import {AdminCustomerFormComponent, type AdminCustomerCreation} from './accounts/admin-customer-form.component';
 import {CustomerRegistrationFormComponent, type CustomerRegistration} from './accounts/customer-registration-form.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
@@ -88,7 +89,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
  <ng-template #statisticsStatus>
@@ -101,7 +102,7 @@ template:`
  </ng-template>
 <div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
      [class.news-wall]="page === 'news' || page === 'staff-news'" [attr.inert]="selected ? '' : null">
-<header>
+<header [revealNavigation]="page === 'artworks' || page === 'artists'">
   <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount"
                        (refreshGallery)="load('artworks')" (signOut)="logout($event)" />
 </header>

@@ -6,6 +6,40 @@ body{background:white;font-size:14px}h1{font:600 28px Arial,sans-serif;text-alig
   --navigation-background: linear-gradient(90deg, #D3C6E7 0%, #E8E1EE 33%, #F4ECF6 58%, #FAEEEB 81%, #FCE7E0 100%);
   --navigation-color: #75669F;
 }
+
+@media (hover: hover) and (pointer: fine) {
+  .reveal-navigation {
+    position: sticky;
+    inset-block-start: calc(-1 * var(--navigation-height));
+    z-index: 20;
+    pointer-events: none;
+  }
+  .reveal-navigation > vag-main-navigation {
+    position: relative;
+    pointer-events: auto;
+    transition: transform .18s ease-out;
+  }
+  .reveal-navigation.reveal-navigation--scrolled::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    block-size: .75rem;
+    pointer-events: auto;
+  }
+  .reveal-navigation.reveal-navigation--scrolled:hover::before {
+    block-size: var(--navigation-height);
+  }
+  .reveal-navigation.reveal-navigation--scrolled:is(:hover, :has(:focus-visible)) > vag-main-navigation {
+    transform: translateY(100%);
+  }
+  .reveal-navigation.reveal-navigation--scrolled:not(:hover):not(:has(:focus-visible)) .navbar-account-links {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal-navigation > vag-main-navigation { transition: none; }
+  }
+}
 .image-button{display:block;width:100%;padding:0;background:transparent}.detail-backdrop{position:fixed;inset:0;background:#0008;z-index:100;display:grid;place-items:center;padding:24px}.detail{background:white;max-width:800px;width:100%;max-height:90vh;overflow:auto;padding:24px}.detail img{display:block;max-width:100%;height:40vh;object-fit:contain;margin:20px auto}
 main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}article{min-width:0}img{max-width:100%}footer{width:100%}
 
