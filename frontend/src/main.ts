@@ -415,7 +415,11 @@ template:`
 }}
 </main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a>
 @if (!user) { <a routerLink="/login">Anmelden</a> <a routerLink="/register">Registrieren</a> }
-<form #subscription="ngForm" (ngSubmit)="subscribe()"><label>Newsletter abonnieren<input type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse"></label><button [disabled]="subscription.invalid">Abonnieren</button></form></footer></div>
+<form class="footer-newsletter" #subscription="ngForm" (ngSubmit)="subscribe()">
+  <label for="footer-newsletter-email">Newsletter abonnieren</label>
+  <input id="footer-newsletter-email" type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse">
+  <button [disabled]="subscription.invalid">Abonnieren</button>
+</form></footer></div>
 @if(selected){<div class="detail-backdrop book-backdrop" (click)="closeDetails()"><section class="detail book-detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Künstlerdetails'" (click)="$event.stopPropagation()">
   <button type="button" aria-label="Schließen" (click)="closeDetails()">×</button>
   <div class="detail-body">

@@ -6,8 +6,8 @@
   gap: .875rem;
   padding-inline: clamp(.625rem, 2vw, 1.25rem);
   min-height: 65px;
-  background: linear-gradient(90deg, #D3C6E7 0%, #E8E1EE 33%, #F4ECF6 58%, #FAEEEB 81%, #FCE7E0 100%);
-  color: #75669F;
+  background: var(--navigation-background);
+  color: var(--navigation-color);
   box-shadow: none;
   border-radius: 0;
 }
