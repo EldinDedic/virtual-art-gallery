@@ -103,6 +103,11 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
   background: #f7f2ef url('/assets/vag/artist-card-texture.webp') center / cover no-repeat;
 }
 .artist-grid .artist-works-button { margin-block-start: auto; }
+.artist-wall .gallery-actions > button,
+.artist-grid .artist-works-button,
+.artist-grid .gallery-card-actions > button:not(.delete-button) {
+  --button-hover-background: #d59474;
+}
 .artwork-card {
   --artwork-controls-width: 12.75rem;
   display: grid;
