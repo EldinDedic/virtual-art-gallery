@@ -106,7 +106,7 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
 .artist-wall .gallery-actions > button,
 .artist-grid .artist-works-button,
 .artist-grid .gallery-card-actions > button:not(.delete-button) {
-  --button-hover-background: #d59474;
+  --button-hover-background: #da8144;
 }
 .artwork-card {
   --artwork-controls-width: 12.75rem;

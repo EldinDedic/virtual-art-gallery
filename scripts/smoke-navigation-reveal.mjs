@@ -14,7 +14,7 @@ const artworks = Array.from({length: 24}, (_, index) => ({
 const artists = Array.from({length: 24}, (_, index) => ({artistId: index + 1, fullName: 'Testkünstler ' + (index + 1)}));
 const buttonBackground = 'rgb(205, 193, 224)';
 const standardHover = 'rgb(40, 91, 154)';
-const artistHover = 'rgb(213, 148, 116)';
+const artistHover = 'rgb(218, 129, 68)';
 const deleteBackground = 'rgb(209, 146, 156)';
 const deleteHover = 'rgb(163, 38, 57)';
 const browser = await chromium.launch({channel: 'msedge', headless: true});
