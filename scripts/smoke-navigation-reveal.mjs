@@ -75,6 +75,15 @@ try {
     }
   }
 
+  async function assertButtonColors(button, normal = 'rgb(240, 232, 243)', hover = 'rgb(211, 198, 231)') {
+    const color = () => button.evaluate(element => getComputedStyle(element).backgroundColor);
+    await button.page().mouse.move(0, 120);
+    assert.equal(await color(), normal);
+    await button.hover();
+    assert.equal(await color(), hover);
+    await button.page().mouse.move(0, 120);
+  }
+
   const desktop = await browser.newPage({viewport: {width: 1440, height: 900}});
   await stubCatalog(desktop);
   const nav = desktop.getByRole('navigation', {name: 'Hauptnavigation'});
@@ -141,19 +150,20 @@ try {
       if (role !== 'CUSTOMER') {
         await first.getByRole('region', {name: 'Kunstwerkstatistik'}).waitFor();
         await assertActionRow(first, '.actions button', ['Bearbeiten', 'Löschen'], '.artwork-card-statistics');
-        assert.equal(await first.getByRole('button', {name: 'Löschen'}).evaluate(el => getComputedStyle(el).backgroundColor),
-          'rgb(163, 38, 57)');
-        assert.match(await first.getByRole('button', {name: 'Bearbeiten'}).evaluate(el => getComputedStyle(el).backgroundImage),
-          /^linear-gradient/);
+        await assertButtonColors(first.getByRole('button', {name: 'Bearbeiten'}));
+        await assertButtonColors(first.getByRole('button', {name: 'Löschen'}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
       }
       if (role !== 'ADMIN') {
         await assertActionRow(first, '.artwork-card-options button', ['Mieten', 'Kaufen']);
+        await assertButtonColors(first.getByRole('button', {name: 'Mieten'}));
+        await assertButtonColors(first.getByRole('button', {name: 'Kaufen'}));
         await assertActionRow(page.locator('.artwork-card').nth(1), '.artwork-card-options button', ['Mieten']);
         await assertActionRow(page.locator('.artwork-card').nth(2), '.artwork-card-options button', ['Kaufen']);
       }
       await visit(page, 'artists');
       const artist = page.locator('.artist-grid article').first();
       await assertActionRow(artist, '.artist-works-button', ['Kunstwerke ansehen']);
+      await assertButtonColors(artist.getByRole('button', {name: 'Kunstwerke ansehen'}));
       if (role !== 'CUSTOMER') await assertActionRow(artist, '.actions button', ['Bearbeiten', 'Löschen']);
     }
     await page.close();

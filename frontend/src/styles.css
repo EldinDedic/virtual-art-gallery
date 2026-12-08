@@ -155,7 +155,7 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
 .gallery-card-actions > button, .artist-grid .artist-works-button {
   padding-inline: .5rem;
   overflow-wrap: anywhere;
-  background: var(--navigation-background);
+  background: #f0e8f3;
   color: #302638;
 }
 .gallery-card-actions > button:hover, .artist-grid .artist-works-button:hover { background: #d3c6e7; }
