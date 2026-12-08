@@ -78,10 +78,16 @@ try {
   assert.equal(await checkArtworkDetail(), guestDetail);
   assert.deepEqual(rentalChecks, []);
 
-  await card(rental.title).getByRole('button', {name: 'Mieten', exact: true}).click();
+  const rent = card(rental.title).getByRole('button', {name: 'Mieten', exact: true});
+  await rent.click();
+  assert.equal(await rent.getAttribute('aria-pressed'), 'true');
+  assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(40, 91, 154)');
+  await page.mouse.move(0, 120);
+  assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(205, 193, 224)');
+  assert.match(await rent.evaluate(el => getComputedStyle(el).boxShadow), /inset/);
   await card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true}).click();
   const acquire = page.getByRole('button', {name: 'Zum Warenkorb (2)', exact: true});
-  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 233, 237)');
+  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(176, 202, 11)');
   await acquire.hover();
   assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(176, 202, 11)');
   await nav.getByRole('link', {name: 'Warenkorb (2)', exact: true}).click();
@@ -100,7 +106,7 @@ try {
   assert.deepEqual(rentalChecks, [{from: today, through: today}]);
   const pay = checkout.getByRole('button', {name: 'Testzahlung ausführen', exact: true});
   assert.equal(await pay.isEnabled(), true);
-  assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 233, 237)');
+  assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
   await pay.hover();
   assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
   assert.deepEqual(pageErrors, []);

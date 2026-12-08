@@ -12,8 +12,8 @@ const artworks = Array.from({length: 24}, (_, index) => ({
   availabilityStatus: ['BOTH', 'RENTING', 'BUYING'][index % 3]
 }));
 const artists = Array.from({length: 24}, (_, index) => ({artistId: index + 1, fullName: 'Testkünstler ' + (index + 1)}));
-const buttonBackground = 'rgb(233, 233, 237)';
-const standardHover = 'rgb(118, 84, 107)';
+const buttonBackground = 'rgb(205, 193, 224)';
+const standardHover = 'rgb(40, 91, 154)';
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
   async function visit(page, route) {
@@ -87,13 +87,14 @@ try {
     }
   }
 
-  async function assertButtonColors(button, normal = buttonBackground, hover = 'rgb(211, 198, 231)') {
+  async function assertButtonColors(button, normal = buttonBackground, hover = standardHover) {
     const color = () => button.evaluate(element => getComputedStyle(element).backgroundColor);
     await button.page().mouse.move(0, 120);
     assert.equal(await color(), normal);
     await button.hover();
     assert.equal(await color(), hover);
     await button.page().mouse.move(0, 120);
+    assert.equal(await color(), normal);
   }
 
   const desktop = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -171,6 +172,7 @@ try {
       await page.goto(new URL('/#/newsletters', app).href);
       await assertButtonColors(page.getByRole('button', {name: 'Newsletter erstellen', exact: true}), buttonBackground, standardHover);
       await page.goto(new URL('/#/accounts', app).href);
+      await assertButtonColors(page.getByRole('button', {name: 'Kunde anlegen', exact: true}), buttonBackground, standardHover);
       await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), 'rgb(163, 38, 57)', 'rgb(139, 32, 49)');
     }
 

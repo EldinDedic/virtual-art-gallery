@@ -5,11 +5,13 @@ body{background:white;font-size:14px}h1{font:600 28px Arial,sans-serif;text-alig
 :root {
   --navigation-background: linear-gradient(90deg, #D3C6E7 0%, #E8E1EE 33%, #F4ECF6 58%, #FAEEEB 81%, #FCE7E0 100%);
   --navigation-color: #75669F;
-  --button-text-color: #302638;
 }
 
-button, .entry-actions a { background: #e9e9ed; color: var(--button-text-color); }
-:where(button:not(:disabled)):hover, .entry-actions a:hover { background: #76546b; color: #fff; }
+button, .entry-actions a { background: var(--button-background, #cdc1e0); color: var(--button-text-color, #302638); }
+:where(button:not(:disabled)):hover, .entry-actions a:hover {
+  background: var(--button-hover-background, #285b9a);
+  color: var(--button-hover-text-color, #fff);
+}
 
 @media (hover: hover) and (pointer: fine) {
   .reveal-navigation {
@@ -160,16 +162,25 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
   padding-inline: .5rem;
   overflow-wrap: anywhere;
 }
-.gallery-card-actions > button:hover, .artist-grid .artist-works-button:hover {
-  background: #d3c6e7;
-  color: var(--button-text-color);
-}
 .gallery-card-actions > button:has(+ button) { border-start-end-radius: 0; border-end-end-radius: 0; }
 .gallery-card-actions > button + button { border-start-start-radius: 0; border-end-start-radius: 0; }
-.delete-button { background: #a32639; color: #fff; }
-button.delete-button:hover { background: #8b2031; color: #fff; }
-.artwork-card-options > button[aria-pressed="true"] { background: var(--navigation-color); color: #fff; }
-.gallery-acquire:hover { background: #B0CA0B; color: #171717; }
+button.delete-button {
+  --button-background: #a32639;
+  --button-text-color: #fff;
+  --button-hover-background: #8b2031;
+}
+.artwork-card-options > button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--navigation-color);
+}
+.artwork-card-options > button[aria-pressed="true"]:hover {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.gallery-acquire {
+  --button-background: #b0ca0b;
+  --button-text-color: #171717;
+  --button-hover-background: var(--button-background);
+  --button-hover-text-color: var(--button-text-color);
+}
 
 .faq details { margin: 1rem 0; padding: .75rem; border-bottom: 1px solid #dedee2; }
 .newsletter-preview { padding: .5rem 1rem; border: 1px solid #dedee2; }
