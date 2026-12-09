@@ -53,7 +53,7 @@ try {
     assert.equal(await dialog.getByRole('img', {name: rental.title, exact: true}).isVisible(), true);
     assert.equal(await facts.getByText(rental.description, {exact: true}).isVisible(), true);
     assert.equal(await facts.getByText('Kaufpreis inkl. UST', {exact: true}).isVisible(), true);
-    assert.equal(await facts.getByText('Monatlicher Mietsatz inkl. UST', {exact: true}).isVisible(), true);
+    assert.equal(await facts.getByText('Täglicher Mietsatz inkl. UST', {exact: true}).isVisible(), true);
     for (const label of ['Zum Kauf in den Warenkorb', 'Leihe in den Warenkorb']) {
       assert.equal(await dialog.getByRole('button', {name: label, exact: true, includeHidden: true}).count(), 0);
     }

@@ -27,6 +27,7 @@ const titleField: ArtworkEditorField = {key: 'title', label: 'Titel', required: 
 const descriptionField: ArtworkEditorField = {key: 'description', label: 'Beschreibung', maxLength: 255};
 const sizeField: ArtworkEditorField = {key: 'size', label: 'Maße', required: true, maxLength: 255};
 const yearField: ArtworkEditorField = {key: 'creationDate', label: 'Entstehungsjahr', maxLength: 255};
+const dailyRentalLabel = 'Täglicher Mietsatz inkl. UST';
 const yesNoOptions: EditorOption[] = [
   {value: true, label: 'Ja'},
   {value: false, label: 'Nein'}
@@ -36,7 +37,7 @@ export const staffArtworkFields: ArtworkEditorField[] = [
   titleField,
   descriptionField,
   {key: 'price', label: 'Kaufpreis', type: 'number', required: true},
-  {key: 'rentPrice', label: 'Miete pro Monat', type: 'number', required: true},
+  {key: 'rentPrice', label: dailyRentalLabel, type: 'number', required: true},
   sizeField,
   yearField,
   {key: 'techniqueName', label: 'Technik'},
@@ -51,7 +52,7 @@ const artworkDetailDataFields: ArtworkEditorField[] = [
   yearField,
   {key: 'details.creationPlace', label: 'Entstehungsort', maxLength: 255},
   {key: 'price', label: 'Kaufpreis inkl. UST', type: 'currency', required: true},
-  {key: 'rentPrice', label: 'Monatlicher Mietsatz inkl. UST', type: 'currency', required: true},
+  {key: 'rentPrice', label: dailyRentalLabel, type: 'currency', required: true},
   descriptionField,
   {key: 'details.creationStory', label: 'Entstehungsgeschichte', type: 'textarea', maxLength: 4000},
   {key: 'details.artStyle', label: 'Kunststil', maxLength: 255},
