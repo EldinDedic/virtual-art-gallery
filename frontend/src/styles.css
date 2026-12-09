@@ -175,6 +175,7 @@ button.delete-button {
 }
 .artwork-card-options > button[aria-pressed="true"] {
   --button-background: #b0ca0b;
+  --button-hover-background: #3f5900;
   box-shadow: inset 0 0 0 2px var(--navigation-color);
 }
 .artwork-card-options > button[aria-pressed="true"]:hover {
