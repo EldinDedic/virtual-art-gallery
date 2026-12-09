@@ -174,7 +174,9 @@ try {
       await page.setViewportSize({width, height: 360});
       const nameBox = await name.boundingBox();
       const iconBox = await icon.boundingBox();
-      assert(nameBox.x + nameBox.width <= iconBox.x && iconBox.x + iconBox.width <= width);
+      const gap = iconBox.x - (nameBox.x + nameBox.width);
+      assert(Math.abs(gap - (role === 'CUSTOMER' ? 14 : 6)) <= 1);
+      assert(iconBox.x + iconBox.width <= width);
       assert(Math.abs(nameBox.y + nameBox.height / 2 - iconBox.y - iconBox.height / 2) <= 1);
     }
     await page.setViewportSize({width: 1440, height: 360});

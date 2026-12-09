@@ -21,7 +21,7 @@
       <bdi class="navbar-username" [title]="name">{{name}}</bdi>
     }
     @if (!staff) {
-      <a class="navbar-icon-action" routerLink="/favorites" aria-label="Favoriten"
+      <a class="navbar-icon-action navbar-favorites" routerLink="/favorites" aria-label="Favoriten"
          [attr.aria-current]="page() === 'favorites' ? 'page' : null">
         <svg class="navbar-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z" />

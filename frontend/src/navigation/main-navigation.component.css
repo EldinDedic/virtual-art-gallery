@@ -61,6 +61,8 @@
   white-space: nowrap;
 }
 
+.navbar-username + .navbar-favorites { margin-inline-start: .5rem; }
+
 .navbar-icon-action {
   position: relative;
   display: grid;
