@@ -27,13 +27,14 @@ try {
   const page = await browser.newPage({locale: 'de-AT'});
   const pageErrors = [];
   const writes = [];
+  const deletions = [];
   let listReads = 0;
   let expectedToken = 'fixture-admin-session';
   page.on('pageerror', error => pageErrors.push(error));
   await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-admin-session'));
   await page.route('**/api/**', async route => {
     const request = route.request();
-    const {pathname} = new URL(request.url());
+    const {pathname, searchParams} = new URL(request.url());
     if (pathname === '/api/me') {
       await route.fulfill({json: {username: ownAccount.profile.username, roles: [{authority: 'ROLE_ADMIN'}]}});
       return;
@@ -62,6 +63,12 @@ try {
     }
     if (request.method() === 'GET') {
       await route.fulfill({json: account.profile});
+      return;
+    }
+    if (request.method() === 'DELETE') {
+      deletions.push({id: account.id, deleteOrders: searchParams.get('deleteOrders')});
+      accounts.splice(accounts.indexOf(account), 1);
+      await route.fulfill({status: 200});
       return;
     }
     const edited = request.postDataJSON();
@@ -170,9 +177,22 @@ try {
     assert.equal(writes.at(-1).id, account.id);
     await page.getByText('Änderungen gespeichert.', {exact: true}).waitFor();
   }
+  assert.equal(await row(ownAccount.profile.username).getByRole('button', {name: 'Löschen'}).isDisabled(), true);
+  const customerName = accounts[0].profile.username;
+  const deleteCustomer = row(customerName).getByRole('button', {name: 'Löschen'});
+  const dismiss = page.waitForEvent('dialog').then(async dialog => {
+    const message = dialog.message();
+    await dialog.dismiss();
+    assert(message.includes(customerName) && message.includes('Bestellungen und Bestellpositionen'));
+  });
+  await Promise.all([deleteCustomer.click(), dismiss]);
+  assert.deepEqual(deletions, []);
+  await Promise.all([deleteCustomer.click(), page.waitForEvent('dialog').then(dialog => dialog.accept())]);
+  await row(customerName).waitFor({state: 'detached'});
+  assert.deepEqual(deletions, [{id: 1, deleteOrders: 'true'}]);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('vag-token')), expectedToken);
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: Pflichtfelder, rote Rahmen, Sammelmeldung und Rücksprung zur Kontenliste für alle Rollen geprüft.');
+  console.log('Edge: Bearbeitung, geschütztes eigenes Admin-Konto und explizite Löschbestätigung geprüft.');
 } finally {
   await browser.close();
 }

@@ -1444,7 +1444,17 @@ class App {
      });
  }
 
- deleteAccount(account:any){if(!confirm('Konto wirklich löschen?'))return;this.http.delete('/api/admin/accounts/'+account.id).subscribe({next:()=>this.loadAccounts(),error:()=>this.error='Konto konnte nicht gelöscht werden.'});}
+ deleteAccount(account: AccountRow): void {
+   const deleteOrders = account.roles.includes('CUSTOMER');
+   const subject = deleteOrders
+     ? `Konto „${account.username}“ samt aller zugehörigen Bestellungen und Bestellpositionen`
+     : `Konto „${account.username}“`;
+   if (!confirm(`${subject} endgültig löschen?`)) return;
+   this.http.delete('/api/admin/accounts/' + account.id, {params: {deleteOrders}}).subscribe({
+     next: () => this.loadAccounts(),
+     error: () => this.error = 'Konto konnte nicht gelöscht werden.',
+   });
+ }
  openContact(){this.page='contact';this.draft={};this.attachments=[];this.fields=[{key:'email',label:'E-Mail',type:'email',required:true},{key:'message',label:'Nachricht (maximal 800 Zeichen)',required:true}];}
  contactFiles(e:Event){this.attachments=Array.from((e.target as HTMLInputElement).files||[]);}
  openPasswordHelp(view: 'password-help' | 'registration-confirmation' = 'password-help'){this.page=view;this.draft={};this.fields=[{key:'email',label:'Registrierte E-Mail-Adresse',type:'email',required:true}];}

@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
@@ -17,6 +18,12 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     List<OrderEntity> findByCustomerUserUsernameOrderByOrderIdDesc(String username, Pageable page);
 
     List<OrderEntity> findAllByOrderByOrderIdDesc(Pageable page);
+
+    boolean existsByCustomerId(long customerId);
+
+    @Modifying
+    @Query("delete from OrderEntity o where o.customer.id = :customerId")
+    void deleteAllForCustomer(long customerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from OrderEntity o where o.orderId = :id")

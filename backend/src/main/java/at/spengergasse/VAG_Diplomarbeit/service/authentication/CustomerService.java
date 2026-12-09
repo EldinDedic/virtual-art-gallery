@@ -8,6 +8,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.authentication.CustomerDtos;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.UserRepository;
 import at.spengergasse.VAG_Diplomarbeit.service.AddressService;
+import at.spengergasse.VAG_Diplomarbeit.service.OrderService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -29,6 +30,9 @@ public class CustomerService {
 
     @Autowired
     private AddressService addressService;
+
+    @Autowired
+    private OrderService orders;
 
     public String add(Customer customer) {
         customerRepository.save(customer);
@@ -99,9 +103,12 @@ public class CustomerService {
     }
 
     @Transactional
-    public void deleteCustomerByRegistrationNumber(String registrationNumber) {
-        userRepository.getUserByRegistrationNumber(registrationNumber)
-                .ifPresent(foundUser -> customerRepository.deleteCustomerByUserId(foundUser.getId()));
+    public void deleteCustomerAndOrdersByUserId(long userId, boolean deleteOrders) {
+        // Use the same customer lock as checkout before removing the customer's orders.
+        customerRepository.findLockedByUserId(userId).ifPresent(customer -> {
+            orders.deleteOrdersForCustomer(customer.getId(), deleteOrders);
+            customerRepository.delete(customer);
+        });
     }
 
     public long count() {

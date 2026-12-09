@@ -144,4 +144,21 @@ public class ProfileController {
  }
  resets.request(u.getEmail());
  }
- @DeleteMapping("/api/admin/accounts/{id}") @Transactional void deleteAccount(Authentication a,@PathVariable Long id){var u=users.get(id).orElseThrow();if(u.getId().equals(user(a).getId()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);if(u.getRoles().contains(Role.CUSTOMER))customers.deleteCustomerByRegistrationNumber(u.getRegistrationNumber());if(u.getRoles().contains(Role.EMPLOYEE))employees.deleteEmployeeByRegistrationNumber(u.getRegistrationNumber());users.delete(id);}}
+ @DeleteMapping("/api/admin/accounts/{id}")
+ @Transactional
+ void deleteAccount(Authentication authentication, @PathVariable Long id,
+                    @RequestParam(defaultValue = "false") boolean deleteOrders) {
+   if (id.equals(user(authentication).getId())) {
+     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das eigene Admin-Konto kann nicht gelöscht werden.");
+   }
+   var account = accountRepository.findLockedById(id)
+       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+   if (account.getRoles().contains(Role.CUSTOMER)) {
+     customers.deleteCustomerAndOrdersByUserId(account.getId(), deleteOrders);
+   }
+   if (account.getRoles().contains(Role.EMPLOYEE)) {
+     employees.deleteEmployeeByRegistrationNumber(account.getRegistrationNumber());
+   }
+   users.delete(id);
+ }
+}

@@ -8,12 +8,15 @@ import at.spengergasse.VAG_Diplomarbeit.domain.authentication.User;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.UserRepository;
+import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +26,7 @@ import java.time.ZoneId;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -40,6 +44,8 @@ class OrderIntegrationTests {
     @Autowired private UserRepository users;
     @Autowired private CustomerRepository customers;
     @Autowired private ArtworkRepository artworks;
+    @Autowired private EntityManager entityManager;
+    @Autowired private JdbcTemplate sql;
 
     private Long artworkId;
 
@@ -143,17 +149,103 @@ class OrderIntegrationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSION"));
     }
 
+    @Test
+    void adminDeletesCustomerAndOnlyTheirOrdersAndPositions() throws Exception {
+        var target = users.findByUsername("owner").orElseThrow();
+        var admin = createUser("account-delete-admin", Role.ADMIN);
+        var secondArtwork = artworks.save(Artwork.builder()
+                .title("Zweites Testwerk").availabilityStatus(AvailabilityStatus.BUYING)
+                .price(125).build());
+        var otherArtwork = artworks.save(Artwork.builder()
+                .title("Testwerk eines anderen Kunden").availabilityStatus(AvailabilityStatus.BUYING)
+                .price(125).build());
+        long firstOrder = approvedPurchase("owner", artworkId);
+        long secondOrder = approvedPurchase("owner", secondArtwork.getId());
+        long otherOrder = approvedPurchase("other", otherArtwork.getId());
+        // A separate HTTP request does not share the checkout's managed entities.
+        entityManager.flush();
+        entityManager.clear();
+        String endpoint = "/api/admin/accounts/" + target.getId();
+
+        mvc.perform(delete(endpoint).param("deleteOrders", "true").with(user(admin.getUsername()).roles("ADMIN")))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(users.existsById(target.getId())).isFalse();
+        assertThat(customers.findByUserId(target.getId())).isEmpty();
+        assertThat(orderCount(firstOrder)).isZero();
+        assertThat(orderCount(secondOrder)).isZero();
+        assertThat(positionCount(firstOrder)).isZero();
+        assertThat(positionCount(secondOrder)).isZero();
+        assertThat(orderCount(otherOrder)).isEqualTo(1);
+        assertThat(positionCount(otherOrder)).isEqualTo(1);
+        assertThat(users.findByUsername("other")).isPresent();
+        assertThat(artworks.existsById(artworkId)).isTrue();
+        mvc.perform(delete(endpoint).with(user(admin.getUsername()).roles("ADMIN")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deletingAccountsRequiresAdminAndExplicitOrderConfirmation() throws Exception {
+        var target = users.findByUsername("owner").orElseThrow();
+        var admin = createUser("account-delete-admin", Role.ADMIN);
+        long orderId = approvedPurchase("owner", artworkId);
+        String endpoint = "/api/admin/accounts/" + target.getId();
+
+        mvc.perform(delete(endpoint).param("deleteOrders", "true"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete(endpoint).param("deleteOrders", "true").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(endpoint).param("deleteOrders", "true").with(user("staff").roles("EMPLOYEE")))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/admin/accounts/" + admin.getId()).param("deleteOrders", "true")
+                        .with(user(admin.getUsername()).roles("ADMIN")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete(endpoint).with(user(admin.getUsername()).roles("ADMIN")))
+                .andExpect(status().isConflict());
+        assertThat(users.existsById(admin.getId())).isTrue();
+        assertThat(users.existsById(target.getId())).isTrue();
+        assertThat(orderCount(orderId)).isEqualTo(1);
+        assertThat(positionCount(orderId)).isEqualTo(1);
+    }
+
+    private long approvedPurchase(String username, long id) throws Exception {
+        var result = mvc.perform(post("/api/orders/checkout").with(user(username).roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"requestId":"%s","outcome":"APPROVED","expectedTotal":125,
+                                 "items":[{"artworkId":%d,"type":"BUYING"}]}
+                                """.formatted(UUID.randomUUID(), id)))
+                .andExpect(status().isOk()).andReturn();
+        Number orderId = JsonPath.read(result.getResponse().getContentAsString(), "$.order.id");
+        return orderId.longValue();
+    }
+
+    private Integer orderCount(long orderId) {
+        return sql.queryForObject("select count(*) from shopping_order where orderid = ?", Integer.class, orderId);
+    }
+
+    private Integer positionCount(long orderId) {
+        return sql.queryForObject("select count(*) from orderposition where order_id = ?", Integer.class, orderId);
+    }
+
     private void createCustomer(String username) {
-        var user = new User();
-        user.setUsername(username);
-        user.setEmail(username + "@example.test");
-        user.setRoles(Set.of(Role.CUSTOMER));
-        user.setUnlocked(true);
         var customer = new Customer();
-        customer.setUser(users.save(user));
+        customer.setUser(createUser(username, Role.CUSTOMER));
         customer.setFirstname("Demo");
         customer.setLastname("Kunde");
         customers.save(customer);
+    }
+
+    private User createUser(String username, Role role) {
+        var account = new User();
+        account.setUsername(username);
+        account.setEmail(username + "@example.test");
+        account.setPassword("{noop}test-only");
+        account.setRoles(Set.of(role));
+        account.setUnlocked(true);
+        return users.save(account);
     }
 
     private String purchase(UUID requestId, String outcome, int expectedTotal) {

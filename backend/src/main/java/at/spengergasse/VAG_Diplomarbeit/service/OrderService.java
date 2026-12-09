@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -166,6 +167,19 @@ public class OrderService {
     @Transactional(readOnly = true)
     public java.util.List<OrderView> staffOrders() {
         return orders.findAllByOrderByOrderIdDesc(RECENT_ORDERS).stream().map(this::view).toList();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteOrdersForCustomer(long customerId, boolean confirmed) {
+        if (!confirmed) {
+            if (orders.existsByCustomerId(customerId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Die Löschung der zugehörigen Bestellungen muss bestätigt werden.");
+            }
+            return;
+        }
+        positions.deleteAllForCustomer(customerId);
+        orders.deleteAllForCustomer(customerId);
     }
 
     @Transactional

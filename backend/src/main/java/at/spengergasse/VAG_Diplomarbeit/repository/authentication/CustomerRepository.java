@@ -26,6 +26,4 @@ public interface CustomerRepository extends JpaRepository<Customer, Long>, JpaSp
     Optional<Customer> findLockedByUsername(String username);
 
     void delete(Customer customer);
-
-    void deleteCustomerByUserId(Long userId);
 }
