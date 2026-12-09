@@ -24,12 +24,10 @@ import {CustomerArtworkInteractions} from './customer-artwork-interactions.servi
       inline-size: var(--artwork-action-size, 2.75rem);
       min-block-size: 2.75rem;
       padding: 0;
-      border: 1px solid transparent;
+      border: 0;
       background: transparent;
-      color: #702e39;
+      color: #f00020;
     }
-    button:hover, button:focus-visible { background: #f3e8dc; }
-    button[aria-pressed="true"] { background: #f0d9cf; border-color: #a47162; }
     .favorite-heart {
       position: relative;
       inset-block-start: .125rem;
