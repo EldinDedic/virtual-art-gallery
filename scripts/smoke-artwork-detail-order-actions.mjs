@@ -21,6 +21,7 @@ const customer = {username: 'fixture-customer', roles: [{authority: 'ROLE_CUSTOM
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
   const page = await browser.newPage({locale: 'de-AT', viewport: {width: 1380, height: 900}});
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
   const rentalChecks = [];
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
@@ -40,6 +41,12 @@ try {
       case '/api/public/login':
       case '/api/me':
         await route.fulfill({json: customer});
+        break;
+      case `/api/orders/rental-calendar/${rental.artworkId}`:
+        await route.fulfill({json: {
+          today: '2026-12-10', maxDays: 30, rentable: true,
+          blockedPeriods: [{from: '2026-12-17', through: '2026-12-21'}]
+        }});
         break;
       case `/api/orders/rental-availability/${rental.artworkId}`:
         rentalChecks.push(Object.fromEntries(url.searchParams));
@@ -130,15 +137,23 @@ try {
   await page.setViewportSize({width: 320, height: 900});
   assert.equal(await checkout.locator('.checkout-summary').evaluate(summary =>
     summary.scrollWidth <= summary.clientWidth), true);
-  const from = checkout.getByLabel('Leihe von', {exact: true});
-  const through = checkout.getByLabel('Leihe bis', {exact: true});
-  const today = await from.getAttribute('min');
-  assert.match(today, /^\d{4}-\d{2}-\d{2}$/);
-  await from.fill(today);
-  await through.fill(today);
+  const date = day => checkout.locator(`[data-date="2026-12-${String(day).padStart(2, '0')}"]`);
+  await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
+  await date(11).waitFor();
+  for (const day of [12, 13, 21]) assert.equal(await date(day).isDisabled(), true);
+  assert.equal(await date(22).isEnabled(), true);
+  await date(11).click();
+  await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
+  for (const day of [11, 12, 17, 22]) assert.equal(await date(day).isDisabled(), true);
+  assert.equal(await date(13).isEnabled(), true);
+  assert.equal(await checkout.locator('vag-rental-period').evaluate(calendar =>
+    calendar.scrollWidth <= calendar.clientWidth), true);
+  await date(13).click();
   await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
-  await checkout.getByText(`Leihe vom ${today} bis ${today}`, {exact: true}).waitFor();
-  assert.deepEqual(rentalChecks, [{from: today, through: today}]);
+  await checkout.getByText('Leihe vom 2026-12-11 bis 2026-12-13', {exact: true}).waitFor();
+  assert.equal(await checkout.getByText('Abholung am Montag, 14. Dezember bis 17 Uhr', {exact: true}).isVisible(), true);
+  assert.match(await checkout.locator('.checkout-total').innerText(), /195,00/);
+  assert.deepEqual(rentalChecks, [{from: '2026-12-11', through: '2026-12-13'}]);
   const pay = checkout.getByRole('button', {name: 'Testzahlung ausführen', exact: true});
   assert.equal(await pay.isEnabled(), true);
   assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');

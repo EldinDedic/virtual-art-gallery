@@ -35,6 +35,10 @@ public final class OrderDtos {
 
     public record UpdateRequest(@NotNull StaffAction action) {}
 
+    public record BlockedPeriod(LocalDate from, LocalDate through) {}
+
+    public record RentalCalendar(LocalDate today, int maxDays, boolean rentable, List<BlockedPeriod> blockedPeriods) {}
+
     public record LineView(
             long artworkId,
             String title,

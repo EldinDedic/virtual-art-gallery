@@ -3,6 +3,7 @@ package at.spengergasse.VAG_Diplomarbeit.controller;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutResult;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.OrderView;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalCalendar;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.UpdateRequest;
 import at.spengergasse.VAG_Diplomarbeit.service.OrderService;
 import jakarta.validation.Valid;
@@ -15,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 import java.security.Principal;
 import java.time.LocalDate;
@@ -28,9 +31,15 @@ public class OrderController {
 
     @GetMapping("/api/orders/rental-availability/{artworkId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void rentalAvailability(@PathVariable long artworkId, @RequestParam LocalDate from,
+    public void rentalAvailability(Principal principal, @PathVariable long artworkId, @RequestParam LocalDate from,
                                    @RequestParam LocalDate through) {
-        orders.checkRentalAvailability(artworkId, from, through);
+        orders.checkRentalAvailability(principal.getName(), artworkId, from, through);
+    }
+
+    @GetMapping("/api/orders/rental-calendar/{artworkId}")
+    public ResponseEntity<RentalCalendar> rentalCalendar(Principal principal, @PathVariable long artworkId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(orders.rentalCalendar(principal.getName(), artworkId));
     }
 
     @PostMapping("/api/orders/checkout")

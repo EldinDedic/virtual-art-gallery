@@ -1,5 +1,6 @@
 import {CartLine, OrderType} from './order.model';
 import {galleryImageSource, type GalleryImageItem} from '../gallery/gallery-image-source';
+import {rentalDays} from './rental-dates';
 
 export const CART_LIMIT = 20;
 export const GUEST_SELECTION_KEY = 'vag-guest-cart';
@@ -19,6 +20,7 @@ export interface CartRentalPeriod {
   artworkId: number;
   from: string;
   through: string;
+  maxDays: number;
 }
 
 export function readGuestSelection(): CartSelection[] {
@@ -55,8 +57,9 @@ export function createCartItem(artwork: ArtworkOffer, type: OrderType): CartItem
   };
 }
 
-export function withRentalPeriod(line: CartItem, from: string, through: string, today: string): CartItem | null {
-  const days = (Date.parse(through) - Date.parse(from)) / 86400000 + 1;
-  if (from < today || !Number.isInteger(days) || days < 1 || days > 30) return null;
+export function withRentalPeriod(line: CartItem, from: string, through: string, today: string,
+                                 maxDays: number): CartItem | null {
+  const days = rentalDays(from, through);
+  if (from < today || days === null || days > maxDays) return null;
   return {...line, rentFrom: from, rentThrough: through, amount: line.unitCents * days / 100};
 }

@@ -6,15 +6,18 @@ import at.spengergasse.VAG_Diplomarbeit.domain.OrderEntity;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderPosition;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.BlockedPeriod;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutResult;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.Item;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.LineView;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.OrderView;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalCalendar;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.StaffAction;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.TestOutcome;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository.Reservation;
 import at.spengergasse.VAG_Diplomarbeit.repository.OrderRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
 import lombok.RequiredArgsConstructor;
@@ -28,11 +31,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 
 @Service
@@ -55,11 +60,20 @@ public class OrderService {
     private int maxRentalDays;
 
     @Transactional(readOnly = true)
-    public void checkRentalAvailability(long artworkId, LocalDate from, LocalDate through) {
-        var artwork = artworks.findById(artworkId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kunstwerk nicht gefunden."));
-        validateAvailability(artwork, new Item(artworkId, OrderTyp.RENTING, from, through),
-                LocalDate.now(BUSINESS_ZONE));
+    public void checkRentalAvailability(String username, long artworkId, LocalDate from, LocalDate through) {
+        validateAvailability(findArtwork(artworkId), new Item(artworkId, OrderTyp.RENTING, from, through),
+                LocalDate.now(BUSINESS_ZONE), rentalCustomerId(username));
+    }
+
+    @Transactional(readOnly = true)
+    public RentalCalendar rentalCalendar(String username, long artworkId) {
+        long customerId = rentalCustomerId(username);
+        var artwork = findArtwork(artworkId);
+        var today = LocalDate.now(BUSINESS_ZONE);
+        if (!offers(artwork, AvailabilityStatus.RENTING)) return new RentalCalendar(today, maxRentalDays, false, List.of());
+        var reservations = reservations(artworkId, today.minusDays(1));
+        if (hasPurchase(reservations)) return new RentalCalendar(today, maxRentalDays, false, List.of());
+        return new RentalCalendar(today, maxRentalDays, true, blockedPeriods(reservations, customerId, true));
     }
 
     @Transactional
@@ -90,7 +104,7 @@ public class OrderService {
         for (var item : sortedItems) {
             var artwork = artworks.findLockedById(item.artworkId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kunstwerk nicht gefunden."));
-            long days = validateAvailability(artwork, item, today);
+            long days = validateAvailability(artwork, item, today, customer.getId());
             var unitPrice = item.type() == OrderTyp.BUYING ? artwork.getPrice() : artwork.getRentPrice();
             if (!Double.isFinite(unitPrice) || unitPrice < 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Der Preis dieses Kunstwerks ist ungültig.");
@@ -126,10 +140,10 @@ public class OrderService {
         return new CheckoutResult(TestOutcome.APPROVED, view(order));
     }
 
-    private long validateAvailability(Artwork artwork, Item item, LocalDate today) {
+    private long validateAvailability(Artwork artwork, Item item, LocalDate today, long customerId) {
         boolean buying = item.type() == OrderTyp.BUYING;
         var allowed = buying ? AvailabilityStatus.BUYING : AvailabilityStatus.RENTING;
-        if (artwork.getAvailabilityStatus() != allowed && artwork.getAvailabilityStatus() != AvailabilityStatus.BOTH) {
+        if (!offers(artwork, allowed)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Das Kunstwerk ist dafür nicht verfügbar.");
         }
 
@@ -146,16 +160,62 @@ public class OrderService {
             if (from == null || through == null || from.isBefore(today) || through.isBefore(from)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der Mietzeitraum ist ungültig.");
             }
+            if (from.getDayOfWeek().getValue() > DayOfWeek.FRIDAY.getValue()
+                    || through.getDayOfWeek() == DayOfWeek.SATURDAY
+                    || (from.getDayOfWeek() == DayOfWeek.FRIDAY && through.isBefore(from.plusDays(2)))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Die Leihe beginnt werktags von Montag bis Freitag. Bei einem Start am Freitag endet sie frühestens am Sonntag.");
+            }
             days = ChronoUnit.DAYS.between(from, through) + 1;
             if (days > maxRentalDays) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der Mietzeitraum ist zu lang.");
             }
         }
 
-        if (positions.countConflicts(artwork.getId(), RESERVED, OrderTyp.BUYING, from, through) > 0) {
+        var reservations = reservations(artwork.getId(), buying ? from : from.minusDays(1));
+        if (hasPurchase(reservations) || overlaps(blockedPeriods(reservations, customerId, !buying), from, through)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Das Kunstwerk ist in diesem Zeitraum reserviert.");
         }
         return days;
+    }
+
+    private Artwork findArtwork(long artworkId) {
+        return artworks.findById(artworkId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kunstwerk nicht gefunden."));
+    }
+
+    private long rentalCustomerId(String username) {
+        return customers.findByUserUsername(username)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Kundenkonto erforderlich."))
+                .getId();
+    }
+
+    private boolean offers(Artwork artwork, AvailabilityStatus availability) {
+        return artwork.getAvailabilityStatus() == availability || artwork.getAvailabilityStatus() == AvailabilityStatus.BOTH;
+    }
+
+    private List<Reservation> reservations(long artworkId, LocalDate since) {
+        return positions.findReservations(artworkId, RESERVED, OrderTyp.BUYING, since);
+    }
+
+    private boolean hasPurchase(List<Reservation> reservations) {
+        return reservations.stream().anyMatch(reservation -> reservation.getOrderType() == OrderTyp.BUYING);
+    }
+
+    private List<BlockedPeriod> blockedPeriods(List<Reservation> reservations, long customerId, boolean reservePickupDay) {
+        return reservations.stream()
+                .filter(reservation -> reservation.getOrderType() == OrderTyp.RENTING)
+                .map(reservation -> {
+                    // A change of customer needs a pickup day whichever rental was booked first.
+                    long gap = reservePickupDay && reservation.getCustomerId() != customerId ? 1 : 0;
+                    return new BlockedPeriod(reservation.getRentFrom().minusDays(gap),
+                            reservation.getRentThrough().plusDays(gap));
+                })
+                .toList();
+    }
+
+    private boolean overlaps(List<BlockedPeriod> periods, LocalDate from, LocalDate through) {
+        return periods.stream().anyMatch(period -> !period.from().isAfter(through) && !period.through().isBefore(from));
     }
 
     @Transactional(readOnly = true)

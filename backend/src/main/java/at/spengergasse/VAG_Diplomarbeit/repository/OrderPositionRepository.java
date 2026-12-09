@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 
 public interface OrderPositionRepository extends JpaRepository<OrderPosition, Long> {
@@ -23,12 +24,20 @@ public interface OrderPositionRepository extends JpaRepository<OrderPosition, Lo
     void deleteAllForCustomer(long customerId);
 
     @Query("""
-            select count(p) from OrderPosition p
+            select p.orderTyp as orderType, p.orderEntity.customer.id as customerId,
+                   p.rentStartTime as rentFrom, p.rentEndTime as rentThrough
+            from OrderPosition p
             where p.artwork.id = :artworkId
               and p.orderEntity.orderStatus in :reservedStatuses
-              and (p.orderTyp = :purchase
-                   or (p.rentStartTime <= :through and p.rentEndTime >= :from))
+              and (p.orderTyp = :purchase or p.rentEndTime >= :since)
             """)
-    long countConflicts(long artworkId, Set<OrderStatus> reservedStatuses, OrderTyp purchase,
-                        LocalDate from, LocalDate through);
+    List<Reservation> findReservations(long artworkId, Set<OrderStatus> reservedStatuses, OrderTyp purchase,
+                                       LocalDate since);
+
+    interface Reservation {
+        OrderTyp getOrderType();
+        long getCustomerId();
+        LocalDate getRentFrom();
+        LocalDate getRentThrough();
+    }
 }

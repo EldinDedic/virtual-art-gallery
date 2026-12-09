@@ -19,10 +19,13 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Set;
 import java.util.UUID;
 
@@ -106,7 +109,7 @@ class OrderIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 1)))
                 .andExpect(status().isConflict());
 
-        var from = LocalDate.now(ZoneId.of("Europe/Vienna"));
+        var from = next(DayOfWeek.MONDAY);
         var longRental = """
                 {"requestId":"%s","outcome":"APPROVED","expectedTotal":465,
                  "items":[{"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
@@ -129,6 +132,79 @@ class OrderIntegrationTests {
         mvc.perform(get(availability).with(user("other").roles("CUSTOMER"))
                         .param("from", from.toString()).param("through", from.toString()))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void weekendRentalStartsOnFridayAndEndsNoEarlierThanSunday() throws Exception {
+        var friday = next(DayOfWeek.FRIDAY);
+        var saturday = friday.plusDays(1);
+        var sunday = friday.plusDays(2);
+        verifyRental("owner", friday, friday, 400);
+        verifyRental("owner", friday, saturday, 400);
+        verifyRental("owner", saturday, sunday, 400);
+        verifyRental("owner", sunday, sunday.plusDays(1), 400);
+        verifyRental("owner", friday, sunday, 204);
+        rent("owner", friday, saturday, 30).andExpect(status().isBadRequest());
+        rent("owner", friday, sunday, 45).andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.total").value(45))
+                .andExpect(jsonPath("$.order.items[0].rentThrough").value(sunday.toString()));
+    }
+
+    @Test
+    void pickupDayBlocksDifferentAccountsAndSameCustomerStartsANewPaidRental() throws Exception {
+        var friday = next(DayOfWeek.FRIDAY);
+        var sunday = friday.plusDays(2);
+        var monday = sunday.plusDays(1);
+        var tuesday = sunday.plusDays(2);
+        rent("owner", friday, sunday, 45).andExpect(status().isOk());
+
+        mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("other").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rentable").value(true))
+                .andExpect(jsonPath("$.blockedPeriods[0].from").value(friday.minusDays(1).toString()))
+                .andExpect(jsonPath("$.blockedPeriods[0].through").value(monday.toString()))
+                .andExpect(jsonPath("$.blockedPeriods[0].customerId").doesNotExist());
+        mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blockedPeriods[0].through").value(sunday.toString()));
+
+        verifyRental("other", monday, monday, 409);
+        rent("other", monday, monday, 15).andExpect(status().isConflict());
+        verifyRental("other", tuesday, tuesday, 204);
+        verifyRental("owner", monday, monday, 204);
+        rent("owner", monday, monday, 15).andExpect(status().isOk());
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].items[0].rentThrough").value(sunday.toString()));
+    }
+
+    @Test
+    void earlierRentalMustAlsoLeaveAPickupDayBeforeADifferentCustomersExistingRental() throws Exception {
+        var monday = next(DayOfWeek.MONDAY);
+        var wednesday = monday.plusDays(2);
+        var thursday = monday.plusDays(3);
+        rent("other", thursday, thursday, 15).andExpect(status().isOk());
+        verifyRental("owner", monday, monday.plusDays(1), 204);
+        verifyRental("owner", wednesday, wednesday, 409);
+        verifyRental("other", wednesday, wednesday, 204);
+    }
+
+    private LocalDate next(DayOfWeek weekday) {
+        return LocalDate.now(ZoneId.of("Europe/Vienna")).with(TemporalAdjusters.nextOrSame(weekday));
+    }
+
+    private void verifyRental(String username, LocalDate from, LocalDate through, int statusCode) throws Exception {
+        mvc.perform(get("/api/orders/rental-availability/" + artworkId).with(user(username).roles("CUSTOMER"))
+                        .param("from", from.toString()).param("through", through.toString()))
+                .andExpect(status().is(statusCode));
+    }
+
+    private ResultActions rent(String username, LocalDate from, LocalDate through, int total) throws Exception {
+        return mvc.perform(post("/api/orders/checkout").with(user(username).roles("CUSTOMER"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"requestId":"%s","outcome":"APPROVED","expectedTotal":%d,
+                         "items":[{"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
+                        """.formatted(UUID.randomUUID(), total, artworkId, from, through)));
     }
 
     @Test

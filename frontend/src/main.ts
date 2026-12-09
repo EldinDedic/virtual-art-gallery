@@ -267,7 +267,7 @@ template:`
     @if (customer && guestSelection.length) {
       <button type="button" (click)="restoreGallerySelection()" [disabled]="checkoutPending || rentalPending">Auswahl übernehmen</button>
     }
-    <vag-checkout [lines]="cart" [pending]="checkoutPending || rentalPending" [today]="rentalToday" [result]="checkoutResult"
+    <vag-checkout [lines]="cart" [pending]="checkoutPending || rentalPending" [result]="checkoutResult"
       (removeLine)="removeFromCart($event)" (setRental)="setCartRentalPeriod($event)" (editRental)="editCartRentalPeriod($event)"
       (submit)="checkout($event)" (history)="loadOrders(false)" />
   }
@@ -833,9 +833,9 @@ class App {
    const line = this.cart.find(item => item.artworkId === period.artworkId && item.type === 'RENTING');
    if (!line) return;
    this.error = '';
-   const rental = withRentalPeriod(line, period.from, period.through, this.rentalToday);
+   const rental = withRentalPeriod(line, period.from, period.through, this.rentalToday, period.maxDays);
    if (!rental) {
-     this.error = 'Wähle für die Leihe einen Zeitraum von 1 bis 30 Tagen ab heute.';
+     this.error = 'Wähle im Kalender einen gültigen Mietzeitraum.';
      return;
    }
    this.rentalPending = true;
