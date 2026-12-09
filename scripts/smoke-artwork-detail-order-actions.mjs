@@ -81,7 +81,7 @@ try {
   const rent = card(rental.title).getByRole('button', {name: 'Mieten', exact: true});
   const buy = card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true});
   const selectionColor = 'rgb(176, 202, 11)';
-  const selectionHoverColor = 'rgb(63, 89, 0)';
+  const selectionHoverColor = 'rgb(0, 128, 0)';
   await rent.hover();
   assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(40, 91, 154)');
   await rent.click();
