@@ -12,6 +12,7 @@ const artworks = Array.from({length: 24}, (_, index) => ({
   availabilityStatus: ['BOTH', 'RENTING', 'BUYING'][index % 3]
 }));
 const artists = Array.from({length: 24}, (_, index) => ({artistId: index + 1, fullName: 'Testkünstler ' + (index + 1)}));
+const sessionUsername = 'Testkonto-' + 'langer-benutzername-'.repeat(6);
 const buttonBackground = 'rgb(205, 193, 224)';
 const standardHover = 'rgb(40, 91, 154)';
 const artistHover = 'rgb(218, 129, 68)';
@@ -33,7 +34,7 @@ try {
       if (pathname === '/api/public/artists') return route.fulfill({json: artists});
       if (pathname === '/api/public/artworks') return route.fulfill({json: artworks});
       if (pathname === '/api/me') {
-        return route.fulfill({json: {username: 'fixture', roles: [{authority: 'ROLE_' + role}]}});
+        return route.fulfill({json: {username: sessionUsername, roles: [{authority: 'ROLE_' + role}]}});
       }
       if (pathname === '/api/profile') return route.fulfill({json: {email: 'fixture@example.test'}});
       if (pathname === '/api/staff/orders') {
@@ -105,6 +106,7 @@ try {
   const nav = desktop.getByRole('navigation', {name: 'Hauptnavigation'});
 
   await desktop.goto(new URL('/#/home', app).href);
+  assert.equal(await nav.locator('.navbar-username').count(), 0);
   await assertButtonColors(desktop.getByRole('link', {name: 'Zur Galerie', exact: true}), buttonBackground, standardHover);
   await desktop.getByRole('textbox', {name: 'Newsletter abonnieren'}).fill('layout@example.test');
   await assertButtonColors(desktop.getByRole('button', {name: 'Abonnieren', exact: true}), buttonBackground, standardHover);
@@ -159,8 +161,23 @@ try {
     const page = await browser.newPage({viewport: {width: 1440, height: 360}});
     await stubCatalog(page, role);
     await visit(page, 'artworks');
-    await page.getByRole('navigation').getByRole('link', {name: readyLink, exact: true}).waitFor();
+    const roleNav = page.getByRole('navigation');
+    await roleNav.getByRole('link', {name: readyLink, exact: true}).waitFor();
     if (role === 'CUSTOMER') await page.locator('.navbar-account').waitFor();
+    const name = roleNav.locator('.navbar-username');
+    await name.waitFor();
+    assert.equal(await name.textContent(), sessionUsername);
+    assert.equal(await name.getAttribute('title'), sessionUsername);
+    const icon = role === 'CUSTOMER' ? roleNav.getByRole('link', {name: 'Favoriten', exact: true})
+      : roleNav.locator('.navbar-tools img');
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({width, height: 360});
+      const nameBox = await name.boundingBox();
+      const iconBox = await icon.boundingBox();
+      assert(nameBox.x + nameBox.width <= iconBox.x && iconBox.x + iconBox.width <= width);
+      assert(Math.abs(nameBox.y + nameBox.height / 2 - iconBox.y - iconBox.height / 2) <= 1);
+    }
+    await page.setViewportSize({width: 1440, height: 360});
     await checkNavigationTargets(page, routes);
 
     if (role === 'ADMIN') {

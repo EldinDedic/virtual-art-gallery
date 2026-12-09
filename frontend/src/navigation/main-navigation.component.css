@@ -54,6 +54,13 @@
   gap: .375rem;
 }
 
+.navbar-username {
+  max-inline-size: min(14rem, 26vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .navbar-icon-action {
   position: relative;
   display: grid;

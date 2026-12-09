@@ -39,6 +39,7 @@ export class MainNavigationComponent {
   readonly role = input.required<NavigationRole>();
   readonly page = input.required<string>();
   readonly cartCount = input.required<number>();
+  readonly username = input.required<string | null>();
   readonly refreshGallery = output<void>();
   readonly signOut = output<'home' | 'artworks'>();
 

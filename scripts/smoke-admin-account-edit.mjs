@@ -175,6 +175,7 @@ try {
     await save.click();
     await expectList(after, readsBefore + 2);
     assert.equal(writes.at(-1).id, account.id);
+    assert.equal(await page.locator('.navbar-username').textContent(), ownAccount.profile.username);
     await page.getByText('Änderungen gespeichert.', {exact: true}).waitFor();
   }
   assert.equal(await row(ownAccount.profile.username).getByRole('button', {name: 'Löschen'}).isDisabled(), true);

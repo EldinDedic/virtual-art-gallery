@@ -103,7 +103,7 @@ template:`
 <div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
      [class.news-wall]="page === 'news' || page === 'staff-news'" [attr.inert]="selected ? '' : null">
 <header [revealNavigation]="navigationPages.has(page)">
-  <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount"
+  <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount" [username]="user?.username ?? null"
                        (refreshGallery)="load('artworks')" (signOut)="logout($event)" />
 </header>
 <main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? 'Mein Profil' : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
