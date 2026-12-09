@@ -1,12 +1,13 @@
 import {CartLine, OrderType} from './order.model';
+import {galleryImageSource, type GalleryImageItem} from '../gallery/gallery-image-source';
 
 export const CART_LIMIT = 20;
 export const GUEST_SELECTION_KEY = 'vag-guest-cart';
 
 export type CartSelection = Pick<CartLine, 'artworkId' | 'type'>;
-export type CartItem = CartLine & {unitCents: number};
+export type CartItem = CartLine & {unitCents: number; imageSrc: string};
 
-export interface ArtworkOffer {
+export interface ArtworkOffer extends GalleryImageItem {
   artworkId: number;
   title: string;
   price: number;
@@ -49,6 +50,7 @@ export function createCartItem(artwork: ArtworkOffer, type: OrderType): CartItem
   const unitCents = Math.round((price + Number.EPSILON) * 100);
   return {
     artworkId: artwork.artworkId, title: artwork.title, type, unitCents,
+    imageSrc: galleryImageSource(artwork, true),
     rentFrom: null, rentThrough: null, amount: buying ? unitCents / 100 : 0
   };
 }

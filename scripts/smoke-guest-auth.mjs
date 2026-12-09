@@ -7,7 +7,10 @@ const app = new URL(process.argv[2] ?? 'http://127.0.0.1:18086');
 assert.equal(app.protocol, 'http:');
 assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 
-const artwork = {artworkId: 7, title: 'Vorgemerktes Testwerk', price: 42, rentPrice: 3, availabilityStatus: 'BOTH'};
+const artwork = {
+  artworkId: 7, title: 'Vorgemerktes Testwerk', price: 42, rentPrice: 3, availabilityStatus: 'BOTH',
+  galleryThumbnailUrl: '/vag-assets/missing-checkout-fixture.png'
+};
 const guestCart = [{artworkId: artwork.artworkId, type: 'BUYING'}];
 const customer = {username: 'auth-fixture', roles: [{authority: 'ROLE_CUSTOMER'}], token: 'fixture-session'};
 const registrations = [];
@@ -20,6 +23,7 @@ async function openHome(selection) {
   if (selection.length) {
     await page.addInitScript(items => localStorage.setItem('vag-guest-cart', JSON.stringify(items)), selection);
   }
+  await page.route('**' + artwork.galleryThumbnailUrl, route => route.fulfill({status: 404}));
   await page.route('**/api/**', async route => {
     const request = route.request();
     switch (new URL(request.url()).pathname) {
@@ -140,9 +144,12 @@ try {
 
   await form.getByLabel('Benutzername', {exact: true}).fill(customer.username);
   await form.getByLabel('Passwort', {exact: true}).fill(registration.Passwort);
+  const missingPreview = page.waitForResponse(response => new URL(response.url()).pathname === artwork.galleryThumbnailUrl);
   await form.getByRole('button', {name: 'Anmelden', exact: true}).click();
   await page.waitForURL('**/#/checkout');
   await page.getByText(artwork.title, {exact: true}).waitFor();
+  assert.equal((await missingPreview).status(), 404);
+  await page.locator('.checkout-artwork-image[src="/assets/vag/default_artwork.png"]').evaluate(image => image.decode());
   assert.equal(await page.evaluate(() => localStorage.getItem('vag-guest-cart')), null);
   await page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Home', exact: true}).click();
   await page.getByRole('link', {name: 'Warenkorb (1)', exact: true}).click();

@@ -1,8 +1,9 @@
 import {CurrencyPipe} from '@angular/common';
 import {Component, computed, input, output} from '@angular/core';
 import {FormControl, ReactiveFormsModule} from '@angular/forms';
-import {CartRentalPeriod} from './cart';
-import {CartLine, CheckoutResult, TestOutcome} from './order.model';
+import {useGalleryImageFallback} from '../gallery/gallery-image-source';
+import {CartItem, CartRentalPeriod} from './cart';
+import {CheckoutResult, TestOutcome} from './order.model';
 
 @Component({
   selector: 'vag-checkout',
@@ -29,7 +30,9 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
           <ul>
             @for (line of lines(); track line.artworkId) {
               <li>
-                <div>
+                <img class="checkout-artwork-image" [src]="line.imageSrc" alt=""
+                     loading="lazy" decoding="async" (error)="useImageFallback($event, line)">
+                <div class="checkout-line-details">
                   <strong>{{line.title}}</strong>
                   @if (line.type === 'BUYING') {
                     <p>Kauf</p>
@@ -56,7 +59,7 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
                   </button>
                 </div>
                 @if (line.type === 'BUYING' || (line.rentFrom && line.rentThrough)) {
-                  <span>{{line.amount | currency:'EUR'}}</span>
+                  <span class="checkout-line-amount">{{line.amount | currency:'EUR'}}</span>
                 }
               </li>
             }
@@ -99,12 +102,31 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
     .checkout-summary { background: #eef4f2 !important; }
     h2 { margin-top: 0; }
     ul { list-style: none; margin: 0; padding: 0; }
-    li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #d9dfe2; padding: .85rem 0; }
+    li {
+      --checkout-image-width: clamp(3.5rem, 11vw, 6rem);
+      display: grid;
+      grid-template-columns: var(--checkout-image-width) minmax(0, 1fr) auto;
+      align-items: start;
+      gap: .625rem .875rem;
+      border-bottom: 1px solid #d9dfe2;
+      padding: .85rem 0;
+    }
+    .checkout-artwork-image {
+      display: block;
+      max-inline-size: 100%;
+      max-block-size: calc(var(--checkout-image-width) * 1.25);
+      object-fit: contain;
+      padding: .25rem;
+      border: 2px solid #201e1c;
+      background: white;
+    }
+    .checkout-line-details { overflow-wrap: anywhere; }
+    .checkout-line-amount { white-space: nowrap; }
     li p { margin: .2rem 0; }
     .checkout-remove { padding: .25rem .5rem; margin: .25rem 0 0; }
-    .checkout-rental { margin: .5rem 0; padding: 0; border: 0; }
+    .checkout-rental { min-inline-size: 0; margin: .5rem 0; padding: 0; border: 0; }
     .checkout-rental legend { font-weight: 600; padding: 0; margin-block-end: .4rem; }
-    .checkout-rental input { margin: .25rem 0 .55rem; }
+    .checkout-rental input { max-inline-size: 13rem; margin: .25rem 0 .55rem; }
     .checkout-total { display: flex; justify-content: space-between; margin-bottom: 0; }
     select { display: block; width: 100%; max-width: none; margin-top: .35rem; }
     .checkout-actions { display: grid; gap: .5rem; margin-top: 1rem; }
@@ -116,10 +138,14 @@ import {CartLine, CheckoutResult, TestOutcome} from './order.model';
     }
     .checkout-result { margin-bottom: 1rem; }
     @media (max-width: 700px) { .checkout-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 520px) {
+      li { grid-template-columns: var(--checkout-image-width) minmax(0, 1fr); }
+      .checkout-line-amount { grid-column: 2; }
+    }
   `
 })
 export class CheckoutComponent {
-  readonly lines = input.required<CartLine[]>();
+  readonly lines = input.required<CartItem[]>();
   readonly pending = input(false);
   readonly today = input.required<string>();
   readonly result = input<CheckoutResult | null>(null);
@@ -128,6 +154,7 @@ export class CheckoutComponent {
   readonly editRental = output<number>();
   readonly submit = output<TestOutcome>();
   readonly history = output<void>();
+  protected readonly useImageFallback = useGalleryImageFallback;
 
   readonly outcome = new FormControl<TestOutcome>('APPROVED', {nonNullable: true});
   readonly total = computed(() => this.lines().reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100);

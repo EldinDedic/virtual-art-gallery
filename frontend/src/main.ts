@@ -22,6 +22,7 @@ import {CustomerArtworkInteractions} from './gallery/customer-artwork-interactio
 import {ArtworkStatisticsComponent, type ArtworkStatistics} from './gallery/artwork-statistics.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
+import {galleryImageSource, type GalleryImage, useGalleryImageFallback} from './gallery/gallery-image-source';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
 import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
 import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
@@ -71,11 +72,6 @@ const artistFields: Field[] = [
   {key:'activePeriod', label:'Schaffensperiode', profile:true, maxLength:255, stacked:true},
   {key:'bio', label:'Biografie', type:'textarea', maxLength:255, stacked:true}
 ];
-interface GalleryImage {
-  image?: string;
-  imageUrl?: string;
-  thumbnailUrl?: string;
-}
 interface GalleryArtist {
   artistId: number;
   fullName: string;
@@ -1149,25 +1145,9 @@ class App {
    this.fetch('/api/public/artworks?artistId=' + artist.artistId);
  }
 
- picture(item: {artworkId?: number; galleryThumbnailUrl?: string; imageDtoList?: GalleryImage; imageEntity?: GalleryImage}, preview = false): string {
-   const image = item.imageDtoList ?? item.imageEntity;
-   if (preview && item.galleryThumbnailUrl) return item.galleryThumbnailUrl;
-   if (preview && image?.thumbnailUrl) return image.thumbnailUrl;
-   if (image?.imageUrl) return image.imageUrl;
-   return image?.image ? 'data:image/jpeg;base64,' + image.image : this.placeholder(item);
- }
+ protected readonly picture = galleryImageSource;
+ protected readonly useImageFallback = useGalleryImageFallback;
 
- useImageFallback(event: Event, item: {artworkId?: number}): void {
-   const image = event.target as HTMLImageElement;
-   const placeholder = this.placeholder(item);
-   const fallback = '/vag-assets/artwork-placeholder.png';
-   const source = image.getAttribute('src');
-   if (source !== fallback) image.src = source === placeholder ? fallback : placeholder;
- }
-
- private placeholder(item: {artworkId?: number}): string {
-   return item.artworkId ? '/assets/vag/default_artwork.png' : '/assets/vag/artist_default.png';
- }
  login(): void {
    this.loginRequest?.unsubscribe();
    this.busy = true;

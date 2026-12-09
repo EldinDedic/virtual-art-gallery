@@ -9,9 +9,14 @@ assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 
 const rental = {
   artworkId: 7, title: 'Testwerk für die Leihe', description: 'Eine Beschreibung des Testwerks.',
-  price: 240, rentPrice: 25, availabilityStatus: 'BOTH'
+  price: 240, rentPrice: 25, availabilityStatus: 'BOTH',
+  galleryThumbnailUrl: '/vag-assets/fixture-cart-rental.svg',
+  imageDtoList: {thumbnailUrl: '/vag-assets/fixture-cart-rental-auto.svg'}
 };
-const purchase = {artworkId: 8, title: 'Testwerk für den Kauf', price: 120, availabilityStatus: 'BUYING'};
+const purchase = {
+  artworkId: 8, title: 'Testwerk für den Kauf', price: 120, availabilityStatus: 'BUYING',
+  imageDtoList: {thumbnailUrl: '/vag-assets/fixture-cart-purchase.svg'}
+};
 const customer = {username: 'fixture-customer', roles: [{authority: 'ROLE_CUSTOMER'}], token: 'fixture-session'};
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
@@ -19,6 +24,10 @@ try {
   const rentalChecks = [];
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
+  await page.route('**/vag-assets/fixture-cart-*.svg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="120"><rect width="90" height="120" fill="#75669F"/></svg>'
+  }));
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     switch (url.pathname) {
@@ -80,6 +89,9 @@ try {
 
   const rent = card(rental.title).getByRole('button', {name: 'Mieten', exact: true});
   const buy = card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true});
+  const galleryPreviews = await Promise.all([rental, purchase].map(artwork =>
+    card(artwork.title).locator('.image-button img').getAttribute('src')));
+  assert.deepEqual(galleryPreviews, [rental.galleryThumbnailUrl, purchase.imageDtoList.thumbnailUrl]);
   const selectionColor = 'rgb(176, 202, 11)';
   const selectionHoverColor = 'rgb(0, 128, 0)';
   await rent.hover();
@@ -104,6 +116,20 @@ try {
   const checkout = page.locator('vag-checkout');
   await checkout.getByText(purchase.title, {exact: true}).waitFor();
   await checkout.getByText('Kauf', {exact: true}).waitFor();
+  const previews = checkout.locator('.checkout-artwork-image');
+  assert.deepEqual(await previews.evaluateAll(images => images.map(image => image.getAttribute('src'))), galleryPreviews);
+  for (const image of await previews.all()) {
+    await image.scrollIntoViewIfNeeded();
+    assert.equal(await image.evaluate(async image => {
+      await image.decode();
+      const bounds = image.getBoundingClientRect();
+      const title = image.parentElement.querySelector('strong').getBoundingClientRect();
+      return bounds.right < title.left && getComputedStyle(image).objectFit === 'contain';
+    }), true);
+  }
+  await page.setViewportSize({width: 320, height: 900});
+  assert.equal(await checkout.locator('.checkout-summary').evaluate(summary =>
+    summary.scrollWidth <= summary.clientWidth), true);
   const from = checkout.getByLabel('Leihe von', {exact: true});
   const through = checkout.getByLabel('Leihe bis', {exact: true});
   const today = await from.getAttribute('min');
@@ -119,7 +145,7 @@ try {
   await pay.hover();
   assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: gleiche Werkdetails für Gäste und Kunden, Werkauswahl in der Galerie und Leihdaten im Warenkorb geprüft.');
+  console.log('Edge: Werkdetails, Galerie-Vorschaubilder im Warenkorb, Mobilbreite und Mietablauf geprüft.');
 } finally {
   await browser.close();
 }
