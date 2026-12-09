@@ -79,17 +79,23 @@ try {
   assert.deepEqual(rentalChecks, []);
 
   const rent = card(rental.title).getByRole('button', {name: 'Mieten', exact: true});
+  const buy = card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true});
+  const selectionColor = 'rgb(176, 202, 11)';
   await rent.click();
   assert.equal(await rent.getAttribute('aria-pressed'), 'true');
   assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(40, 91, 154)');
   await page.mouse.move(0, 120);
-  assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(205, 193, 224)');
+  assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), selectionColor);
   assert.match(await rent.evaluate(el => getComputedStyle(el).boxShadow), /inset/);
-  await card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true}).click();
+  await buy.click();
+  assert.equal(await buy.getAttribute('aria-pressed'), 'true');
+  assert.equal(await buy.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(40, 91, 154)');
+  await page.mouse.move(0, 120);
+  assert.equal(await buy.evaluate(el => getComputedStyle(el).backgroundColor), selectionColor);
   const acquire = page.getByRole('button', {name: 'Zum Warenkorb (2)', exact: true});
-  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(176, 202, 11)');
+  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), selectionColor);
   await acquire.hover();
-  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(176, 202, 11)');
+  assert.equal(await acquire.evaluate(el => getComputedStyle(el).backgroundColor), selectionColor);
   await nav.getByRole('link', {name: 'Warenkorb (2)', exact: true}).click();
   await page.waitForURL('**/#/checkout');
   const checkout = page.locator('vag-checkout');
