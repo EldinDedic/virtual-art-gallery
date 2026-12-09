@@ -102,8 +102,6 @@ main{width:100%;max-width:1200px}button+label{display:block;margin-top:20px}arti
   border: 1px solid #433f3c;
   background: #f7f2ef url('/assets/vag/artist-card-texture.webp') center / cover no-repeat;
 }
-.artist-grid .framed-artist-portrait { position: relative; }
-.artist-grid .framed-artist-portrait > img { max-inline-size: min(180px, calc(77% + 15px)); }
 .artist-grid .artist-works-button { margin-block-start: auto; }
 .artist-wall .gallery-actions > button,
 .artist-grid .artist-works-button,

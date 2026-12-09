@@ -22,9 +22,6 @@ import {CustomerArtworkInteractions} from './gallery/customer-artwork-interactio
 import {ArtworkStatisticsComponent, type ArtworkStatistics} from './gallery/artwork-statistics.component';
 import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.component';
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
-import {AnimatedArtistFrameComponent} from './gallery/animated-artist-frame.component';
-import {ArtistFrameAnimationService} from './gallery/artist-frame-animation.service';
-import {artistFrameSettings} from './gallery/artist-frame-settings';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
 import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
 import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
@@ -92,7 +89,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent,AnimatedArtistFrameComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
  <ng-template #statisticsStatus>
@@ -285,7 +282,7 @@ template:`
 @else {
 @let showAcquireSlot = artworkList && (!user || customer);
 <div [class.gallery-search-row]="showAcquireSlot">
-  <input aria-label="Suchen" placeholder="Suchen …" [ngModel]="search" (ngModelChange)="updateGallerySearch($event)">
+  <input aria-label="Suchen" placeholder="Suchen …" [(ngModel)]="search">
   @if (showAcquireSlot) {
     <button type="button" class="gallery-acquire" [class.gallery-acquire-hidden]="!hasGallerySelection"
             (click)="acquireSelectedWorks()">
@@ -350,13 +347,9 @@ template:`
         </div>
       </ng-template>
       <div class="gallery-card-content">
-        <button class="image-button" [class.framed-artist-portrait]="page === 'artists' && artistFrameAnimationEnabled"
-                (click)="select(item)" aria-label="Details ansehen">
-          <img #portrait loading="lazy" decoding="async" [src]="picture(item, true)"
+        <button class="image-button" (click)="select(item)" aria-label="Details ansehen">
+          <img loading="lazy" decoding="async" [src]="picture(item, true)"
             (error)="useImageFallback($event, item)" [alt]="item.title || item.fullName">
-          @if (page === 'artists' && artistFrameAnimationEnabled) {
-            <vag-animated-artist-frame [artistId]="item.artistId" [portrait]="portrait" />
-          }
         </button>
         <h2>{{item.title || item.fullName}}</h2>
         @if (!isArtwork) {
@@ -493,8 +486,6 @@ template:`
   }
 }</div></div></section></div>}`})
 class App {
- private readonly artistFrames = inject(ArtistFrameAnimationService);
- protected readonly artistFrameAnimationEnabled = artistFrameSettings.enabled;
  private readonly artworkRatings = inject(ArtworkRatingsService);
  private readonly artworkFavorites = inject(ArtworkFavoritesService);
  protected readonly customerInteractions = inject(CustomerArtworkInteractions);
@@ -800,7 +791,6 @@ class App {
    this.artistProfile = null;
    this.artistProfileError = false;
    this.selected = item;
-   if (this.page === 'artists') this.artistFrames.setCovered(true);
     if (this.customer && !this.staff && item.artworkId != null) this.customerInteractions.view(item.artworkId);
    if (item.artworkId == null && item.artistId != null) {
      const profilePath = this.admin ? '/api/admin/artist-profiles/' : '/api/public/artists/';
@@ -818,7 +808,6 @@ class App {
    this.artistProfileRequest?.unsubscribe();
    this.artistProfile = null;
    this.selected = null;
-   if (this.page === 'artists') this.artistFrames.setCovered(false);
  }
 
  closeDetailsOnEscape(event: Event): void {
@@ -953,7 +942,6 @@ class App {
  get page(): string { return this.currentPage; }
  set page(value: string) {
    if (value === this.currentPage) return;
-   if (this.currentPage === 'artists') this.artistFrames.close();
    this.currentPage = value;
    this.error = '';
    if (!this.applyingRoute) void this.router.navigate([value]);
@@ -1025,11 +1013,7 @@ class App {
    }
 
    const events = new AbortController();
-   this.destroyRef.onDestroy(() => {
-     events.abort();
-     window.clearTimeout(this.expiryTimer);
-     if (this.page === 'artists') this.artistFrames.close();
-   });
+   this.destroyRef.onDestroy(() => { events.abort(); window.clearTimeout(this.expiryTimer); });
    window.addEventListener('vag:session-expired', () => this.expireSession(), {signal:events.signal});
    window.addEventListener('storage', event => {
      if (event.key === GUEST_SELECTION_KEY || event.key === null) this.guestSelection = readGuestSelection();
@@ -1113,15 +1097,6 @@ class App {
    this.maxPrice = null;
  }
 
- protected updateGallerySearch(search: string): void {
-   this.search = search;
-   if (this.page === 'artists' && !this.busy) this.artistFrames.setVisibleOrder(this.visibleArtistIds());
- }
-
- private visibleArtistIds(): number[] {
-   return this.filtered.map(item => item.artistId);
- }
-
  load(page:string): void {
    this.galleryArtist = null;
    this.page = page;
@@ -1131,8 +1106,6 @@ class App {
  }
 
  fetch(url:string): void {
-   const artistCatalog = url === '/api/public/artists';
-   if (artistCatalog) this.artistFrames.close();
    this.listRequest?.unsubscribe();
    this.error = '';
    this.items = [];
@@ -1144,9 +1117,6 @@ class App {
        if (this.artworkList) this.artworkRatings.loadCatalog(items, ratingRevision);
        this.items = items;
        this.busy = false;
-       if (artistCatalog && this.page === 'artists') {
-         this.artistFrames.showCatalog(items.map(item => item.artistId), this.visibleArtistIds());
-       }
      },
      error: () => { this.busy = false; this.error = 'Die Daten konnten nicht geladen werden.'; },
    });
