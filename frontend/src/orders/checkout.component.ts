@@ -40,12 +40,21 @@ import {RentalPeriodComponent} from './rental-period.component';
                   @if (line.type === 'BUYING') {
                     <p>Kauf</p>
                   } @else if (line.rentFrom && line.rentThrough) {
-                    <p>Leihe vom {{line.rentFrom}} bis {{line.rentThrough}}</p>
-                    @if (quote?.pickupOn; as pickup) {
-                      <p>Abholung am {{(pickup + 'T00:00:00Z') | date:'EEEE, d. MMMM':'UTC'}} von 08:00 bis 17:00 Uhr</p>
-                    }
-                    @if (quote?.continuation) {
+                    <p class="checkout-rental-range">
+                      Leihe von <time [attr.datetime]="line.rentFrom">{{(line.rentFrom + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>
+                      bis <time [attr.datetime]="line.rentThrough">{{(line.rentThrough + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>
+                    </p>
+                    @if (quote?.deliveryOn; as delivery) {
+                      <p>
+                        Lieferung am <time [attr.datetime]="delivery">{{(delivery + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>&ngsp;<span class="checkout-appointment-hours">zwischen <span class="checkout-time-range">08:00 – 17:00 Uhr</span></span>
+                      </p>
+                    } @else if (quote?.continuation) {
                       <p>Das Bild bleibt bei dir.</p>
+                    }
+                    @if (quote?.pickupOn; as pickup) {
+                      <p>
+                        Abholung am <time [attr.datetime]="pickup">{{(pickup + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>&ngsp;<span class="checkout-appointment-hours">zwischen <span class="checkout-time-range">08:00 – 17:00 Uhr</span></span>
+                      </p>
                     }
                   } @else {
                     <vag-rental-period [artworkId]="line.artworkId" [pending]="pending()"
@@ -150,6 +159,10 @@ import {RentalPeriodComponent} from './rental-period.component';
     }
     .checkout-line-details { overflow-wrap: anywhere; }
     .checkout-line-details > p { margin: .2rem 0; }
+    .checkout-line-details time, .checkout-appointment-hours { display: inline-block; max-inline-size: 100%; }
+    .checkout-time-range { white-space: nowrap; }
+    .checkout-rental-range time, .checkout-appointment-hours { margin-inline-start: .55rem; }
+    .checkout-rental-range time:first-of-type { margin-inline-end: .55rem; }
     .checkout-line-controls, .checkout-line-actions { display: flex; flex-wrap: wrap; }
     .checkout-line-controls { align-items: flex-end; gap: .5rem 1rem; margin-top: .375rem; }
     .checkout-line-actions { gap: .25rem; }
@@ -176,6 +189,7 @@ import {RentalPeriodComponent} from './rental-period.component';
     .checkout-result { margin-bottom: 1rem; }
     @media (max-width: 700px) { .checkout-layout { grid-template-columns: 1fr; } }
     @media (max-width: 520px) {
+      .checkout-rental-range time, .checkout-rental-range time:first-of-type, .checkout-appointment-hours { margin-inline: 0; }
       .checkout-line-controls { flex-direction: column; align-items: stretch; }
       .checkout-rental-deposit { grid-column: 1 / -1; }
     }
@@ -192,6 +206,7 @@ export class CheckoutComponent {
   readonly history = output<void>();
   protected readonly useImageFallback = useGalleryImageFallback;
   protected readonly rentalDays = rentalDays;
+  protected readonly rentalDateFormat = 'ccc, d. MMM y';
 
   readonly outcome = new FormControl<TestOutcome>('APPROVED', {nonNullable: true});
   readonly total = computed(() => this.lines().reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100);

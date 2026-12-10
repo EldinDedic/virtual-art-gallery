@@ -74,7 +74,7 @@ try {
   async function checkArtworkDetail() {
     await card(rental.title).getByRole('button', {name: 'Details ansehen', exact: true}).click();
     await facts.getByRole('heading', {name: rental.title, exact: true}).waitFor();
-    assert.equal(await dialog.getByRole('img', {name: rental.title, exact: true}).isVisible(), true);
+    await dialog.getByRole('img', {name: rental.title, exact: true}).waitFor();
     assert.equal(await facts.getByText(rental.description, {exact: true}).isVisible(), true);
     assert.equal(await facts.getByText('Kaufpreis inkl. UST', {exact: true}).isVisible(), true);
     assert.equal(await facts.getByText('Täglicher Mietsatz inkl. UST', {exact: true}).isVisible(), true);
@@ -178,8 +178,9 @@ try {
     calendar.scrollWidth <= calendar.clientWidth), true);
   await date(13).click();
   await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
-  await checkout.getByText('Leihe vom 2026-12-11 bis 2026-12-13', {exact: true}).waitFor();
-  assert.equal(await checkout.getByText('Abholung am Montag, 14. Dezember von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
+  await checkout.getByText('Leihe von Fr, 11. Dez. 2026 bis So, 13. Dez. 2026', {exact: true}).waitFor();
+  assert.equal(await checkout.getByText('Lieferung am Do, 10. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await checkout.getByText('Abholung am Mo, 14. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
   assert.match(await checkout.locator('.checkout-total').innerText(), /370,00/);
   assert.equal(await checkout.getByText(/^Kaution · .*175,00/).isVisible(), true);
   assert.equal(await checkout.getByText(/Kaution bereits bezahlt/).count(), 0);
@@ -187,6 +188,8 @@ try {
   const rentalLine = summary.getByRole('listitem').filter({hasText: rental.title});
   const purchaseLine = summary.getByRole('listitem').filter({hasText: purchase.title});
   const rentalEdit = rentalLine.getByRole('button', {name: 'Zeitraum ändern', exact: true});
+  assert.deepEqual(await rentalLine.locator('time').evaluateAll(elements => elements.map(date => date.dateTime)),
+    ['2026-12-11', '2026-12-13', '2026-12-10', '2026-12-14']);
   const depositRefund = 'Ist das Bild bei der Abholung nach der letzten Leihperiode in einwandfreiem Zustand, '
     + 'wird die Kaution per Sofortüberweisung zurückgezahlt.';
   assert.equal(await rentalLine.getByText(/250,00/).count(), 0);
@@ -211,6 +214,9 @@ try {
       assert.ok(edit.x + edit.width <= remove.x && Math.abs(edit.y - remove.y) <= 1);
       assert.ok(remove.x + remove.width <= fee.x && Math.abs((remove.y + remove.height) - (dailyRate.y + dailyRate.height)) <= 1);
       assert.ok(Math.abs(edit.x - note.x) <= 1);
+      assert.equal(await rentalLine.locator('.checkout-line-details > p').evaluateAll(paragraphs =>
+        paragraphs.every(paragraph => [...paragraph.querySelectorAll('time, .checkout-appointment-hours')]
+          .every(part => Math.abs(part.getBoundingClientRect().top - paragraph.getBoundingClientRect().top) <= 2))), true);
     } else if (width === 320) {
       assert.ok(fee.y >= remove.y + remove.height);
       assert.ok(note.x < edit.x);
@@ -235,6 +241,8 @@ try {
   assert.equal(await rentalLine.getByText(depositRefund, {exact: true}).isVisible(), true);
   assert.equal(await checkout.getByText(/^Kaution ·/).count(), 0);
   assert.equal(await checkout.getByText('Das Bild bleibt bei dir.', {exact: true}).isVisible(), true);
+  assert.equal(await rentalLine.getByText('Abholung am Di, 15. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await rentalLine.getByText(/^Lieferung am/).count(), 0);
   assert.match(await checkout.locator('.checkout-total').innerText(), /145,00/);
   assert.deepEqual(rentalQuotes.at(-1), {from:'2026-12-14', through:'2026-12-14'});
   await purchaseLine.getByRole('button', {name: 'Entfernen', exact: true}).click();
