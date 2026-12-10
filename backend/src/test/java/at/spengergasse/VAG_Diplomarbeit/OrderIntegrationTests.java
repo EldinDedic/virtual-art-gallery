@@ -15,6 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -22,9 +25,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Set;
 import java.util.UUID;
@@ -43,6 +51,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class OrderIntegrationTests {
+    private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
+    private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
+
+    @TestConfiguration
+    static class FixedClockConfiguration {
+        @Bean
+        @Primary
+        Clock fixedBusinessClock() {
+            return Clock.fixed(NOW, VIENNA);
+        }
+    }
+
     @Autowired private MockMvc mvc;
     @Autowired private UserRepository users;
     @Autowired private CustomerRepository customers;
@@ -179,11 +199,11 @@ class OrderIntegrationTests {
                 .andExpect(jsonPath("$.blockedPeriods[0].from").value(friday.minusDays(1).toString()))
                 .andExpect(jsonPath("$.blockedPeriods[0].through").value(monday.toString()))
                 .andExpect(jsonPath("$.blockedPeriods[0].customerId").doesNotExist())
-                .andExpect(jsonPath("$.continuationMondays").isEmpty());
+                .andExpect(jsonPath("$.continuationStarts").isEmpty());
         mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blockedPeriods[0].through").value(sunday.toString()))
-                .andExpect(jsonPath("$.continuationMondays[0]").value(monday.toString()));
+                .andExpect(jsonPath("$.continuationStarts[0]").value(monday.toString()));
 
         verifyRental("other", monday, monday, 409);
         rent("other", monday, monday, 15).andExpect(status().isConflict());
@@ -233,19 +253,67 @@ class OrderIntegrationTests {
     }
 
     @Test
-    void finalPickupAutomaticallyCreditsTheDepositAfterTheContinuation() throws Exception {
+    void holidayAdjacentBoundariesAreBlockedAndPublishedByMonth() throws Exception {
+        var beforeHoliday = LocalDate.of(2027, 1, 5);
+        var holiday = beforeHoliday.plusDays(1);
+        var afterHoliday = holiday.plusDays(1);
+        verifyRental("owner", beforeHoliday, beforeHoliday, 400);
+        verifyRental("owner", afterHoliday, afterHoliday, 400);
+        verifyRental("owner", LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 10), 400);
+        quote("owner", beforeHoliday, holiday)
+                .andExpect(jsonPath("$.rentalAmount").value(30))
+                .andExpect(jsonPath("$.deliveryOn").value("2027-01-04"))
+                .andExpect(jsonPath("$.pickupOn").value("2027-01-07"));
+        mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("owner").roles("CUSTOMER"))
+                        .param("monthStart", "2027-01-01"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.holidays[0]").value("2027-01-01"))
+                .andExpect(jsonPath("$.holidays[1]").value("2027-01-06"));
+        mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("owner").roles("CUSTOMER"))
+                        .param("monthStart", "2027-05-01"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.holidays[1]").value("2027-05-06"))
+                .andExpect(jsonPath("$.holidays[2]").value("2027-05-17"))
+                .andExpect(jsonPath("$.holidays[3]").value("2027-05-27"));
+    }
+
+    @Test
+    void paidRentalKeepsItsDatesAndMovesLegacyAppointmentsToServiceDays() throws Exception {
+        var friday = next(DayOfWeek.FRIDAY);
+        var sunday = friday.plusDays(2);
+        long id = paidOrderId(rent("owner", friday, sunday, 170)
+                .andExpect(jsonPath("$.order.items[0].deliveryOn").value("2026-12-10"))
+                .andExpect(jsonPath("$.order.items[0].pickupOn").value("2026-12-14")));
+        entityManager.flush();
+        sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ?",
+                LocalDate.of(2027, 1, 7), LocalDate.of(2027, 1, 8), id);
+        entityManager.clear();
+
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].items[0].rentFrom").value("2027-01-07"))
+                .andExpect(jsonPath("$[0].items[0].rentThrough").value("2027-01-08"))
+                .andExpect(jsonPath("$[0].items[0].deliveryOn").value("2027-01-05"))
+                .andExpect(jsonPath("$[0].items[0].pickupOn").value("2027-01-11"));
+    }
+
+    @Test
+    void lastPickupRequiresEmployeeAndTransferAnnouncementRequiresAdmin() throws Exception {
         var friday = next(DayOfWeek.FRIDAY);
         var sunday = friday.plusDays(2);
         var monday = sunday.plusDays(1);
         long first = paidOrderId(rent("owner", friday, sunday, 170));
-        long continuation = paidOrderId(rent("owner", monday, monday, 15));
+        long continuation = paidOrderId(rent("owner", monday, monday, 15)
+                .andExpect(jsonPath("$.order.items[0].deliveryOn").doesNotExist())
+                .andExpect(jsonPath("$.order.items[0].pickupOn").value(monday.plusDays(1).toString())));
         changeStatus(first, "ACCEPT").andExpect(status().isOk());
         changeStatus(first, "SHIP").andExpect(status().isOk());
         changeStatus(continuation, "ACCEPT").andExpect(status().isOk());
         changeStatus(continuation, "SHIP").andExpect(status().isConflict());
         changeStatus(continuation, "COMPLETE").andExpect(status().isConflict());
+        var pickup = "/api/staff/orders/" + continuation + "/items/" + artworkId + "/pickup";
+        var transfer = "/api/admin/orders/" + continuation + "/items/" + artworkId + "/deposit-transfer";
+        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isConflict());
+        mvc.perform(post(transfer).with(user("admin").roles("ADMIN"))).andExpect(status().isConflict());
 
-        var today = LocalDate.now(ZoneId.of("Europe/Vienna"));
+        var today = NOW.atZone(VIENNA).toLocalDate();
         entityManager.flush();
         sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ?",
                 today.minusDays(4), today.minusDays(2), first);
@@ -253,12 +321,41 @@ class OrderIntegrationTests {
                 today.minusDays(1), today.minusDays(1), continuation);
         entityManager.clear();
 
+        mvc.perform(post("/api/staff/orders/" + first + "/items/" + artworkId + "/pickup")
+                        .with(user("staff").roles("EMPLOYEE"))).andExpect(status().isConflict());
         changeStatus(first, "COMPLETE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].pickupOn").doesNotExist());
+        mvc.perform(post(pickup).with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(post(pickup).with(user("owner").roles("CUSTOMER"))).andExpect(status().isForbidden());
+        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].pickupReportedAt").value(NOW.toString()))
+                .andExpect(jsonPath("$.items[0].refundInitiatedAt").doesNotExist());
+        mvc.perform(get("/api/staff/orders").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(continuation))
+                .andExpect(jsonPath("$[0].items[0].pickupReportedAt").value(NOW.toString()));
+        changeStatus(continuation, "COMPLETE").andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].depositCreditedOn").doesNotExist());
-        changeStatus(continuation, "COMPLETE").andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].depositCreditedOn").value(today.toString()));
-        changeStatus(continuation, "COMPLETE").andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].depositCreditedOn").value(today.toString()));
+        mvc.perform(get("/api/orders/deposit-notices").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(post(transfer).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isForbidden());
+        mvc.perform(post(transfer).with(user("owner").roles("CUSTOMER"))).andExpect(status().isForbidden());
+        mvc.perform(post(transfer).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].refundInitiatedAt").value(NOW.toString()));
+        mvc.perform(get("/api/orders/deposit-notices").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].orderId").value(continuation))
+                .andExpect(jsonPath("$[0].amount").value(125))
+                .andExpect(jsonPath("$[0].expiresAt").value(NOW.plus(3, ChronoUnit.DAYS).toString()));
+        mvc.perform(get("/api/orders/deposit-notices").with(user("other").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        var expired = NOW.minus(3, ChronoUnit.DAYS);
+        entityManager.flush();
+        sql.update("update rental_deposit set refund_initiated_at = ?", OffsetDateTime.ofInstant(expired, ZoneOffset.UTC));
+        entityManager.clear();
+        mvc.perform(post(transfer).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].refundInitiatedAt").value(expired.toString()));
+        mvc.perform(get("/api/orders/deposit-notices").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         assertThat(sql.queryForObject("select count(*) from rental_deposit", Integer.class)).isEqualTo(1);
     }
 
@@ -279,7 +376,7 @@ class OrderIntegrationTests {
     }
 
     private LocalDate next(DayOfWeek weekday) {
-        return LocalDate.now(ZoneId.of("Europe/Vienna")).with(TemporalAdjusters.nextOrSame(weekday));
+        return NOW.atZone(VIENNA).toLocalDate().with(TemporalAdjusters.nextOrSame(weekday));
     }
 
     private void verifyRental(String username, LocalDate from, LocalDate through, int statusCode) throws Exception {

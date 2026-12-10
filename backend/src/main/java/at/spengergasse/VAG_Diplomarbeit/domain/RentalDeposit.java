@@ -17,6 +17,7 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -39,12 +40,19 @@ public class RentalDeposit {
     @Column(name = "credited_on")
     private LocalDate creditedOn;
 
+    @Column(name = "refund_initiated_at")
+    private Instant refundInitiatedAt;
+
     public RentalDeposit(Customer customer, BigDecimal amount) {
         this.customer = customer;
         this.amount = amount;
     }
 
-    public void credit(LocalDate date) {
-        if (creditedOn == null) creditedOn = date;
+    public boolean isHeld() {
+        return creditedOn == null && refundInitiatedAt == null;
+    }
+
+    public void recordRefundInitiation(Instant initiatedAt) {
+        if (isHeld()) refundInitiatedAt = initiatedAt;
     }
 }

@@ -21,7 +21,7 @@ const customer = {username: 'fixture-customer', roles: [{authority: 'ROLE_CUSTOM
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
   const page = await browser.newPage({locale: 'de-AT', viewport: {width: 1380, height: 900}});
-  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
+  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'));
   const rentalQuotes = [];
   let continuation = false;
   const pageErrors = [];
@@ -45,16 +45,19 @@ try {
         break;
       case `/api/orders/rental-calendar/${rental.artworkId}`:
         await route.fulfill({json: {
-          today: '2026-12-10', maxDays: 30, rentable: true,
+          today: '2026-12-09', maxDays: 30, rentable: true,
           blockedPeriods: [{from: '2026-12-17', through: '2026-12-21'}],
-          continuationMondays: continuation ? ['2026-12-14'] : []
+          continuationStarts: continuation ? ['2026-12-14'] : [],
+          holidays: ['2026-12-25', '2026-12-26', '2027-01-01', '2027-01-06']
         }});
         break;
       case `/api/orders/rental-quote/${rental.artworkId}`:
         rentalQuotes.push(Object.fromEntries(url.searchParams));
         await route.fulfill({json: continuation
-          ? {rentalAmount:25, depositDue:0, paidDeposit:175, total:25, continuation:true}
-          : {rentalAmount:75, depositDue:175, paidDeposit:null, total:250, continuation:false}
+          ? {rentalAmount:25, depositDue:0, paidDeposit:175, total:25, continuation:true,
+             deliveryOn:null, pickupOn:'2026-12-15'}
+          : {rentalAmount:75, depositDue:175, paidDeposit:null, total:250, continuation:false,
+             deliveryOn:'2026-12-10', pickupOn:'2026-12-14'}
         });
         break;
       default:
@@ -147,6 +150,18 @@ try {
   await date(11).waitFor();
   for (const day of [12, 13, 14, 21, 28]) assert.equal(await date(day).isDisabled(), true);
   assert.equal(await date(22).isEnabled(), true);
+  await date(23).click();
+  await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
+  assert.equal(await date(24).isDisabled(), true);
+  assert.equal(await date(27).isEnabled(), true);
+  await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
+  const januaryRequest = page.waitForRequest(request => new URL(request.url()).searchParams.get('monthStart') === '2027-01-01');
+  await checkout.getByRole('button', {name: 'Nächster Monat', exact: true}).click();
+  await januaryRequest;
+  const january7 = checkout.locator('[data-date="2027-01-07"]');
+  await january7.waitFor();
+  assert.equal(await january7.isDisabled(), true);
+  await checkout.getByRole('button', {name: 'Vorheriger Monat', exact: true}).click();
   await date(10).click();
   await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
   assert.equal(await date(10).isEnabled(), true);
@@ -164,7 +179,7 @@ try {
   await date(13).click();
   await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
   await checkout.getByText('Leihe vom 2026-12-11 bis 2026-12-13', {exact: true}).waitFor();
-  assert.equal(await checkout.getByText('Abholung am Montag, 14. Dezember bis 17 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await checkout.getByText('Abholung am Montag, 14. Dezember von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
   assert.match(await checkout.locator('.checkout-total').innerText(), /370,00/);
   assert.equal(await checkout.getByText(/^Kaution · .*175,00/).isVisible(), true);
   assert.equal(await checkout.getByText(/Kaution bereits bezahlt/).count(), 0);

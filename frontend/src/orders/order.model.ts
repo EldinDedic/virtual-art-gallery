@@ -1,6 +1,20 @@
 export type OrderType = 'BUYING' | 'RENTING';
 export type TestOutcome = 'APPROVED' | 'DECLINED' | 'CANCELLED';
 export type StaffAction = 'ACCEPT' | 'REJECT' | 'CANCEL' | 'SHIP' | 'COMPLETE';
+export type RentalAction = 'pickup' | 'deposit-transfer';
+export interface RentalUpdate {
+  id: number;
+  artworkId: number;
+  action: RentalAction;
+}
+
+export interface DepositNotice {
+  orderId: number;
+  artworkId: number;
+  artworkTitle: string;
+  amount: number;
+  expiresAt: string;
+}
 
 export interface CartLine {
   artworkId: number;
@@ -13,6 +27,11 @@ export interface CartLine {
   depositCharged?: boolean;
   depositCreditedOn?: string | null;
   rentalContinuation?: boolean;
+  deliveryOn?: string | null;
+  pickupOn?: string | null;
+  pickupReportable?: boolean;
+  pickupReportedAt?: string | null;
+  refundInitiatedAt?: string | null;
 }
 
 export interface RentalQuote {
@@ -21,6 +40,8 @@ export interface RentalQuote {
   paidDeposit: number | null;
   total: number;
   continuation: boolean;
+  deliveryOn: string | null;
+  pickupOn: string;
 }
 
 export interface OrderView {

@@ -11,6 +11,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -38,10 +39,13 @@ public final class OrderDtos {
     public record BlockedPeriod(LocalDate from, LocalDate through) {}
 
     public record RentalCalendar(LocalDate today, int maxDays, boolean rentable,
-                                 List<BlockedPeriod> blockedPeriods, List<LocalDate> continuationMondays) {}
+                                 List<BlockedPeriod> blockedPeriods, List<LocalDate> continuationStarts,
+                                 List<LocalDate> holidays) {}
 
     public record RentalQuote(BigDecimal rentalAmount, BigDecimal depositDue, BigDecimal paidDeposit,
-                              BigDecimal total, boolean continuation) {}
+                              BigDecimal total, boolean continuation, LocalDate deliveryOn, LocalDate pickupOn) {}
+
+    public record DepositNotice(long orderId, long artworkId, String artworkTitle, BigDecimal amount, Instant expiresAt) {}
 
     public record LineView(
             long artworkId,
@@ -53,7 +57,12 @@ public final class OrderDtos {
             BigDecimal depositAmount,
             boolean depositCharged,
             LocalDate depositCreditedOn,
-            boolean rentalContinuation) {}
+            boolean rentalContinuation,
+            LocalDate deliveryOn,
+            LocalDate pickupOn,
+            boolean pickupReportable,
+            Instant pickupReportedAt,
+            Instant refundInitiatedAt) {}
 
     public record OrderView(
             long id,

@@ -19,6 +19,13 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
 
     List<OrderEntity> findAllByOrderByOrderIdDesc(Pageable page);
 
+    @Query("""
+            select distinct o from OrderEntity o join o.orderPositionList p join p.rentalDeposit d
+            where p.pickupReportedAt is not null and d.creditedOn is null and d.refundInitiatedAt is null
+            order by o.orderId desc
+            """)
+    List<OrderEntity> findWithPendingDepositTransfers();
+
     boolean existsByCustomerId(long customerId);
 
     @Modifying

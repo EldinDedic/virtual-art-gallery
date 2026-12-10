@@ -2,6 +2,7 @@ package at.spengergasse.VAG_Diplomarbeit.controller;
 
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutResult;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.DepositNotice;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.OrderView;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalCalendar;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalQuote;
@@ -38,9 +39,10 @@ public class OrderController {
     }
 
     @GetMapping("/api/orders/rental-calendar/{artworkId}")
-    public ResponseEntity<RentalCalendar> rentalCalendar(Principal principal, @PathVariable long artworkId) {
+    public ResponseEntity<RentalCalendar> rentalCalendar(Principal principal, @PathVariable long artworkId,
+                                                        @RequestParam(required = false) LocalDate monthStart) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(orders.rentalCalendar(principal.getName(), artworkId));
+                .body(orders.rentalCalendar(principal.getName(), artworkId, monthStart));
     }
 
     @GetMapping("/api/orders/rental-quote/{artworkId}")
@@ -60,6 +62,12 @@ public class OrderController {
         return orders.history(principal.getName());
     }
 
+    @GetMapping("/api/orders/deposit-notices")
+    public ResponseEntity<List<DepositNotice>> depositNotices(Principal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(orders.depositNotices(principal.getName()));
+    }
+
     @GetMapping("/api/staff/orders")
     public List<OrderView> staffOrders() {
         return orders.staffOrders();
@@ -68,5 +76,15 @@ public class OrderController {
     @PatchMapping("/api/staff/orders/{id}")
     public OrderView updateOrder(@PathVariable long id, @Valid @RequestBody UpdateRequest request) {
         return orders.updateStatus(id, request.action());
+    }
+
+    @PostMapping("/api/staff/orders/{id}/items/{artworkId}/pickup")
+    public OrderView reportPickup(@PathVariable long id, @PathVariable long artworkId) {
+        return orders.reportPickup(id, artworkId);
+    }
+
+    @PostMapping("/api/admin/orders/{id}/items/{artworkId}/deposit-transfer")
+    public OrderView recordDepositTransfer(@PathVariable long id, @PathVariable long artworkId) {
+        return orders.recordDepositTransfer(id, artworkId);
     }
 }

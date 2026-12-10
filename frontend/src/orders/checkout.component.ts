@@ -4,7 +4,6 @@ import {FormControl, ReactiveFormsModule} from '@angular/forms';
 import {useGalleryImageFallback} from '../gallery/gallery-image-source';
 import {CartItem, CartRentalPeriod} from './cart';
 import {CheckoutResult, TestOutcome} from './order.model';
-import {addRentalDays} from './rental-dates';
 import {RentalPeriodComponent} from './rental-period.component';
 
 @Component({
@@ -41,7 +40,9 @@ import {RentalPeriodComponent} from './rental-period.component';
                     <p>Kauf</p>
                   } @else if (line.rentFrom && line.rentThrough) {
                     <p>Leihe vom {{line.rentFrom}} bis {{line.rentThrough}}</p>
-                    <p>Abholung am {{(addRentalDays(line.rentThrough, 1) + 'T00:00:00Z') | date:'EEEE, d. MMMM':'UTC'}} bis 17 Uhr</p>
+                    @if (quote?.pickupOn; as pickup) {
+                      <p>Abholung am {{(pickup + 'T00:00:00Z') | date:'EEEE, d. MMMM':'UTC'}} von 08:00 bis 17:00 Uhr</p>
+                    }
                     @if (quote?.continuation) {
                       <p>Das Bild bleibt bei dir.</p>
                     }
@@ -181,7 +182,6 @@ export class CheckoutComponent {
   readonly submit = output<TestOutcome>();
   readonly history = output<void>();
   protected readonly useImageFallback = useGalleryImageFallback;
-  protected readonly addRentalDays = addRentalDays;
 
   readonly outcome = new FormControl<TestOutcome>('APPROVED', {nonNullable: true});
   readonly total = computed(() => this.lines().reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100);

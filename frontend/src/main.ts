@@ -6,8 +6,9 @@ import localeDeAt from '@angular/common/locales/de-AT';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, provideRouter, Router, RouterLink, RouterOutlet, withHashLocation} from '@angular/router';
 import {FormsModule} from '@angular/forms';
-import {finalize, tap} from 'rxjs';
+import {finalize, Observable, tap} from 'rxjs';
 import {CheckoutComponent} from './orders/checkout.component';
+import {DepositNoticesComponent} from './orders/deposit-notices.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
 import {NewsComponent} from './news/news.component';
 import {mainNavigationPages, MainNavigationComponent, type NavigationRole} from './navigation/main-navigation.component';
@@ -27,7 +28,7 @@ import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwor
 import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
 import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
   createCartItem, readGuestSelection, saveGuestSelection} from './orders/cart';
-import {CheckoutResult, OrderType, OrderView, RentalQuote, StaffAction, TestOutcome} from './orders/order.model';
+import {CheckoutResult, OrderType, OrderView, RentalQuote, RentalUpdate, StaffAction, TestOutcome} from './orders/order.model';
 const auth: HttpInterceptorFn = (request, next) => {
   const sessionToken = sessionStorage.getItem('vag-token');
   const url = new URL(request.url, window.location.origin);
@@ -85,7 +86,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
  <ng-template #statisticsStatus>
@@ -141,7 +142,14 @@ template:`
                                   (cancelled)="load(kind)" (signIn)="page = 'login'" />
 }
 @else if(page==='activate'){<p>Bestätige dein Konto, um dich mit deinem Benutzernamen anzumelden.</p><button (click)="confirmAccount()" [disabled]="busy || !activationToken">Konto bestätigen</button>}
-@else if(page==='terms'){<section class="legal-copy"><p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p></section>}
+@else if(page==='terms'){
+  <section class="legal-copy">
+    <p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p>
+    <h2>Lieferung und Abholung bei Leihen</h2>
+    <p>Für Lieferungen und Abholungen sind Montag bis Freitag vorgesehen. Österreichweite Feiertage sind ausgenommen. Bei neuen Leihen liegt die Lieferung einen Kalendertag vor dem Mietbeginn und die Abholung einen Kalendertag nach dem letzten Mietende. Bei bereits gebuchten Leihen mit einem Termin am Wochenende oder an einem Feiertag rückt die Lieferung auf den vorherigen und die Abholung auf den nächsten zulässigen Tag.</p>
+    <p>Bei einer direkten Anschlussleihe bleibt das Werk bis zum Ende dieser Leihe beim Kunden. Beide Termine finden zwischen 08:00 und 17:00 Uhr statt. Zum jeweiligen Termin muss jemand am Lieferort anwesend sein. Die Termine stehen nach der Zahlung in „Meine Bestellungen“.</p>
+  </section>
+}
 @else if (page === 'account-create' && newRole === 'CUSTOMER') {
   <vag-admin-customer-form [saving]="customerCreationPending" (saved)="saveCustomerAccount($event)" (cancelled)="load(kind)" />
 }
@@ -261,6 +269,7 @@ template:`
 }
 @else if(page==='news'||page==='staff-news'){<vag-news [staff]="page==='staff-news'" />}
 @else if(page==='checkout'){
+  @if (customer) { <vag-deposit-notices /> }
   @if (restoringCart) {
     <p role="status">Deine Auswahl wird geladen …</p>
   } @else {
@@ -273,7 +282,9 @@ template:`
   }
 }
 @else if(page==='orders'||page==='staff-orders'){
-  <vag-order-history [orders]="orders" [pending]="checkoutPending" [staff]="page==='staff-orders'" (update)="updateOrder($event)" />
+  <vag-order-history [orders]="orders" [pending]="checkoutPending" [staff]="page==='staff-orders'"
+    [employee]="page==='staff-orders' && employee" [admin]="page==='staff-orders' && admin"
+    (update)="updateOrder($event)" (rentalUpdate)="updateRental($event)" />
 }
 @else {
 @let showAcquireSlot = artworkList && (!user || customer);
@@ -643,6 +654,7 @@ class App {
  rentalPending = false;
  get customer(): boolean { return this.hasRole('CUSTOMER'); }
  get staff(): boolean { return this.hasRole('ADMIN') || this.hasRole('EMPLOYEE'); }
+ get employee(): boolean { return this.hasRole('EMPLOYEE'); }
  get navigationRole(): NavigationRole {
    if (this.admin) return 'admin';
    if (this.staff) return 'employee';
@@ -908,15 +920,32 @@ class App {
  }
 
  updateOrder(change: {id: number; action: StaffAction}): void {
+   this.saveOrderChange(this.http.patch<OrderView>('/api/staff/orders/' + change.id, {action: change.action}),
+     'Dieser Statuswechsel war nicht möglich.');
+ }
+
+ updateRental(change: RentalUpdate): void {
+   const base = change.action === 'pickup' ? '/api/staff/orders/' : '/api/admin/orders/';
+   this.saveOrderChange(this.http.post<OrderView>(base + change.id + '/items/' + change.artworkId + '/' + change.action, {}),
+     'Die Änderung für dieses Mietwerk konnte nicht gespeichert werden. Lade die Bestellübersicht erneut.');
+ }
+
+ private saveOrderChange(request: Observable<OrderView>, errorText: string): void {
    if (this.checkoutPending) return;
    this.error = '';
    this.checkoutPending = true;
-   this.http.patch<OrderView>('/api/staff/orders/' + change.id, {action: change.action}).subscribe({
+   const token = sessionStorage.getItem('vag-token');
+   request.subscribe({
      next: order => {
+       if (sessionStorage.getItem('vag-token') !== token) return;
        this.orders = this.orders.map(previous => previous.id === order.id ? order : previous);
        this.checkoutPending = false;
      },
-     error: () => { this.checkoutPending = false; this.error = 'Dieser Statuswechsel war nicht möglich.'; }
+     error: () => {
+       if (sessionStorage.getItem('vag-token') !== token) return;
+       this.checkoutPending = false;
+       this.error = errorText;
+     }
    });
  }
 

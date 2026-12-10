@@ -2,7 +2,8 @@ import {HttpClient} from '@angular/common/http';
 import {Component, computed, DestroyRef, ElementRef, inject, input, output, signal, viewChild} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {CartRentalPeriod} from './cart';
-import {addRentalDays, earliestRentalEnd, RentalCalendarData, rentalDays, rentalWeekday} from './rental-dates';
+import {addRentalDays, earliestRentalEnd, isRentalEndDay, isServiceDay, RentalCalendarData, rentalDays, rentalWeekday}
+  from './rental-dates';
 
 type Field = 'from' | 'through';
 
@@ -113,7 +114,7 @@ export class RentalPeriodComponent {
         date, number: index + 1, label: longDate.format(new Date(date)),
         selected: date === (this.field() === 'from' ? this.from() : this.through()),
         enabled: this.field() === 'from'
-          ? this.available(date, earliestRentalEnd(date))
+          ? this.available(date, earliestRentalEnd(date, this.calendar()?.holidays ?? []))
           : this.available(this.from(), date),
       };
     });
@@ -130,19 +131,24 @@ export class RentalPeriodComponent {
       return;
     }
     this.field.set(field);
-    if (field === 'from' || !this.calendar()) this.loadCalendar();
-    else this.showSelectedMonth();
+    const date = field === 'through'
+      ? this.through() || earliestRentalEnd(this.from(), this.calendar()?.holidays ?? [])
+      : this.from();
+    const month = date.slice(0, 7);
+    if (field === 'from' || !this.calendar() || month !== this.month()) this.loadCalendar(month);
   }
 
-  protected loadCalendar(): void {
+  protected loadCalendar(month = this.month()): void {
     if (this.loading()) return;
+    this.month.set(month);
     this.loading.set(true);
     this.failed.set(false);
-    this.http.get<RentalCalendarData>('/api/orders/rental-calendar/' + this.artworkId())
+    const params = month ? {monthStart: month + '-01'} : undefined;
+    this.http.get<RentalCalendarData>('/api/orders/rental-calendar/' + this.artworkId(), {params})
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: calendar => {
           this.calendar.set(calendar);
-          this.showSelectedMonth();
+          this.month.set(month || calendar.today.slice(0, 7));
           this.loading.set(false);
         },
         error: () => {
@@ -162,7 +168,7 @@ export class RentalPeriodComponent {
   }
 
   protected moveMonth(step: number): void {
-    this.month.set(this.shiftMonth(step));
+    this.loadCalendar(this.shiftMonth(step));
   }
 
   protected selectDate(date: string): void {
@@ -188,13 +194,6 @@ export class RentalPeriodComponent {
     this.selected.emit({artworkId: this.artworkId(), from: this.from(), through: this.through()});
   }
 
-  private showSelectedMonth(): void {
-    const date = this.field() === 'through'
-      ? this.through() || earliestRentalEnd(this.from())
-      : this.from() || this.calendar()!.today;
-    this.month.set(date.slice(0, 7));
-  }
-
   private shiftMonth(step: number): string {
     const date = new Date(this.month() + '-01');
     date.setUTCMonth(date.getUTCMonth() + step);
@@ -204,9 +203,12 @@ export class RentalPeriodComponent {
   private available(from: string, through: string): boolean {
     const calendar = this.calendar();
     const days = rentalDays(from, through);
-    return !!calendar?.rentable && !this.loading() && from >= calendar.today && days !== null
-      && days <= calendar.maxDays
-      && (rentalWeekday(from) !== 1 || calendar.continuationMondays?.includes(from) === true)
+    if (!calendar?.rentable || this.loading() || from < calendar.today || days === null || days > calendar.maxDays) return false;
+    const holidays = calendar.holidays ?? [];
+    const delivery = addRentalDays(from, -1);
+    return isRentalEndDay(through, holidays)
+      && (calendar.continuationStarts?.includes(from)
+        || (rentalWeekday(from) !== 1 && delivery >= calendar.today && isServiceDay(delivery, holidays)))
       && !calendar.blockedPeriods.some(period => period.from <= through && period.through >= from);
   }
 }

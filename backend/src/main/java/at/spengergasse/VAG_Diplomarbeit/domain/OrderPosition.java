@@ -11,6 +11,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -46,6 +47,9 @@ public class OrderPosition {
 
     @Column(name = "rental_continuation", nullable = false)
     private boolean rentalContinuation;
+
+    @Column(name = "pickup_reported_at")
+    private Instant pickupReportedAt;
 
     @ManyToOne
     @JoinColumn (name ="order_id")

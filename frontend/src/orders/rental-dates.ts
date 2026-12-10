@@ -5,7 +5,8 @@ export interface RentalCalendarData {
   maxDays: number;
   rentable: boolean;
   blockedPeriods: {from: string; through: string}[];
-  continuationMondays?: string[];
+  continuationStarts: string[];
+  holidays: string[];
 }
 
 export function addRentalDays(date: string, days: number): string {
@@ -16,15 +17,26 @@ export function rentalWeekday(date: string): number {
   return new Date(date).getUTCDay();
 }
 
-export function earliestRentalEnd(from: string): string {
-  return rentalWeekday(from) === 5 ? addRentalDays(from, 2) : from;
+export function isServiceDay(date: string, holidays: readonly string[]): boolean {
+  const weekday = rentalWeekday(date);
+  return weekday >= 1 && weekday <= 5 && !holidays.includes(date);
+}
+
+export function isRentalEndDay(date: string, holidays: readonly string[]): boolean {
+  const weekday = rentalWeekday(date);
+  return weekday !== 5 && weekday !== 6 && isServiceDay(addRentalDays(date, 1), holidays);
+}
+
+export function earliestRentalEnd(from: string, holidays: readonly string[]): string {
+  let through = from;
+  while (!isRentalEndDay(through, holidays)) through = addRentalDays(through, 1);
+  return through;
 }
 
 export function rentalDays(from: string, through: string): number | null {
   const days = (Date.parse(through) - Date.parse(from)) / dayMs + 1;
   if (!Number.isInteger(days) || days < 1) return null;
   const start = rentalWeekday(from);
-  const end = rentalWeekday(through);
-  if (start === 0 || start === 6 || end === 5 || end === 6) return null;
+  if (start === 0 || start === 6) return null;
   return days;
 }
