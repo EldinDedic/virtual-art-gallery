@@ -68,27 +68,27 @@ try {
   const history = await visit('CUSTOMER', 'orders');
   const card = id => history.locator('article').filter({has: history.getByRole('heading', {name: `Bestellung #${id}`, exact: true})});
   await card(42).waitFor();
-  assert.equal(await card(42).getByText('Lieferung am Donnerstag, 10.12.2026 von 08:00 bis 17:00 Uhr').isVisible(), true);
-  assert.equal(await card(42).getByText('Abholung am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr').isVisible(), true);
+  assert.equal(await card(44).getByText('Lieferung am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await card(44).getByText('Abholung am Do, 17.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
   assert.equal(await card(42).getByText(/muss jemand am Lieferort anwesend sein/).isVisible(), true);
   assert.equal(await history.getByRole('button', {name: /Abholung.*melden|Überweisung.*markieren/}).count(), 0);
 
   const priceRows = id => card(id).locator('.rental-price-row').evaluateAll(rows => rows.map(row =>
     Array.from(row.querySelectorAll('dt, dd span'), cell => cell.textContent.trim())));
   assert.deepEqual(await priceRows(43), [
-    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 1 Tag:', '25,00', 'EUR'],
-    ['Kaution:', '175,00', 'EUR'], ['Leihe gesamt:', '200,00', 'EUR']
+    ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 1 Tag:', '25,00', '€'],
+    ['Kaution:', '175,00', '€'], ['Leihe gesamt:', '200,00', '€']
   ]);
   assert.deepEqual(await priceRows(44), [
-    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 2 Tage:', '50,00', 'EUR'],
-    ['Kaution:', '175,00', 'EUR'], ['Leihe gesamt:', '225,00', 'EUR']
+    ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 2 Tage:', '50,00', '€'],
+    ['Kaution:', '175,00', '€'], ['Leihe gesamt:', '225,00', '€']
   ]);
   assert.deepEqual(await priceRows(45), [
-    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 1 Tag:', '25,00', 'EUR'], ['Leihe gesamt:', '25,00', 'EUR']
+    ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 1 Tag:', '25,00', '€'], ['Leihe gesamt:', '25,00', '€']
   ]);
   assert.match(await card(45).locator('.rental-deposit-note').innerText(), /175,00.*bereits bezahlt/);
   assert.deepEqual(await priceRows(46), [
-    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 2 Tage:', '50,00', 'EUR'], ['Leihe gesamt:', '50,00', 'EUR']
+    ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 2 Tage:', '50,00', '€'], ['Leihe gesamt:', '50,00', '€']
   ]);
   assert.equal((await priceRows(47)).length, 0);
   assert.match(await card(47).innerText(), /Gekauftes Testwerk · Kauf/);
@@ -107,9 +107,11 @@ try {
         const label = row.querySelector('dt');
         const labelText = document.createRange();
         labelText.selectNodeContents(label);
+        const currencyText = document.createRange();
+        currencyText.selectNodeContents(currency);
         return {label: label.getBoundingClientRect().left, labelLines: labelText.getClientRects().length,
           currency: currency.getBoundingClientRect().left, comma: range.getBoundingClientRect().left,
-          amountRight: number.getBoundingClientRect().right, currencyRight: currency.getBoundingClientRect().right,
+          amountRight: number.getBoundingClientRect().right, currencyRight: currencyText.getBoundingClientRect().right,
           amountWeight: getComputedStyle(number).fontWeight, currencyWeight: getComputedStyle(currency).fontWeight};
       });
       const totalRule = getComputedStyle(item.querySelector('.rental-total'), '::before');
@@ -131,13 +133,14 @@ try {
     }
     assert.equal(layout.rows.at(-1).amountWeight, '700');
     assert.ok(layout.priceRight <= layout.itemRight);
-    assert.ok(layout.dailyPriceGap >= 12);
-    assert.ok(layout.appointmentsTop - layout.priceBottom >= 25);
+    assert.ok(layout.dailyPriceGap >= 7 && layout.dailyPriceGap <= 10);
+    assert.ok(layout.appointmentsTop - layout.priceBottom >= 32);
     assert.ok(layout.appointmentsGap <= 5);
-    assert.ok(layout.presenceGap >= 14);
+    assert.ok(layout.presenceGap >= 12);
     assert.ok(layout.buttonTop - layout.appointmentsBottom >= 18);
     assert.equal(layout.totalRuleWidth, '1px');
-    assert.ok(layout.totalRuleRight > layout.rows.at(-1).amountRight && layout.totalRuleRight < layout.rows.at(-1).currencyRight);
+    const ruleOverhang = layout.totalRuleRight - layout.rows.at(-1).currencyRight;
+    assert.ok(ruleOverhang >= 0 && ruleOverhang <= 8);
   }
   await history.goto(new URL('/#/terms', app).href);
   await history.getByRole('heading', {name: 'Lieferung und Abholung bei Leihen'}).waitFor();
@@ -145,6 +148,7 @@ try {
   assert.equal(await history.getByText(/Zum jeweiligen Termin muss jemand am Lieferort anwesend sein/).isVisible(), true);
 
   const employee = await visit('EMPLOYEE', 'staff-orders');
+  await employee.getByText('Abholung am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
   await employee.getByRole('button', {name: 'Abholung nach Prüfung melden', exact: true}).click();
   await employee.getByText('Abholung nach Prüfung gemeldet.', {exact: true}).waitFor();
   assert.equal(await employee.getByRole('button', {name: /Überweisung.*markieren/}).count(), 0);
