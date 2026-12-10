@@ -61,6 +61,7 @@ try {
   assert.equal(await history.getByRole('button', {name: /Abholung.*melden|Überweisung.*markieren/}).count(), 0);
   await history.goto(new URL('/#/terms', app).href);
   await history.getByRole('heading', {name: 'Lieferung und Abholung bei Leihen'}).waitFor();
+  assert.equal(await history.getByText(/Die Lieferung ist frühestens am Tag nach der Buchung möglich/).isVisible(), true);
   assert.equal(await history.getByText(/Zum jeweiligen Termin muss jemand am Lieferort anwesend sein/).isVisible(), true);
 
   const employee = await visit('EMPLOYEE', 'staff-orders');

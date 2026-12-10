@@ -81,7 +81,7 @@ const monthFormat = new Intl.DateTimeFormat('de-AT', {month: 'long', year: 'nume
     .calendar-days span { text-align: center; font-size: .75rem; }
     .calendar-days button { min-block-size: 1.65rem; padding: 0; font-size: .82rem; }
     .calendar-days button:disabled { background: #e9e9eb; color: #646267; opacity: 1; }
-    .calendar-days button[aria-pressed="true"] { background: #285b9a; color: white; }
+    .calendar-days button[aria-pressed="true"]:not(:disabled) { background: #285b9a; color: white; }
   `
 })
 export class RentalPeriodComponent {
@@ -208,7 +208,7 @@ export class RentalPeriodComponent {
     const delivery = addRentalDays(from, -1);
     return isRentalEndDay(through, holidays)
       && (calendar.continuationStarts?.includes(from)
-        || (rentalWeekday(from) !== 1 && delivery >= calendar.today && isServiceDay(delivery, holidays)))
+        || (rentalWeekday(from) !== 1 && delivery > calendar.today && isServiceDay(delivery, holidays)))
       && !calendar.blockedPeriods.some(period => period.from <= through && period.through >= from);
   }
 }

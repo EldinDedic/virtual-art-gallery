@@ -221,9 +221,9 @@ public class OrderService {
         if (from.getDayOfWeek() == DayOfWeek.MONDAY && predecessor.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Montag ist nur bei einer direkten Anschlussleihe möglich.");
         }
-        if (predecessor.isEmpty() && (precedingDay.isBefore(today) || !RentalLogistics.isServiceDay(precedingDay))) {
+        if (predecessor.isEmpty() && (!precedingDay.isAfter(today) || !RentalLogistics.isServiceDay(precedingDay))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Wähle einen Mietbeginn mit einem verfügbaren Liefertag am Vortag.");
+                    "Für eine neue Leihe muss der Liefertag am Vortag des Mietbeginns frühestens morgen liegen.");
         }
         var deposit = predecessor.map(Reservation::getDeposit).filter(RentalDeposit::isHeld).orElse(null);
         return new RentalPeriod(days, predecessor.isPresent(), deposit,

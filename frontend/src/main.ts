@@ -146,7 +146,7 @@ template:`
   <section class="legal-copy">
     <p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p>
     <h2>Lieferung und Abholung bei Leihen</h2>
-    <p>Für Lieferungen und Abholungen sind Montag bis Freitag vorgesehen. Österreichweite Feiertage sind ausgenommen. Bei neuen Leihen liegt die Lieferung einen Kalendertag vor dem Mietbeginn und die Abholung einen Kalendertag nach dem letzten Mietende. Bei bereits gebuchten Leihen mit einem Termin am Wochenende oder an einem Feiertag rückt die Lieferung auf den vorherigen und die Abholung auf den nächsten zulässigen Tag.</p>
+    <p>Für Lieferungen und Abholungen sind Montag bis Freitag vorgesehen. Österreichweite Feiertage sind ausgenommen. Bei neuen Leihen liegt die Lieferung einen Kalendertag vor dem Mietbeginn und die Abholung einen Kalendertag nach dem letzten Mietende. Die Lieferung ist frühestens am Tag nach der Buchung möglich. Bei bereits gebuchten Leihen mit einem Termin am Wochenende oder an einem Feiertag rückt die Lieferung auf den vorherigen und die Abholung auf den nächsten zulässigen Tag.</p>
     <p>Bei einer direkten Anschlussleihe bleibt das Werk bis zum Ende dieser Leihe beim Kunden. Beide Termine finden zwischen 08:00 und 17:00 Uhr statt. Zum jeweiligen Termin muss jemand am Lieferort anwesend sein. Die Termine stehen nach der Zahlung in „Meine Bestellungen“.</p>
   </section>
 }

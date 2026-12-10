@@ -24,6 +24,7 @@ try {
   await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'));
   const rentalQuotes = [];
   let continuation = false;
+  let calendarToday = '2026-12-09';
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
   await page.route('**/vag-assets/fixture-cart-*.svg', route => route.fulfill({
@@ -45,7 +46,7 @@ try {
         break;
       case `/api/orders/rental-calendar/${rental.artworkId}`:
         await route.fulfill({json: {
-          today: '2026-12-09', maxDays: 30, rentable: true,
+          today: calendarToday, maxDays: 30, rentable: true,
           blockedPeriods: [{from: '2026-12-17', through: '2026-12-21'}],
           continuationStarts: continuation ? ['2026-12-14'] : [],
           holidays: ['2026-12-25', '2026-12-26', '2027-01-01', '2027-01-06']
@@ -148,11 +149,18 @@ try {
   const date = day => checkout.locator(`[data-date="2026-12-${String(day).padStart(2, '0')}"]`);
   await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
   await date(11).waitFor();
+  for (const day of [9, 10]) {
+    assert.equal(await date(day).isDisabled(), true);
+    assert.equal(await date(day).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 233, 235)');
+  }
   for (const day of [12, 13, 14, 21, 28]) assert.equal(await date(day).isDisabled(), true);
+  assert.equal(await date(11).isEnabled(), true);
   assert.equal(await date(22).isEnabled(), true);
   await date(23).click();
   await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
+  assert.equal(await date(23).isEnabled(), true);
   assert.equal(await date(24).isDisabled(), true);
+  assert.equal(await date(25).isDisabled(), true);
   assert.equal(await date(27).isEnabled(), true);
   await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
   const januaryRequest = page.waitForRequest(request => new URL(request.url()).searchParams.get('monthStart') === '2027-01-01');
@@ -162,12 +170,6 @@ try {
   await january7.waitFor();
   assert.equal(await january7.isDisabled(), true);
   await checkout.getByRole('button', {name: 'Vorheriger Monat', exact: true}).click();
-  await date(10).click();
-  await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
-  assert.equal(await date(10).isEnabled(), true);
-  assert.equal(await date(11).isDisabled(), true);
-  assert.equal(await date(11).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 233, 235)');
-  await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
   await date(11).waitFor();
   assert.equal(await date(11).isEnabled(), true);
   await date(11).click();
@@ -230,6 +232,7 @@ try {
   assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
 
   continuation = true;
+  calendarToday = '2026-12-13';
   await rentalEdit.click();
   await checkout.getByRole('button', {name:'Leihe von', exact:true}).click();
   await date(14).click();

@@ -34,6 +34,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -51,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class OrderIntegrationTests {
-    private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-09T12:00:00Z");
     private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
 
     @TestConfiguration
@@ -174,7 +175,7 @@ class OrderIntegrationTests {
 
     @Test
     void fridayCannotEndARentalThatStartedEarlierInTheWeek() throws Exception {
-        var wednesday = next(DayOfWeek.WEDNESDAY);
+        var wednesday = next(DayOfWeek.WEDNESDAY).plusWeeks(1);
         var thursday = wednesday.plusDays(1);
         var friday = wednesday.plusDays(2);
         verifyRental("owner", wednesday, thursday, 204);
@@ -259,7 +260,6 @@ class OrderIntegrationTests {
         var afterHoliday = holiday.plusDays(1);
         verifyRental("owner", beforeHoliday, beforeHoliday, 400);
         verifyRental("owner", afterHoliday, afterHoliday, 400);
-        verifyRental("owner", LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 10), 400);
         quote("owner", beforeHoliday, holiday)
                 .andExpect(jsonPath("$.rentalAmount").value(30))
                 .andExpect(jsonPath("$.deliveryOn").value("2027-01-04"))
@@ -273,6 +273,32 @@ class OrderIntegrationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.holidays[1]").value("2027-05-06"))
                 .andExpect(jsonPath("$.holidays[2]").value("2027-05-17"))
                 .andExpect(jsonPath("$.holidays[3]").value("2027-05-27"));
+    }
+
+    @Test
+    void firstRentalKeepsTodayAndTomorrowFreeButDirectContinuationCanStartToday() throws Exception {
+        var today = NOW.atZone(VIENNA).toLocalDate();
+        var tomorrow = today.plusDays(1);
+        var friday = today.plusDays(2);
+        var sunday = friday.plusDays(2);
+        for (var start : List.of(today, tomorrow)) {
+            verifyRental("owner", start, start, 400);
+            mvc.perform(get("/api/orders/rental-quote/" + artworkId).with(user("owner").roles("CUSTOMER"))
+                            .param("from", start.toString()).param("through", start.toString()))
+                    .andExpect(status().isBadRequest());
+            rent("owner", start, start, 140).andExpect(status().isBadRequest());
+        }
+        long id = paidOrderId(rent("owner", friday, sunday, 170)
+                .andExpect(jsonPath("$.order.items[0].deliveryOn").value(tomorrow.toString())));
+        entityManager.flush();
+        sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ?",
+                today.minusDays(2), today.minusDays(1), id);
+        entityManager.clear();
+
+        quote("owner", today, today).andExpect(jsonPath("$.continuation").value(true))
+                .andExpect(jsonPath("$.deliveryOn").doesNotExist())
+                .andExpect(jsonPath("$.paidDeposit").value(125));
+        rent("owner", today, today, 15).andExpect(status().isOk());
     }
 
     @Test
