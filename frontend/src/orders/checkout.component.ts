@@ -31,6 +31,7 @@ import {RentalPeriodComponent} from './rental-period.component';
           <h2 id="order-summary">Bestellübersicht</h2>
           <ul>
             @for (line of lines(); track line.artworkId) {
+              @let quote = line.rentalQuote;
               <li>
                 <img class="checkout-artwork-image" [src]="line.imageSrc" alt=""
                      loading="lazy" decoding="async" (error)="useImageFallback($event, line)">
@@ -41,34 +42,41 @@ import {RentalPeriodComponent} from './rental-period.component';
                   } @else if (line.rentFrom && line.rentThrough) {
                     <p>Leihe vom {{line.rentFrom}} bis {{line.rentThrough}}</p>
                     <p>Abholung am {{(addRentalDays(line.rentThrough, 1) + 'T00:00:00Z') | date:'EEEE, d. MMMM':'UTC'}} bis 17 Uhr</p>
-                    @if (line.rentalQuote; as quote) {
-                      <p>Mietgebühr · {{quote.rentalAmount | currency:'EUR'}}</p>
-                      @if (quote.paidDeposit !== null) {
-                        <p><strong>Kaution bereits bezahlt · {{quote.paidDeposit | currency:'EUR'}}</strong></p>
-                        <p>Die Kaution wird bei der Abholung nach Ende der Anschlussleihe gutgeschrieben.</p>
-                      } @else if (quote.depositDue > 0) {
-                        <p><strong>Kaution · {{quote.depositDue | currency:'EUR'}}</strong></p>
-                        <p>Der Kaufpreis des Bildes dient als Kaution. Die Kaution wird bei der Abholung nach Ende der letzten Leihperiode gutgeschrieben.</p>
-                      }
-                      @if (quote.continuation) {
-                        <p>Das Bild bleibt bei dir.</p>
-                      }
+                    @if (quote?.continuation) {
+                      <p>Das Bild bleibt bei dir.</p>
                     }
-                    <button type="button" class="checkout-remove"
-                            [disabled]="pending()" (click)="editRental.emit(line.artworkId)">
-                      Zeitraum ändern
-                    </button>
                   } @else {
                     <vag-rental-period [artworkId]="line.artworkId" [pending]="pending()"
                                        (selected)="setRental.emit($event)" />
                   }
-                  <button type="button" class="checkout-remove"
-                          [disabled]="pending()" (click)="removeLine.emit(line.artworkId)">
-                    Entfernen
-                  </button>
+                  <div class="checkout-line-controls">
+                    <div class="checkout-line-actions">
+                      @if (line.type === 'RENTING' && line.rentFrom && line.rentThrough) {
+                        <button type="button" [disabled]="pending()" (click)="editRental.emit(line.artworkId)">
+                          Zeitraum ändern
+                        </button>
+                      }
+                      <button type="button" [disabled]="pending()" (click)="removeLine.emit(line.artworkId)">
+                        Entfernen
+                      </button>
+                    </div>
+                    @if (quote) {
+                      <p class="checkout-line-amount">Mietgebühr · {{quote.rentalAmount | currency:'EUR'}}</p>
+                    } @else if (line.type === 'BUYING') {
+                      <p class="checkout-line-amount">{{line.amount | currency:'EUR'}}</p>
+                    }
+                  </div>
                 </div>
-                @if (line.type === 'BUYING' || (line.rentFrom && line.rentThrough)) {
-                  <span class="checkout-line-amount">{{line.amount | currency:'EUR'}}</span>
+                @if (quote && (quote.paidDeposit !== null || quote.depositDue > 0)) {
+                  <div class="checkout-rental-deposit">
+                    @if (quote.paidDeposit !== null) {
+                      <p>Die Kaution wird bei der Abholung nach Ende der Anschlussleihe gutgeschrieben.</p>
+                      <p class="checkout-line-amount"><strong>Kaution bereits bezahlt · {{quote.paidDeposit | currency:'EUR'}}</strong></p>
+                    } @else {
+                      <p>Der Kaufpreis des Bildes dient als Kaution. Die Kaution wird bei der Abholung nach Ende der letzten Leihperiode gutgeschrieben.</p>
+                      <p class="checkout-line-amount"><strong>Kaution · {{quote.depositDue | currency:'EUR'}}</strong></p>
+                    }
+                  </div>
                 }
               </li>
             }
@@ -114,7 +122,7 @@ import {RentalPeriodComponent} from './rental-period.component';
     li {
       --checkout-image-width: clamp(3.5rem, 11vw, 6rem);
       display: grid;
-      grid-template-columns: var(--checkout-image-width) minmax(0, 1fr) auto;
+      grid-template-columns: var(--checkout-image-width) minmax(0, 1fr);
       align-items: start;
       gap: .625rem .875rem;
       border-bottom: 1px solid #d9dfe2;
@@ -130,9 +138,19 @@ import {RentalPeriodComponent} from './rental-period.component';
       background: white;
     }
     .checkout-line-details { overflow-wrap: anywhere; }
-    .checkout-line-amount { white-space: nowrap; }
-    li p { margin: .2rem 0; }
-    .checkout-remove { padding: .25rem .5rem; margin: .25rem 0 0; }
+    .checkout-line-details > p { margin: .2rem 0; }
+    .checkout-line-controls, .checkout-line-actions { display: flex; flex-wrap: wrap; }
+    .checkout-line-controls { align-items: flex-end; gap: .5rem 1rem; margin-top: .375rem; }
+    .checkout-line-actions { gap: .25rem; }
+    .checkout-line-actions button { padding: .25rem .5rem; margin: 0; }
+    .checkout-rental-deposit { grid-column: 2; display: grid; gap: .5rem; padding-top: .375rem; }
+    .checkout-rental-deposit > p { max-inline-size: 55ch; margin: 0; }
+    .checkout-line-amount, .checkout-rental-deposit > .checkout-line-amount {
+      margin: 0;
+      margin-inline-start: auto;
+      text-align: end;
+      overflow-wrap: anywhere;
+    }
     .checkout-total { display: flex; justify-content: space-between; margin-bottom: 0; }
     select { display: block; width: 100%; max-width: none; margin-top: .35rem; }
     .checkout-actions { display: grid; gap: .5rem; margin-top: 1rem; }
@@ -145,8 +163,8 @@ import {RentalPeriodComponent} from './rental-period.component';
     .checkout-result { margin-bottom: 1rem; }
     @media (max-width: 700px) { .checkout-layout { grid-template-columns: 1fr; } }
     @media (max-width: 520px) {
-      li { grid-template-columns: var(--checkout-image-width) minmax(0, 1fr); }
-      .checkout-line-amount { grid-column: 2; }
+      .checkout-line-controls { flex-direction: column; align-items: stretch; }
+      .checkout-rental-deposit { grid-column: 1 / -1; }
     }
   `
 })

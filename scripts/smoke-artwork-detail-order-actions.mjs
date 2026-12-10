@@ -160,7 +160,34 @@ try {
   assert.match(await checkout.locator('.checkout-total').innerText(), /370,00/);
   assert.equal(await checkout.getByText(/^Kaution · .*175,00/).isVisible(), true);
   assert.equal(await checkout.getByText(/Kaution bereits bezahlt/).count(), 0);
-  assert.equal(await checkout.getByText(/Der Kaufpreis des Bildes dient als Kaution/).isVisible(), true);
+  const summary = checkout.getByRole('region', {name: 'Bestellübersicht'});
+  const rentalLine = summary.getByRole('listitem').filter({hasText: rental.title});
+  const purchaseLine = summary.getByRole('listitem').filter({hasText: purchase.title});
+  const rentalEdit = rentalLine.getByRole('button', {name: 'Zeitraum ändern', exact: true});
+  assert.equal(await rentalLine.getByText(/250,00/).count(), 0);
+  assert.equal(await purchaseLine.getByText(/120,00/).isVisible(), true);
+  for (const width of [1380, 800, 320]) {
+    await page.setViewportSize({width, height: 900});
+    const [edit, remove, fee, note, deposit] = await Promise.all([
+      rentalEdit,
+      rentalLine.getByRole('button', {name: 'Entfernen', exact: true}),
+      rentalLine.getByText(/^Mietgebühr · .*75,00/),
+      rentalLine.getByText(/^Der Kaufpreis des Bildes dient als Kaution/),
+      rentalLine.getByText(/^Kaution · .*175,00/)
+    ].map(locator => locator.boundingBox()));
+    assert.ok(edit && remove && fee && note && deposit);
+    assert.ok(note.y >= fee.y + fee.height && deposit.y >= note.y + note.height);
+    assert.ok(Math.abs((fee.x + fee.width) - (deposit.x + deposit.width)) <= 1);
+    assert.equal(await summary.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+    if (width === 1380) {
+      assert.ok(edit.x + edit.width <= remove.x && Math.abs(edit.y - remove.y) <= 1);
+      assert.ok(remove.x + remove.width <= fee.x && Math.abs((remove.y + remove.height) - (fee.y + fee.height)) <= 1);
+      assert.ok(Math.abs(edit.x - note.x) <= 1);
+    } else if (width === 320) {
+      assert.ok(fee.y >= remove.y + remove.height);
+      assert.ok(note.x < edit.x);
+    }
+  }
   assert.deepEqual(rentalQuotes, [{from: '2026-12-11', through: '2026-12-13'}]);
   const pay = checkout.getByRole('button', {name: 'Testzahlung ausführen', exact: true});
   assert.equal(await pay.isEnabled(), true);
@@ -169,7 +196,7 @@ try {
   assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
 
   continuation = true;
-  await checkout.getByRole('button', {name:'Zeitraum ändern', exact:true}).click();
+  await rentalEdit.click();
   await checkout.getByRole('button', {name:'Leihe von', exact:true}).click();
   await date(14).click();
   await checkout.getByRole('button', {name:'Leihe bis', exact:true}).click();
@@ -180,8 +207,11 @@ try {
   assert.equal(await checkout.getByText('Das Bild bleibt bei dir.', {exact: true}).isVisible(), true);
   assert.match(await checkout.locator('.checkout-total').innerText(), /145,00/);
   assert.deepEqual(rentalQuotes.at(-1), {from:'2026-12-14', through:'2026-12-14'});
+  await purchaseLine.getByRole('button', {name: 'Entfernen', exact: true}).click();
+  await purchaseLine.waitFor({state: 'detached'});
+  assert.match(await checkout.locator('.checkout-total').innerText(), /25,00/);
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: Kaution, Montag-Ausnahme, Anschlussleihe, Mobilbreite und Werkdetails geprüft.');
+  console.log('Edge: Werkdetails, Kauf und Leihe im Warenkorb bei 1380, 800 und 320 px, Kaution und Anschlussleihe geprüft.');
 } finally {
   await browser.close();
 }
