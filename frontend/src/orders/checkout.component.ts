@@ -69,11 +69,14 @@ import {RentalPeriodComponent} from './rental-period.component';
                 </div>
                 @if (quote && (quote.paidDeposit !== null || quote.depositDue > 0)) {
                   <div class="checkout-rental-deposit">
+                    <p>
+                      {{quote.paidDeposit === null ? 'Der Kaufpreis des Bildes dient als Kaution. ' : ''}}Ist das Bild
+                      bei der Abholung nach der letzten Leihperiode in einwandfreiem Zustand, wird die Kaution per
+                      Sofortüberweisung zurückgezahlt.
+                    </p>
                     @if (quote.paidDeposit !== null) {
-                      <p>Die Kaution wird bei der Abholung nach Ende der Anschlussleihe gutgeschrieben.</p>
                       <p class="checkout-line-amount"><strong>Kaution bereits bezahlt · {{quote.paidDeposit | currency:'EUR'}}</strong></p>
                     } @else {
-                      <p>Der Kaufpreis des Bildes dient als Kaution. Die Kaution wird bei der Abholung nach Ende der letzten Leihperiode gutgeschrieben.</p>
                       <p class="checkout-line-amount"><strong>Kaution · {{quote.depositDue | currency:'EUR'}}</strong></p>
                     }
                   </div>

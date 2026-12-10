@@ -172,6 +172,8 @@ try {
   const rentalLine = summary.getByRole('listitem').filter({hasText: rental.title});
   const purchaseLine = summary.getByRole('listitem').filter({hasText: purchase.title});
   const rentalEdit = rentalLine.getByRole('button', {name: 'Zeitraum ändern', exact: true});
+  const depositRefund = 'Ist das Bild bei der Abholung nach der letzten Leihperiode in einwandfreiem Zustand, '
+    + 'wird die Kaution per Sofortüberweisung zurückgezahlt.';
   assert.equal(await rentalLine.getByText(/250,00/).count(), 0);
   assert.equal(await purchaseLine.getByText(/120,00/).isVisible(), true);
   for (const width of [1380, 800, 320]) {
@@ -180,7 +182,7 @@ try {
       rentalEdit,
       rentalLine.getByRole('button', {name: 'Entfernen', exact: true}),
       rentalLine.getByText(/^Mietgebühr · .*75,00/),
-      rentalLine.getByText(/^Der Kaufpreis des Bildes dient als Kaution/),
+      rentalLine.getByText('Der Kaufpreis des Bildes dient als Kaution. ' + depositRefund, {exact: true}),
       rentalLine.getByText(/^Kaution · .*175,00/)
     ].map(locator => locator.boundingBox()));
     assert.ok(edit && remove && fee && note && deposit);
@@ -211,6 +213,7 @@ try {
   await date(14).click();
   await checkout.getByRole('button', {name:'Zeitraum übernehmen', exact:true}).click();
   await checkout.getByText(/^Kaution bereits bezahlt · .*175,00/).waitFor();
+  assert.equal(await rentalLine.getByText(depositRefund, {exact: true}).isVisible(), true);
   assert.equal(await checkout.getByText(/^Kaution ·/).count(), 0);
   assert.equal(await checkout.getByText('Das Bild bleibt bei dir.', {exact: true}).isVisible(), true);
   assert.match(await checkout.locator('.checkout-total').innerText(), /145,00/);
