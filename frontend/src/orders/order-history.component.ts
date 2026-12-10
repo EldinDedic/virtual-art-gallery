@@ -11,14 +11,14 @@ import {inclusiveRentalDays} from './rental-dates';
     @for (order of orders(); track order.id) {
       <article class="order">
         <h2>Bestellung #{{order.id}}</h2>
-        <p>{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
+        <p class="order-summary">{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
         @if (staff()) { <p>Kundennummer {{order.customerId}}</p> }
         <ul>
           @for (line of order.items; track line.artworkId) {
             @let showRentalPrices = !staff() && line.type === 'RENTING';
             <li [class.rental-with-prices]="showRentalPrices">
               @if (showRentalPrices) {
-                {{line.title}}
+                <span class="rental-title">{{line.title}}</span>
                 @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
                 @let days = rentalDayCount(line);
                 @let chargedDeposit = line.depositCharged ? (line.depositAmount ?? 0) : 0;
@@ -124,6 +124,10 @@ import {inclusiveRentalDays} from './rental-dates';
   `,
   styles: `
     .order { padding: 1rem; margin: 1rem 0; border: 1px solid #dedee2; border-radius: .75rem; }
+    .order:has(.rental-with-prices) { padding-block-start: .55rem; }
+    .order:has(.rental-with-prices) > h2 { margin-block: 0 1rem; }
+    .order:has(.rental-with-prices) > .order-summary { margin-block: 0; }
+    .order:has(.rental-with-prices) > ul { margin-block-start: 1.55rem; }
     li { margin-block: .65rem; }
     .rental-appointments p { margin-block: .25rem; }
 
@@ -133,7 +137,7 @@ import {inclusiveRentalDays} from './rental-dates';
       column-gap: .55rem;
       inline-size: 14.6rem;
       max-inline-size: calc(100% + .5rem);
-      margin: .65rem 0 2.4rem -.5rem;
+      margin: .7rem 0 1.7rem -.5rem;
       padding-inline-start: .5rem;
       font-size: .8rem;
       line-height: 1.2;
@@ -147,7 +151,7 @@ import {inclusiveRentalDays} from './rental-dates';
     .rental-price-row { grid-column: 1 / -1; }
     .rental-price-row dd { grid-column: 2 / -1; margin: 0; }
     .rental-amount { text-align: end; }
-    .rental-daily-price { margin-block-end: .5rem; }
+    .rental-daily-price { margin-block-end: .55rem; }
     .rental-total { position: relative; margin-block-start: .3rem; padding-block-start: .3rem; }
     .rental-total::before {
       content: '';
@@ -158,7 +162,7 @@ import {inclusiveRentalDays} from './rental-dates';
     .rental-total dt { font-size: 1.16em; }
     .rental-total .rental-amount { font-weight: 700; }
     .rental-with-prices .rental-deposit-note { margin-block: 0 .75rem; }
-    .rental-with-prices .rental-appointments p { margin-block: .18rem; }
+    .rental-with-prices .rental-appointments p { margin-block: .1rem; }
     .rental-with-prices .rental-appointments .rental-presence-note { margin-block-start: .85rem; }
     .continue-rental { margin-block-start: 1.3rem; padding-inline: 1rem; }
   `

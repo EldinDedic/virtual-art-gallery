@@ -116,6 +116,10 @@ try {
       });
       const totalRule = getComputedStyle(item.querySelector('.rental-total'), '::before');
       return {rows, priceRight: bounds('.rental-prices').right, itemRight: item.getBoundingClientRect().right,
+        headingInset: bounds('h2').top - item.getBoundingClientRect().top,
+        summaryGap: bounds('.order-summary').top - bounds('h2').bottom,
+        titleGap: bounds('.rental-title').top - bounds('.order-summary').bottom,
+        pricesGap: bounds('.rental-prices').top - bounds('.rental-title').bottom,
         dailyPriceGap: priceRows[1].getBoundingClientRect().top - priceRows[0].getBoundingClientRect().bottom,
         priceBottom: bounds('.rental-prices').bottom, appointmentsTop: bounds('.rental-appointments').top,
         appointmentsGap: bounds('.rental-appointments p:nth-child(2)').top - bounds('.rental-appointments p:first-child').bottom,
@@ -133,8 +137,13 @@ try {
     }
     assert.equal(layout.rows.at(-1).amountWeight, '700');
     assert.ok(layout.priceRight <= layout.itemRight);
+    assert.ok(layout.headingInset >= 8 && layout.headingInset <= 12);
+    assert.ok(layout.summaryGap >= 15 && layout.summaryGap <= 17);
+    assert.ok(layout.titleGap >= 23 && layout.titleGap <= 27);
+    assert.ok(layout.pricesGap >= 9 && layout.pricesGap <= 14);
     assert.ok(layout.dailyPriceGap >= 7 && layout.dailyPriceGap <= 10);
-    assert.ok(layout.appointmentsTop - layout.priceBottom >= 32);
+    const appointmentsGap = layout.appointmentsTop - layout.priceBottom;
+    assert.ok(appointmentsGap >= 25 && appointmentsGap <= 30);
     assert.ok(layout.appointmentsGap <= 5);
     assert.ok(layout.presenceGap >= 12);
     assert.ok(layout.buttonTop - layout.appointmentsBottom >= 18);
