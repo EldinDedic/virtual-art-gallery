@@ -13,6 +13,18 @@ const line = {
   depositCharged: true, depositAmount: 125, pickupReportable: true
 };
 const order = {id: 42, customerId: 22, date: '2026-12-09', status: 'SHIPPED', paymentStatus: 'SIMULATED', total: 150, items: [line]};
+const singleDay = {...line, artworkId: 8, title: 'Ein Miettag', amount: 200, depositAmount: 175,
+  rentFrom: '2026-12-15', rentThrough: '2026-12-15', deliveryOn: '2026-12-14', pickupOn: '2026-12-16', continuationAvailable: true};
+const multipleDays = {...singleDay, artworkId: 9, title: 'Drei Miettage', amount: 250,
+  rentFrom: '2026-12-11', rentThrough: '2026-12-13', pickupOn: '2026-12-14'};
+const continuation = {...singleDay, artworkId: 10, title: 'Testwerk in Anschlussleihe', amount: 25,
+  deliveryOn: null, rentalContinuation: true, depositCharged: false, continuationAvailable: false};
+const legacyRental = {...multipleDays, artworkId: 11, title: 'Ältere Mietbestellung', amount: 50,
+  rentFrom: '2026-12-12', rentThrough: '2026-12-13', depositAmount: null, depositCharged: false};
+const purchase = {artworkId: 12, title: 'Gekauftes Testwerk', amount: 250, type: 'BUYING'};
+const customerOrders = [order, ...[singleDay, multipleDays, continuation, legacyRental, purchase].map((item, index) => ({
+  ...order, id: order.id + 1 + index, total: item.amount, items: [item]
+}))];
 const actions = [];
 const expiry = '2026-12-18T12:00:00Z';
 const browser = await chromium.launch({channel: 'msedge', headless: true});
@@ -28,7 +40,7 @@ try {
       if (pathname === '/api/me') {
         await route.fulfill({json: {username: 'fixture-' + role, roles: [{authority: 'ROLE_' + role}]}});
       } else if (pathname === '/api/staff/orders' || pathname === '/api/orders') {
-        await route.fulfill({json: [order]});
+        await route.fulfill({json: role === 'CUSTOMER' ? customerOrders : [order]});
       } else if (pathname.endsWith('/pickup') && request.method() === 'POST') {
         assert.equal(role, 'EMPLOYEE');
         actions.push(pathname);
@@ -54,11 +66,65 @@ try {
   }
 
   const history = await visit('CUSTOMER', 'orders');
-  await history.getByRole('heading', {name: 'Bestellung #42', exact: true}).waitFor();
-  assert.equal(await history.getByText('Lieferung am Donnerstag, 10.12.2026 von 08:00 bis 17:00 Uhr').isVisible(), true);
-  assert.equal(await history.getByText('Abholung am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr').isVisible(), true);
-  assert.equal(await history.getByText(/muss jemand am Lieferort anwesend sein/).isVisible(), true);
+  const card = id => history.locator('article').filter({has: history.getByRole('heading', {name: `Bestellung #${id}`, exact: true})});
+  await card(42).waitFor();
+  assert.equal(await card(42).getByText('Lieferung am Donnerstag, 10.12.2026 von 08:00 bis 17:00 Uhr').isVisible(), true);
+  assert.equal(await card(42).getByText('Abholung am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr').isVisible(), true);
+  assert.equal(await card(42).getByText(/muss jemand am Lieferort anwesend sein/).isVisible(), true);
   assert.equal(await history.getByRole('button', {name: /Abholung.*melden|Überweisung.*markieren/}).count(), 0);
+
+  const priceRows = id => card(id).locator('.rental-price-row').evaluateAll(rows => rows.map(row =>
+    Array.from(row.querySelectorAll('dt, dd span'), cell => cell.textContent.trim())));
+  assert.deepEqual(await priceRows(43), [
+    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 1 Tag:', '€', '25,00'],
+    ['Kaution:', '€', '175,00'], ['Leihe gesamt:', '€', '200,00']
+  ]);
+  assert.deepEqual(await priceRows(44), [
+    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 3 Tage:', '€', '75,00'],
+    ['Kaution:', '€', '175,00'], ['Leihe gesamt:', '€', '250,00']
+  ]);
+  assert.deepEqual(await priceRows(45), [
+    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 1 Tag:', '€', '25,00'], ['Leihe gesamt:', '€', '25,00']
+  ]);
+  assert.match(await card(45).locator('.rental-deposit-note').innerText(), /175,00.*bereits bezahlt/);
+  assert.deepEqual(await priceRows(46), [
+    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 2 Tage:', '€', '50,00'], ['Leihe gesamt:', '€', '50,00']
+  ]);
+  assert.equal((await priceRows(47)).length, 0);
+  assert.match(await card(47).innerText(), /Gekauftes Testwerk · Kauf/);
+
+  for (const width of [1380, 800, 320]) {
+    await history.setViewportSize({width, height: 900});
+    const layout = await card(43).evaluate(item => {
+      const bounds = selector => item.querySelector(selector).getBoundingClientRect();
+      const rows = [...item.querySelectorAll('.rental-price-row')].map(row => {
+        const [currency, number] = row.querySelectorAll('dd span');
+        const comma = number.textContent.indexOf(',');
+        const range = document.createRange();
+        range.setStart(number.firstChild, comma);
+        range.setEnd(number.firstChild, comma + 1);
+        const label = row.querySelector('dt');
+        const labelText = document.createRange();
+        labelText.selectNodeContents(label);
+        return {label: label.getBoundingClientRect().left, labelLines: labelText.getClientRects().length,
+          currency: currency.getBoundingClientRect().left, comma: range.getBoundingClientRect().left};
+      });
+      return {rows, priceRight: bounds('.rental-prices').right, itemRight: item.getBoundingClientRect().right,
+        priceBottom: bounds('.rental-prices').bottom, appointmentsTop: bounds('.rental-appointments').top,
+        appointmentsBottom: bounds('.rental-appointments').bottom, buttonTop: bounds('.continue-rental').top,
+        totalRule: getComputedStyle(item.querySelector('.rental-total'), '::before').borderTopWidth};
+    });
+    for (const row of layout.rows) {
+      for (const column of ['label', 'currency', 'comma']) {
+        assert.ok(Math.abs(row[column] - layout.rows[0][column]) < 0.6, `Spalte ${column} bei ${width} px: ${JSON.stringify(layout.rows)}`);
+      }
+      if (width >= 800) assert.equal(row.labelLines, 1);
+    }
+    assert.ok(layout.priceRight <= layout.itemRight);
+    assert.ok(layout.appointmentsTop - layout.priceBottom >= 18);
+    assert.ok(layout.buttonTop - layout.appointmentsBottom >= 18);
+    assert.equal(layout.totalRule, '1px');
+  }
   await history.goto(new URL('/#/terms', app).href);
   await history.getByRole('heading', {name: 'Lieferung und Abholung bei Leihen'}).waitFor();
   assert.equal(await history.getByText(/Die Lieferung ist frühestens am Tag nach der Buchung möglich/).isVisible(), true);
@@ -80,7 +146,7 @@ try {
   await checkout.clock.fastForward(31_000);
   await notice.waitFor({state: 'detached'});
   assert.deepEqual(actions, ['/api/staff/orders/42/items/7/pickup', '/api/admin/orders/42/items/7/deposit-transfer']);
-  console.log('Edge: Termine, Geschäftsbedingungen, Abholung durch Employee, Kennzeichnung durch Admin und Ablauf des Kundenhinweises geprüft.');
+  console.log('Edge: Mietpreise, Kommaausrichtung, Termine, Geschäftsbedingungen, Abholung, Kautionsmeldung und Hinweisablauf geprüft.');
 } finally {
   await browser.close();
 }

@@ -1,10 +1,11 @@
-import {CurrencyPipe, DatePipe} from '@angular/common';
+import {CurrencyPipe, DatePipe, DecimalPipe} from '@angular/common';
 import {Component, input, output} from '@angular/core';
-import {OrderView, RentalUpdate, StaffAction} from './order.model';
+import {CartLine, OrderView, RentalUpdate, StaffAction} from './order.model';
+import {inclusiveRentalDays} from './rental-dates';
 
 @Component({
   selector: 'vag-order-history',
-  imports: [CurrencyPipe, DatePipe],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe],
   template: `
     @if (!orders().length) { <p>{{pending() ? 'Bestellungen werden geladen …' : 'Keine Bestellungen vorhanden.'}}</p> }
     @for (order of orders(); track order.id) {
@@ -14,12 +15,49 @@ import {OrderView, RentalUpdate, StaffAction} from './order.model';
         @if (staff()) { <p>Kundennummer {{order.customerId}}</p> }
         <ul>
           @for (line of order.items; track line.artworkId) {
-            <li>
-              {{line.title}} · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}
-              @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
-              @if (line.depositCharged && line.depositAmount != null) {
-                <span> · Kaution {{line.depositAmount | currency:'EUR'}}</span>
-                @if (line.depositCreditedOn) { <span> · Kaution in der Demo gutgeschrieben</span> }
+            @let showRentalPrices = !staff() && line.type === 'RENTING';
+            <li [class.rental-with-prices]="showRentalPrices">
+              @if (showRentalPrices) {
+                {{line.title}}
+                @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
+                @let days = rentalDayCount(line);
+                @let chargedDeposit = line.depositCharged ? (line.depositAmount ?? 0) : 0;
+                @let rentalFee = line.amount - chargedDeposit;
+                <dl class="rental-prices">
+                  @if (days !== null) {
+                    <div class="rental-price-row rental-daily-price">
+                      <dt>Mietgebühr pro Tag:</dt>
+                      <dd><span>€</span><span>{{(rentalFee / days) | number:'1.2-2'}}</span></dd>
+                    </div>
+                  }
+                  <div class="rental-price-row">
+                    <dt>{{days === null ? 'Mietgebühr' : days === 1 ? 'Mietgebühr für 1 Tag' : 'Mietgebühr für ' + days + ' Tage'}}:</dt>
+                    <dd><span>€</span><span>{{rentalFee | number:'1.2-2'}}</span></dd>
+                  </div>
+                  @if (line.depositCharged && line.depositAmount != null) {
+                    <div class="rental-price-row">
+                      <dt>Kaution:</dt>
+                      <dd><span>€</span><span>{{chargedDeposit | number:'1.2-2'}}</span></dd>
+                    </div>
+                  }
+                  <div class="rental-price-row rental-total">
+                    <dt>Leihe gesamt:</dt>
+                    <dd><span>€</span><span>{{line.amount | number:'1.2-2'}}</span></dd>
+                  </div>
+                </dl>
+                @if (line.rentalContinuation && line.depositAmount != null && !line.depositCharged) {
+                  <p class="rental-deposit-note">Die Kaution von {{line.depositAmount | currency:'EUR'}} wurde bereits bezahlt.</p>
+                }
+                @if (line.depositCharged && line.depositAmount != null && line.depositCreditedOn) {
+                  <p class="rental-deposit-note">Kaution in der Demo gutgeschrieben.</p>
+                }
+              } @else {
+                {{line.title}} · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}
+                @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
+                @if (line.depositCharged && line.depositAmount != null) {
+                  <span> · Kaution {{line.depositAmount | currency:'EUR'}}</span>
+                  @if (line.depositCreditedOn) { <span> · Kaution in der Demo gutgeschrieben</span> }
+                }
               }
               @if (line.deliveryOn || line.pickupOn || (line.type === 'RENTING' && line.rentalContinuation)) {
                 <div class="rental-appointments">
@@ -42,7 +80,7 @@ import {OrderView, RentalUpdate, StaffAction} from './order.model';
                 </button>
               }
               @if (!staff() && line.continuationAvailable) {
-                <button type="button" [disabled]="pending()" (click)="continueRental.emit(line.artworkId)">
+                <button class="continue-rental" type="button" [disabled]="pending()" (click)="continueRental.emit(line.artworkId)">
                   Anschlussleihe buchen
                 </button>
               }
@@ -60,7 +98,9 @@ import {OrderView, RentalUpdate, StaffAction} from './order.model';
             </li>
           }
         </ul>
-        <strong>{{order.total | currency:'EUR'}}</strong>
+        @if (staff() || order.items.length !== 1 || order.items[0]?.type !== 'RENTING') {
+          <strong>{{order.total | currency:'EUR'}}</strong>
+        }
         @if (staff()) {
           <div class="actions">
             @if (order.status === 'PAID') {
@@ -85,6 +125,41 @@ import {OrderView, RentalUpdate, StaffAction} from './order.model';
     .order { padding: 1rem; margin: 1rem 0; border: 1px solid #dedee2; border-radius: .75rem; }
     li { margin-block: .65rem; }
     .rental-appointments p { margin-block: .25rem; }
+
+    .rental-prices {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 1.25rem minmax(3.2rem, max-content);
+      column-gap: .4rem;
+      row-gap: .15rem;
+      inline-size: 15rem;
+      max-inline-size: calc(100% + .5rem);
+      margin: .75rem 0 1.35rem -.5rem;
+      padding-inline: .5rem 1.25rem;
+      font-size: .8rem;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+    .rental-price-row, .rental-price-row dd {
+      display: grid;
+      grid-template-columns: subgrid;
+      align-items: baseline;
+    }
+    .rental-price-row { grid-column: 1 / -1; }
+    .rental-price-row dd { grid-column: 2 / -1; margin: 0; text-align: end; }
+    .rental-price-row dd span:first-child { text-align: center; }
+    .rental-daily-price { margin-block-end: .3rem; }
+    .rental-total { position: relative; margin-block-start: .25rem; padding-block-start: .3rem; }
+    .rental-total::before {
+      content: '';
+      position: absolute;
+      inset: 0 -1.25rem auto -.5rem;
+      border-block-start: 1px solid currentColor;
+    }
+    .rental-total dt { font-size: 1.16em; }
+    .rental-total dd { font-weight: 700; }
+    .rental-with-prices .rental-deposit-note { margin-block: 0 .75rem; }
+    .rental-with-prices .rental-appointments p { margin-block: .18rem; }
+    .continue-rental { margin-block-start: 1.35rem; }
   `
 })
 export class OrderHistoryComponent {
@@ -96,6 +171,10 @@ export class OrderHistoryComponent {
   readonly update = output<{id: number; action: StaffAction}>();
   readonly rentalUpdate = output<RentalUpdate>();
   readonly continueRental = output<number>();
+
+  protected rentalDayCount(line: CartLine): number | null {
+    return line.rentFrom && line.rentThrough ? inclusiveRentalDays(line.rentFrom, line.rentThrough) : null;
+  }
 
   protected onlyContinuations(order: OrderView): boolean {
     return order.items.length > 0 && order.items.every(line => line.rentalContinuation);

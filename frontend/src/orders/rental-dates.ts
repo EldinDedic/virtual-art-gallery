@@ -34,10 +34,13 @@ export function earliestRentalEnd(from: string, holidays: readonly string[]): st
   return through;
 }
 
-export function rentalDays(from: string, through: string): number | null {
+export function inclusiveRentalDays(from: string, through: string): number | null {
   const days = (Date.parse(through) - Date.parse(from)) / dayMs + 1;
-  if (!Number.isInteger(days) || days < 1) return null;
+  return Number.isInteger(days) && days > 0 ? days : null;
+}
+
+export function rentalDays(from: string, through: string): number | null {
   const start = rentalWeekday(from);
   if (start === 0 || start === 6) return null;
-  return days;
+  return inclusiveRentalDays(from, through);
 }
