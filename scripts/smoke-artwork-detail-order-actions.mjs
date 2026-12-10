@@ -182,7 +182,8 @@ try {
   await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
   await checkout.getByText('Leihe von Fr, 11. Dez. 2026 bis So, 13. Dez. 2026', {exact: true}).waitFor();
   assert.equal(await checkout.getByText('Lieferung am Do, 10. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
-  assert.equal(await checkout.getByText('Abholung am Mo, 14. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
+  const rentalPickup = checkout.getByText('Abholung am Mo, 14. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true});
+  assert.equal(await rentalPickup.isVisible(), true);
   assert.match(await checkout.locator('.checkout-total').innerText(), /370,00/);
   assert.equal(await checkout.getByText(/^Kaution · .*175,00/).isVisible(), true);
   assert.equal(await checkout.getByText(/Kaution bereits bezahlt/).count(), 0);
@@ -199,28 +200,30 @@ try {
   assert.equal(await purchaseLine.getByText(/Mietgebühr pro Tag/).count(), 0);
   for (const width of [1380, 800, 320]) {
     await page.setViewportSize({width, height: 900});
-    const [edit, remove, fee, dailyRate, note, deposit] = await Promise.all([
+    const [edit, remove, pickup, fee, dailyRate, note, deposit] = await Promise.all([
       rentalEdit,
       rentalLine.getByRole('button', {name: 'Entfernen', exact: true}),
+      rentalPickup,
       rentalLine.getByText(/^Mietgebühr · .*75,00/),
       rentalLine.getByText(/^Mietgebühr pro Tag · .*25,00/),
       rentalLine.getByText('Der Kaufpreis des Bildes dient als Kaution. ' + depositRefund, {exact: true}),
       rentalLine.getByText(/^Kaution · .*175,00/)
     ].map(locator => locator.boundingBox()));
-    assert.ok(edit && remove && fee && dailyRate && note && deposit);
-    assert.ok(dailyRate.y >= fee.y + fee.height);
-    assert.ok(note.y >= dailyRate.y + dailyRate.height && deposit.y >= note.y + note.height);
+    assert.ok(edit && remove && pickup && fee && dailyRate && note && deposit);
+    assert.ok(dailyRate.y >= pickup.y + pickup.height && fee.y >= pickup.y + pickup.height);
+    assert.ok(edit.y >= Math.max(fee.y + fee.height, dailyRate.y + dailyRate.height));
+    assert.ok(note.y >= Math.max(edit.y + edit.height, remove.y + remove.height) && deposit.y >= note.y + note.height);
     assert.ok(Math.abs((fee.x + fee.width) - (deposit.x + deposit.width)) <= 1);
     assert.equal(await summary.evaluate(element => element.scrollWidth <= element.clientWidth), true);
     if (width === 1380) {
       assert.ok(edit.x + edit.width <= remove.x && Math.abs(edit.y - remove.y) <= 1);
-      assert.ok(remove.x + remove.width <= fee.x && Math.abs((remove.y + remove.height) - (dailyRate.y + dailyRate.height)) <= 1);
+      assert.ok(dailyRate.x + dailyRate.width < fee.x && Math.abs((fee.y + fee.height) - (dailyRate.y + dailyRate.height)) <= 2);
       assert.ok(Math.abs(edit.x - note.x) <= 1);
       assert.equal(await rentalLine.locator('.checkout-line-details > p').evaluateAll(paragraphs =>
         paragraphs.every(paragraph => [...paragraph.querySelectorAll('time, .checkout-appointment-hours')]
           .every(part => Math.abs(part.getBoundingClientRect().top - paragraph.getBoundingClientRect().top) <= 2))), true);
     } else if (width === 320) {
-      assert.ok(fee.y >= remove.y + remove.height);
+      assert.ok(fee.y >= dailyRate.y + dailyRate.height);
       assert.ok(note.x < edit.x);
     }
   }

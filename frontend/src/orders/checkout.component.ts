@@ -60,6 +60,15 @@ import {RentalPeriodComponent} from './rental-period.component';
                     <vag-rental-period [artworkId]="line.artworkId" [pending]="pending()"
                                        (selected)="setRental.emit($event)" />
                   }
+                  @if (quote) {
+                    @let days = line.rentFrom && line.rentThrough ? rentalDays(line.rentFrom, line.rentThrough) : null;
+                    <div class="checkout-rental-prices">
+                      @if (days !== null) {
+                        <p class="checkout-daily-rate">Mietgebühr pro Tag · {{(quote.rentalAmount / days) | currency:'EUR'}}</p>
+                      }
+                      <p>Mietgebühr · {{quote.rentalAmount | currency:'EUR'}}</p>
+                    </div>
+                  }
                   <div class="checkout-line-controls">
                     <div class="checkout-line-actions">
                       @if (line.type === 'RENTING' && line.rentFrom && line.rentThrough) {
@@ -71,15 +80,7 @@ import {RentalPeriodComponent} from './rental-period.component';
                         Entfernen
                       </button>
                     </div>
-                    @if (quote) {
-                      @let days = line.rentFrom && line.rentThrough ? rentalDays(line.rentFrom, line.rentThrough) : null;
-                      <div class="checkout-line-amount">
-                        <p>Mietgebühr · {{quote.rentalAmount | currency:'EUR'}}</p>
-                        @if (days !== null) {
-                          <p class="checkout-daily-rate">Mietgebühr pro Tag · {{(quote.rentalAmount / days) | currency:'EUR'}}</p>
-                        }
-                      </div>
-                    } @else if (line.type === 'BUYING') {
+                    @if (line.type === 'BUYING') {
                       <p class="checkout-line-amount">{{line.amount | currency:'EUR'}}</p>
                     }
                   </div>
@@ -167,7 +168,7 @@ import {RentalPeriodComponent} from './rental-period.component';
     .checkout-line-controls { align-items: flex-end; gap: .5rem 1rem; margin-top: .375rem; }
     .checkout-line-actions { gap: .25rem; }
     .checkout-line-actions button { padding: .25rem .5rem; margin: 0; }
-    .checkout-rental-deposit { grid-column: 2; display: grid; gap: .5rem; padding-top: .375rem; }
+    .checkout-rental-deposit { grid-column: 2; display: grid; gap: .5rem; padding-top: 1.75rem; }
     .checkout-rental-deposit > p { max-inline-size: 55ch; margin: 0; }
     .checkout-line-amount, .checkout-rental-deposit > .checkout-line-amount {
       margin: 0;
@@ -175,7 +176,17 @@ import {RentalPeriodComponent} from './rental-period.component';
       text-align: end;
       overflow-wrap: anywhere;
     }
-    .checkout-line-amount > p { margin: 0; }
+    .checkout-rental-prices {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: baseline;
+      gap: .25rem 1rem;
+      margin-top: .375rem;
+      text-align: end;
+    }
+    .checkout-rental-prices > p { margin: 0; }
+    .checkout-rental-prices + .checkout-line-controls { margin-top: .625rem; }
     .checkout-daily-rate { font-size: .875em; }
     .checkout-total { display: flex; justify-content: space-between; margin-bottom: 0; }
     select { display: block; width: 100%; max-width: none; margin-top: .35rem; }
@@ -191,7 +202,7 @@ import {RentalPeriodComponent} from './rental-period.component';
     @media (max-width: 520px) {
       .checkout-rental-range time, .checkout-rental-range time:first-of-type, .checkout-appointment-hours { margin-inline: 0; }
       .checkout-line-controls { flex-direction: column; align-items: stretch; }
-      .checkout-rental-deposit { grid-column: 1 / -1; }
+      .checkout-rental-deposit { grid-column: 1 / -1; padding-top: .375rem; }
     }
   `
 })
