@@ -24,13 +24,15 @@ const legacyRental = {...multipleDays, artworkId: 11, title: 'Ältere Mietbestel
 const purchase = {artworkId: 12, title: 'Gekauftes Testwerk', amount: 250, type: 'BUYING'};
 const customerOrders = [order, ...[singleDay, multipleDays, continuation, legacyRental, purchase].map((item, index) => ({
   ...order, id: order.id + 1 + index, total: item.amount, items: [item]
-}))];
+}))].reverse();
+const otherCustomerOrders = customerOrders.slice(3, 5).map(item => ({...item, id: item.id + 10, customerId: 23}));
+const staffOrders = [order, ...[40, 39, 38].map(id => ({...order, id, total: purchase.amount, items: [purchase]}))];
 const actions = [];
 const expiry = '2026-12-18T12:00:00Z';
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 
 try {
-  async function visit(role, path) {
+  async function visit(role, path, {orders = customerOrders, username = 'fixture-' + role} = {}) {
     const page = await browser.newPage({locale: 'de-AT', viewport: {width: 900, height: 900}});
     await page.clock.install({time: new Date('2026-12-18T11:59:30Z')});
     await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-session'));
@@ -38,9 +40,11 @@ try {
       const request = route.request();
       const {pathname} = new URL(request.url());
       if (pathname === '/api/me') {
-        await route.fulfill({json: {username: 'fixture-' + role, roles: [{authority: 'ROLE_' + role}]}});
-      } else if (pathname === '/api/staff/orders' || pathname === '/api/orders') {
-        await route.fulfill({json: role === 'CUSTOMER' ? customerOrders : [order]});
+        await route.fulfill({json: {username, roles: [{authority: 'ROLE_' + role}]}});
+      } else if (pathname === '/api/staff/orders') {
+        await route.fulfill({json: staffOrders});
+      } else if (pathname === '/api/orders') {
+        await route.fulfill({json: orders});
       } else if (pathname.endsWith('/pickup') && request.method() === 'POST') {
         assert.equal(role, 'EMPLOYEE');
         actions.push(pathname);
@@ -65,37 +69,44 @@ try {
     return page;
   }
 
-  const history = await visit('CUSTOMER', 'orders');
-  const card = id => history.locator('article').filter({has: history.getByRole('heading', {name: `Bestellung #${id}`, exact: true})});
-  await card(42).waitFor();
-  assert.equal(await card(44).getByText('Lieferung am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
-  assert.equal(await card(44).getByText('Abholung am Do, 17.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
-  assert.equal(await card(42).getByText(/muss jemand am Lieferort anwesend sein/).isVisible(), true);
+  const recentHistory = await visit('CUSTOMER', 'orders');
+  const history = await visit('CUSTOMER', 'orders', {orders: otherCustomerOrders, username: 'fixture-other-customer'});
+  const orderHeadings = page => page.getByRole('heading', {name: /^Bestellung #/});
+  const orderCard = (page, id) => page.locator('article').filter({has: page.getByRole('heading', {name: `Bestellung #${id}`, exact: true})});
+  const card = id => orderCard(history, id);
+  const recentCard = id => orderCard(recentHistory, id);
+  await recentCard(47).waitFor();
+  assert.deepEqual(await orderHeadings(recentHistory).allTextContents(), ['Bestellung #47', 'Bestellung #46', 'Bestellung #45']);
+  await card(54).waitFor();
+  assert.deepEqual(await orderHeadings(history).allTextContents(), ['Bestellung #54', 'Bestellung #53']);
+  assert.equal(await card(54).getByText('Lieferung am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await card(54).getByText('Abholung am Do, 17.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await card(54).getByText(/muss jemand am Lieferort anwesend sein/).isVisible(), true);
   assert.equal(await history.getByRole('button', {name: /Abholung.*melden|Überweisung.*markieren/}).count(), 0);
 
-  const priceRows = id => card(id).locator('.rental-price-row').evaluateAll(rows => rows.map(row =>
+  const priceRows = order => order.locator('.rental-price-row').evaluateAll(rows => rows.map(row =>
     Array.from(row.querySelectorAll('dt, dd span'), cell => cell.textContent.trim())));
-  assert.deepEqual(await priceRows(43), [
+  assert.deepEqual(await priceRows(card(53)), [
     ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 1 Tag:', '25,00', '€'],
     ['Kaution:', '175,00', '€'], ['Leihe gesamt:', '200,00', '€']
   ]);
-  assert.deepEqual(await priceRows(44), [
+  assert.deepEqual(await priceRows(card(54)), [
     ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 2 Tage:', '50,00', '€'],
     ['Kaution:', '175,00', '€'], ['Leihe gesamt:', '225,00', '€']
   ]);
-  assert.deepEqual(await priceRows(45), [
+  assert.deepEqual(await priceRows(recentCard(45)), [
     ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 1 Tag:', '25,00', '€'], ['Leihe gesamt:', '25,00', '€']
   ]);
-  assert.match(await card(45).locator('.rental-deposit-note').innerText(), /175,00.*bereits bezahlt/);
-  assert.deepEqual(await priceRows(46), [
+  assert.match(await recentCard(45).locator('.rental-deposit-note').innerText(), /175,00.*bereits bezahlt/);
+  assert.deepEqual(await priceRows(recentCard(46)), [
     ['Mietgebühr pro Tag:', '25,00', '€'], ['Mietgebühr für 2 Tage:', '50,00', '€'], ['Leihe gesamt:', '50,00', '€']
   ]);
-  assert.equal((await priceRows(47)).length, 0);
-  assert.match(await card(47).innerText(), /Gekauftes Testwerk · Kauf/);
+  assert.equal((await priceRows(recentCard(47))).length, 0);
+  assert.match(await recentCard(47).innerText(), /Gekauftes Testwerk · Kauf/);
 
   for (const width of [1380, 800, 320]) {
     await history.setViewportSize({width, height: 900});
-    const layout = await card(44).evaluate(item => {
+    const layout = await card(54).evaluate(item => {
       const bounds = selector => item.querySelector(selector).getBoundingClientRect();
       const priceRows = [...item.querySelectorAll('.rental-price-row')];
       const rows = priceRows.map(row => {
@@ -158,6 +169,7 @@ try {
 
   const employee = await visit('EMPLOYEE', 'staff-orders');
   await employee.getByText('Abholung am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
+  assert.equal(await orderHeadings(employee).count(), 4);
   await employee.getByRole('button', {name: 'Abholung nach Prüfung melden', exact: true}).click();
   await employee.getByText('Abholung nach Prüfung gemeldet.', {exact: true}).waitFor();
   assert.equal(await employee.getByRole('button', {name: /Überweisung.*markieren/}).count(), 0);
@@ -173,7 +185,7 @@ try {
   await checkout.clock.fastForward(31_000);
   await notice.waitFor({state: 'detached'});
   assert.deepEqual(actions, ['/api/staff/orders/42/items/7/pickup', '/api/admin/orders/42/items/7/deposit-transfer']);
-  console.log('Edge: Mietpreise, Kommaausrichtung, Termine, Geschäftsbedingungen, Abholung, Kautionsmeldung und Hinweisablauf geprüft.');
+  console.log('Edge: neueste Kundenbestellungen, Mietpreise, Layout, Termine, Abholung, Kautionsmeldung und Hinweisablauf geprüft.');
 } finally {
   await browser.close();
 }

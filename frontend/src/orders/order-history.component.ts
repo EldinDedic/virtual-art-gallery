@@ -1,5 +1,5 @@
 import {CurrencyPipe, DatePipe, DecimalPipe} from '@angular/common';
-import {Component, input, output} from '@angular/core';
+import {Component, computed, input, output} from '@angular/core';
 import {CartLine, OrderView, RentalUpdate, StaffAction} from './order.model';
 import {inclusiveRentalDays} from './rental-dates';
 
@@ -8,7 +8,7 @@ import {inclusiveRentalDays} from './rental-dates';
   imports: [CurrencyPipe, DatePipe, DecimalPipe],
   template: `
     @if (!orders().length) { <p>{{pending() ? 'Bestellungen werden geladen …' : 'Keine Bestellungen vorhanden.'}}</p> }
-    @for (order of orders(); track order.id) {
+    @for (order of visibleOrders(); track order.id) {
       <article class="order">
         <h2>Bestellung #{{order.id}}</h2>
         <p class="order-summary">{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
@@ -176,6 +176,8 @@ export class OrderHistoryComponent {
   readonly update = output<{id: number; action: StaffAction}>();
   readonly rentalUpdate = output<RentalUpdate>();
   readonly continueRental = output<number>();
+
+  protected readonly visibleOrders = computed(() => this.staff() ? this.orders() : this.orders().slice(0, 3));
 
   protected rentalDayCount(line: CartLine): number | null {
     return line.rentFrom && line.rentThrough ? inclusiveRentalDays(line.rentFrom, line.rentThrough) : null;
