@@ -40,16 +40,18 @@ public class OrderController {
 
     @GetMapping("/api/orders/rental-calendar/{artworkId}")
     public ResponseEntity<RentalCalendar> rentalCalendar(Principal principal, @PathVariable long artworkId,
-                                                        @RequestParam(required = false) LocalDate monthStart) {
+                                                        @RequestParam(required = false) LocalDate monthStart,
+                                                        @RequestParam(defaultValue = "false") boolean continuationOnly) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(orders.rentalCalendar(principal.getName(), artworkId, monthStart));
+                .body(orders.rentalCalendar(principal.getName(), artworkId, monthStart, continuationOnly));
     }
 
     @GetMapping("/api/orders/rental-quote/{artworkId}")
     public ResponseEntity<RentalQuote> rentalQuote(Principal principal, @PathVariable long artworkId,
-                                                  @RequestParam LocalDate from, @RequestParam LocalDate through) {
+                                                  @RequestParam LocalDate from, @RequestParam LocalDate through,
+                                                  @RequestParam(defaultValue = "false") boolean continuationOnly) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(orders.rentalQuote(principal.getName(), artworkId, from, through));
+                .body(orders.rentalQuote(principal.getName(), artworkId, from, through, continuationOnly));
     }
 
     @PostMapping("/api/orders/checkout")

@@ -57,7 +57,7 @@ import {RentalPeriodComponent} from './rental-period.component';
                       </p>
                     }
                   } @else {
-                    <vag-rental-period [artworkId]="line.artworkId" [pending]="pending()"
+                    <vag-rental-period [artworkId]="line.artworkId" [pending]="pending()" [continuationOnly]="line.continuationOnly === true"
                                        (selected)="setRental.emit($event)" />
                   }
                   @if (quote) {

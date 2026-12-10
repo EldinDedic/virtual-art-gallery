@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -100,6 +101,17 @@ class OrderIntegrationTests {
         mvc.perform(post("/api/orders/checkout").with(user("other").roles("CUSTOMER"))
                         .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 125)))
                 .andExpect(status().isConflict());
+        verifyBookingStatus(artworkId, "SOLD");
+    }
+
+    @Test
+    void cancellingAPurchaseBeforeShipmentReleasesItsArtwork() throws Exception {
+        long id = approvedPurchase("owner", artworkId);
+        verifyBookingStatus(artworkId, "SOLD");
+        changeStatus(id, "CANCEL").andExpect(status().isOk());
+        verifyBookingStatus(artworkId, "AVAILABLE");
+        approvedPurchase("other", artworkId);
+        verifyBookingStatus(artworkId, "SOLD");
     }
 
     @Test
@@ -187,50 +199,57 @@ class OrderIntegrationTests {
     }
 
     @Test
-    void pickupDayBlocksDifferentAccountsAndSameCustomerStartsANewPaidRental() throws Exception {
+    void paidRentalBlocksOtherBookingsAndOnlyItsCustomerCanContinue() throws Exception {
         var friday = next(DayOfWeek.FRIDAY);
         var sunday = friday.plusDays(2);
         var monday = sunday.plusDays(1);
         var tuesday = sunday.plusDays(2);
         verifyRental("owner", monday, monday, 400);
-        rent("owner", friday, sunday, 170).andExpect(status().isOk());
+        rent("owner", friday, sunday, 170).andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.items[0].continuationAvailable").value(true));
+        verifyBookingStatus(artworkId, "RENTED");
+        mvc.perform(post("/api/orders/checkout").with(user("other").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 125)))
+                .andExpect(status().isConflict());
 
         mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("other").roles("CUSTOMER")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.rentable").value(true))
-                .andExpect(jsonPath("$.blockedPeriods[0].from").value(friday.minusDays(1).toString()))
-                .andExpect(jsonPath("$.blockedPeriods[0].through").value(monday.toString()))
-                .andExpect(jsonPath("$.blockedPeriods[0].customerId").doesNotExist())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rentable").value(false))
+                .andExpect(jsonPath("$.blockedPeriods").isEmpty())
                 .andExpect(jsonPath("$.continuationStarts").isEmpty());
         mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.continuationOnly").value(true))
                 .andExpect(jsonPath("$.blockedPeriods[0].through").value(sunday.toString()))
                 .andExpect(jsonPath("$.continuationStarts[0]").value(monday.toString()));
 
         verifyRental("other", monday, monday, 409);
         rent("other", monday, monday, 15).andExpect(status().isConflict());
-        verifyRental("other", tuesday, tuesday, 204);
-        quote("other", tuesday, tuesday).andExpect(jsonPath("$.depositDue").value(125))
-                .andExpect(jsonPath("$.paidDeposit").doesNotExist());
+        verifyRental("other", tuesday, tuesday, 409);
+        verifyRental("owner", tuesday, tuesday, 409);
         verifyRental("owner", monday, monday, 204);
         quote("owner", monday, monday).andExpect(jsonPath("$.paidDeposit").value(125))
                 .andExpect(jsonPath("$.total").value(15));
-        rent("owner", monday, monday, 15).andExpect(status().isOk())
+        rentalCheckout("owner", monday, monday, 15, "APPROVED", true).andExpect(status().isOk())
                 .andExpect(jsonPath("$.order.items[0].depositCharged").value(false))
                 .andExpect(jsonPath("$.order.items[0].rentalContinuation").value(true));
         mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].items[0].continuationAvailable").value(false))
                 .andExpect(jsonPath("$[1].items[0].rentThrough").value(sunday.toString()));
     }
 
     @Test
-    void earlierRentalMustAlsoLeaveAPickupDayBeforeADifferentCustomersExistingRental() throws Exception {
+    void paidFutureRentalAlsoBlocksAnEarlierRental() throws Exception {
         var tuesday = next(DayOfWeek.TUESDAY);
         var wednesday = tuesday.plusDays(1);
         var thursday = tuesday.plusDays(2);
-        rent("other", thursday, thursday, 140).andExpect(status().isOk());
-        verifyRental("owner", tuesday, tuesday, 204);
+        long id = paidOrderId(rent("other", thursday, thursday, 140));
+        verifyRental("owner", tuesday, tuesday, 409);
         verifyRental("owner", wednesday, wednesday, 409);
-        verifyRental("other", wednesday, wednesday, 204);
+        verifyRental("other", wednesday, wednesday, 409);
+        changeStatus(id, "CANCEL").andExpect(status().isOk());
+        verifyBookingStatus(artworkId, "AVAILABLE");
+        verifyRental("owner", tuesday, tuesday, 204);
     }
 
     @Test
@@ -351,11 +370,19 @@ class OrderIntegrationTests {
                         .with(user("staff").roles("EMPLOYEE"))).andExpect(status().isConflict());
         changeStatus(first, "COMPLETE").andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].pickupOn").doesNotExist());
+        verifyBookingStatus(artworkId, "RENTED");
+        var newStart = next(DayOfWeek.TUESDAY);
+        verifyRental("other", newStart, newStart, 409);
         mvc.perform(post(pickup).with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
         mvc.perform(post(pickup).with(user("owner").roles("CUSTOMER"))).andExpect(status().isForbidden());
         mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].pickupReportedAt").value(NOW.toString()))
+                .andExpect(jsonPath("$.items[0].continuationAvailable").value(false))
                 .andExpect(jsonPath("$.items[0].refundInitiatedAt").doesNotExist());
+        verifyBookingStatus(artworkId, "AVAILABLE");
+        quote("other", newStart, newStart).andExpect(jsonPath("$.depositDue").value(125))
+                .andExpect(jsonPath("$.paidDeposit").doesNotExist());
+        rentalCheckout("owner", newStart, newStart, 140, "APPROVED", true).andExpect(status().isConflict());
         mvc.perform(get("/api/staff/orders").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(continuation))
                 .andExpect(jsonPath("$[0].items[0].pickupReportedAt").value(NOW.toString()));
@@ -417,12 +444,26 @@ class OrderIntegrationTests {
 
     private ResultActions rentalCheckout(String username, LocalDate from, LocalDate through, int total,
                                          String outcome) throws Exception {
+        return rentalCheckout(username, from, through, total, outcome, false);
+    }
+
+    private ResultActions rentalCheckout(String username, LocalDate from, LocalDate through, int total,
+                                         String outcome, boolean continuationOnly) throws Exception {
         return mvc.perform(post("/api/orders/checkout").with(user(username).roles("CUSTOMER"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"requestId":"%s","outcome":"%s","expectedTotal":%d,
-                         "items":[{"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
-                        """.formatted(UUID.randomUUID(), outcome, total, artworkId, from, through)));
+                         "items":[{"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s","continuationOnly":%b}]}
+                        """.formatted(UUID.randomUUID(), outcome, total, artworkId, from, through, continuationOnly)));
+    }
+
+    private void verifyBookingStatus(long id, String expected) throws Exception {
+        var key = "$['" + id + "']";
+        var bookings = mvc.perform(get("/api/public/artwork-bookings")).andExpect(status().isOk());
+        if (expected.equals("AVAILABLE")) bookings.andExpect(jsonPath(key).doesNotExist());
+        else bookings.andExpect(jsonPath(key).value(expected));
+        mvc.perform(get("/api/public/artworks")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.artworkId == " + id + ")].bookingStatus").value(contains(expected)));
     }
 
     @Test
@@ -478,6 +519,7 @@ class OrderIntegrationTests {
         assertThat(positionCount(otherOrder)).isEqualTo(1);
         assertThat(users.findByUsername("other")).isPresent();
         assertThat(artworks.existsById(artworkId)).isTrue();
+        verifyBookingStatus(secondArtwork.getId(), "SOLD");
         mvc.perform(delete(endpoint).with(user(admin.getUsername()).roles("ADMIN")))
                 .andExpect(status().isNotFound());
     }

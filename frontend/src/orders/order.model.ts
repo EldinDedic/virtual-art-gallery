@@ -32,6 +32,7 @@ export interface CartLine {
   pickupReportable?: boolean;
   pickupReportedAt?: string | null;
   refundInitiatedAt?: string | null;
+  continuationAvailable?: boolean;
 }
 
 export interface RentalQuote {

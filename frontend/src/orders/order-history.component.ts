@@ -41,6 +41,11 @@ import {OrderView, RentalUpdate, StaffAction} from './order.model';
                   Abholung nach Prüfung melden
                 </button>
               }
+              @if (!staff() && line.continuationAvailable) {
+                <button type="button" [disabled]="pending()" (click)="continueRental.emit(line.artworkId)">
+                  Anschlussleihe buchen
+                </button>
+              }
               @if (staff() && line.pickupReportedAt) {
                 <p>Abholung nach Prüfung gemeldet.</p>
                 @if (line.refundInitiatedAt) {
@@ -90,6 +95,7 @@ export class OrderHistoryComponent {
   readonly admin = input(false);
   readonly update = output<{id: number; action: StaffAction}>();
   readonly rentalUpdate = output<RentalUpdate>();
+  readonly continueRental = output<number>();
 
   protected onlyContinuations(order: OrderView): boolean {
     return order.items.length > 0 && order.items.every(line => line.rentalContinuation);

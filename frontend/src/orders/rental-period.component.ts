@@ -86,6 +86,7 @@ const monthFormat = new Intl.DateTimeFormat('de-AT', {month: 'long', year: 'nume
 })
 export class RentalPeriodComponent {
   readonly artworkId = input.required<number>();
+  readonly continuationOnly = input(false);
   readonly pending = input(false);
   readonly selected = output<CartRentalPeriod>();
 
@@ -143,7 +144,9 @@ export class RentalPeriodComponent {
     this.month.set(month);
     this.loading.set(true);
     this.failed.set(false);
-    const params = month ? {monthStart: month + '-01'} : undefined;
+    const params: Record<string, string> = {};
+    if (month) params['monthStart'] = month + '-01';
+    if (this.continuationOnly()) params['continuationOnly'] = 'true';
     this.http.get<RentalCalendarData>('/api/orders/rental-calendar/' + this.artworkId(), {params})
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: calendar => {
@@ -208,7 +211,8 @@ export class RentalPeriodComponent {
     const delivery = addRentalDays(from, -1);
     return isRentalEndDay(through, holidays)
       && (calendar.continuationStarts?.includes(from)
-        || (rentalWeekday(from) !== 1 && delivery > calendar.today && isServiceDay(delivery, holidays)))
+        || (!this.continuationOnly() && !calendar.continuationOnly && rentalWeekday(from) !== 1
+          && delivery > calendar.today && isServiceDay(delivery, holidays)))
       && !calendar.blockedPeriods.some(period => period.from <= through && period.through >= from);
   }
 }

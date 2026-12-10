@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Set;
 
 public interface OrderPositionRepository extends JpaRepository<OrderPosition, Long> {
+    String UNRETURNED_RENTAL = "p.orderTyp = :rental and p.orderEntity.orderStatus in :statuses and p.pickupReportedAt is null";
+
     boolean existsByArtworkId(long artworkId);
 
     @Modifying
@@ -26,17 +28,16 @@ public interface OrderPositionRepository extends JpaRepository<OrderPosition, Lo
     void deleteAllForCustomer(long customerId);
 
     @Query("""
-            select p.orderTyp as orderType, p.orderEntity.customer.id as customerId,
-                   p.rentStartTime as rentFrom, p.rentEndTime as rentThrough,
-                   p.orderEntity.orderStatus as orderStatus, deposit as deposit, p.pickupReportedAt as pickupReportedAt
+            select p.orderEntity.customer.id as customerId,
+                   p.rentStartTime as rentFrom, p.rentEndTime as rentThrough, deposit as deposit
             from OrderPosition p
             left join p.rentalDeposit deposit
-            where p.artwork.id = :artworkId
-              and p.orderEntity.orderStatus in :reservedStatuses
-              and (p.orderTyp = :purchase or p.rentEndTime >= :since)
-            """)
-    List<Reservation> findReservations(long artworkId, Set<OrderStatus> reservedStatuses, OrderTyp purchase,
-                                       LocalDate since);
+            where p.artwork.id = :artworkId and
+            """ + UNRETURNED_RENTAL)
+    List<Reservation> findUnreturnedRentals(long artworkId, Set<OrderStatus> statuses, OrderTyp rental);
+
+    @Query("select distinct p.artwork.id from OrderPosition p where " + UNRETURNED_RENTAL)
+    List<Long> findRentedArtworkIds(Set<OrderStatus> statuses, OrderTyp rental);
 
     @Query("""
             select count(p) > 0 from OrderPosition p left join p.rentalDeposit d
@@ -57,12 +58,9 @@ public interface OrderPositionRepository extends JpaRepository<OrderPosition, Lo
     List<OrderPosition> findRecentDepositTransfers(long customerId, Instant cutoff);
 
     interface Reservation {
-        OrderTyp getOrderType();
         long getCustomerId();
         LocalDate getRentFrom();
         LocalDate getRentThrough();
-        OrderStatus getOrderStatus();
         RentalDeposit getDeposit();
-        Instant getPickupReportedAt();
     }
 }

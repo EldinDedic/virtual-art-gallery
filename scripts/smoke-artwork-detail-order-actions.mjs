@@ -24,6 +24,7 @@ try {
   await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'));
   const rentalQuotes = [];
   let continuation = false;
+  let raceInCart = false;
   let calendarToday = '2026-12-09';
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
@@ -35,7 +36,16 @@ try {
     const url = new URL(route.request().url());
     switch (url.pathname) {
       case '/api/public/artworks':
-        await route.fulfill({json: [rental, purchase]});
+        await route.fulfill({json: [{...rental, bookingStatus: continuation ? 'RENTED' : 'AVAILABLE'}, purchase]});
+        break;
+      case '/api/public/artwork-bookings':
+        await route.fulfill({json: continuation ? {[rental.artworkId]: 'RENTED'} : {}});
+        break;
+      case '/api/orders':
+        await route.fulfill({json: [{
+          id: 42, customerId: 1, date: '2026-12-09', status: 'PAID', paymentStatus: 'SIMULATED', total: 250,
+          items: [{artworkId: rental.artworkId, title: rental.title, type: 'RENTING', amount: 250, continuationAvailable: true}]
+        }]});
         break;
       case `/api/public/artworks/${rental.artworkId}/details`:
         await route.fulfill({json: {}});
@@ -46,7 +56,7 @@ try {
         break;
       case `/api/orders/rental-calendar/${rental.artworkId}`:
         await route.fulfill({json: {
-          today: calendarToday, maxDays: 30, rentable: true,
+          today: calendarToday, maxDays: 30, rentable: !raceInCart, continuationOnly: continuation,
           blockedPeriods: [{from: '2026-12-17', through: '2026-12-21'}],
           continuationStarts: continuation ? ['2026-12-14'] : [],
           holidays: ['2026-12-25', '2026-12-26', '2027-01-01', '2027-01-06']
@@ -113,12 +123,14 @@ try {
   await rent.hover();
   assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(40, 91, 154)');
   await rent.click();
+  await rent.and(page.locator('[aria-pressed="true"]')).waitFor();
   assert.equal(await rent.getAttribute('aria-pressed'), 'true');
   assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), selectionHoverColor);
   await page.mouse.move(0, 120);
   assert.equal(await rent.evaluate(el => getComputedStyle(el).backgroundColor), selectionColor);
   assert.match(await rent.evaluate(el => getComputedStyle(el).boxShadow), /inset/);
   await buy.click();
+  await buy.and(page.locator('[aria-pressed="true"]')).waitFor();
   assert.equal(await buy.getAttribute('aria-pressed'), 'true');
   assert.equal(await buy.evaluate(el => getComputedStyle(el).backgroundColor), selectionHoverColor);
   await page.mouse.move(0, 120);
@@ -147,6 +159,12 @@ try {
   assert.equal(await checkout.locator('.checkout-summary').evaluate(summary =>
     summary.scrollWidth <= summary.clientWidth), true);
   const date = day => checkout.locator(`[data-date="2026-12-${String(day).padStart(2, '0')}"]`);
+  raceInCart = true;
+  await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
+  await checkout.getByText('Das Werk ist derzeit nicht zur Leihe verfügbar.', {exact: true}).waitFor();
+  assert.equal(await checkout.getByText(rental.title, {exact: true}).isVisible(), true);
+  await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
+  raceInCart = false;
   await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
   await date(11).waitFor();
   for (const day of [9, 10]) {
@@ -237,7 +255,19 @@ try {
   continuation = true;
   calendarToday = '2026-12-13';
   await rentalEdit.click();
+  assert.equal(await pay.isDisabled(), true);
+  await page.goto(new URL('/#/orders', app).href);
+  await page.getByRole('button', {name:'Anschlussleihe buchen', exact:true}).click();
+  await page.waitForURL('**/#/checkout');
+  const continuationCalendar = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === `/api/orders/rental-calendar/${rental.artworkId}`
+      && url.searchParams.get('continuationOnly') === 'true';
+  });
   await checkout.getByRole('button', {name:'Leihe von', exact:true}).click();
+  await continuationCalendar;
+  await date(14).waitFor();
+  assert.equal(await date(16).isDisabled(), true);
   await date(14).click();
   await checkout.getByRole('button', {name:'Leihe bis', exact:true}).click();
   await date(14).click();
@@ -250,7 +280,7 @@ try {
   assert.equal(await rentalLine.getByText('Abholung am Di, 15. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
   assert.equal(await rentalLine.getByText(/^Lieferung am/).count(), 0);
   assert.match(await checkout.locator('.checkout-total').innerText(), /145,00/);
-  assert.deepEqual(rentalQuotes.at(-1), {from:'2026-12-14', through:'2026-12-14'});
+  assert.deepEqual(rentalQuotes.at(-1), {from:'2026-12-14', through:'2026-12-14', continuationOnly:'true'});
   await purchaseLine.getByRole('button', {name: 'Entfernen', exact: true}).click();
   await purchaseLine.waitFor({state: 'detached'});
   assert.match(await checkout.locator('.checkout-total').innerText(), /25,00/);

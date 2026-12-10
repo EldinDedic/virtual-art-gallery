@@ -51,6 +51,10 @@ public class GalleryController {
  ResponseEntity<ArtworkDetails> artworkDetails(@PathVariable long id) {
      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artworkDetails(id));
  }
+ @GetMapping("/artwork-bookings")
+ ResponseEntity<Map<Long, ResponseArtworkDto.BookingStatus>> artworkBookings() {
+     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.bookingStatuses());
+ }
  @GetMapping("/artworks/{id}/additional-images")
  List<ResponseImageDto> artworkDetailImages(@PathVariable long id) {
      return gallery.artworkDetailImages(id);
@@ -60,7 +64,10 @@ public class GalleryController {
  ResponseEntity<ArtistProfileDto> artistProfile(@PathVariable Long id) {
      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artistProfile(id));
  }
- @GetMapping("/artists/{id}/artworks") Object artistWorks(@PathVariable Long id){return gallery.artworks(id, null);}
+ @GetMapping("/artists/{id}/artworks")
+ ResponseEntity<List<ResponseArtworkDto>> artistWorks(@PathVariable Long id) {
+     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artworks(id, null));
+ }
  @PostMapping("/login") Object login(@RequestBody LogInDto dto){if (!PasswordResetService.validPassword(dto.getPassword()) || dto.getUsername()==null || dto.getUsername().length()>256) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);var a=authentication.authenticate(new UsernamePasswordAuthenticationToken(dto.getUsername(),dto.getPassword()));return Map.of("token",jwt.generateToken(a.getName()),"username",a.getName(),"roles",a.getAuthorities());}
  @PostMapping("/register")
  void register(@RequestBody CustomerDtos.RegistrationDto dto) {

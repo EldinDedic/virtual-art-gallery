@@ -6,7 +6,7 @@ import localeDeAt from '@angular/common/locales/de-AT';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, provideRouter, Router, RouterLink, RouterOutlet, withHashLocation} from '@angular/router';
 import {FormsModule} from '@angular/forms';
-import {finalize, Observable, tap} from 'rxjs';
+import {catchError, EMPTY, exhaustMap, filter, finalize, interval, Observable, tap} from 'rxjs';
 import {CheckoutComponent} from './orders/checkout.component';
 import {DepositNoticesComponent} from './orders/deposit-notices.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
@@ -26,8 +26,8 @@ import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
 import {galleryImageSource, type GalleryImage, useGalleryImageFallback} from './gallery/gallery-image-source';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
 import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
-import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
-  createCartItem, readGuestSelection, saveGuestSelection} from './orders/cart';
+import {ArtworkBookings, ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
+  artworkIsBookable, createCartItem, readGuestSelection, saveGuestSelection} from './orders/cart';
 import {CheckoutResult, OrderType, OrderView, RentalQuote, RentalUpdate, StaffAction, TestOutcome} from './orders/order.model';
 const auth: HttpInterceptorFn = (request, next) => {
   const sessionToken = sessionStorage.getItem('vag-token');
@@ -282,9 +282,9 @@ template:`
   }
 }
 @else if(page==='orders'||page==='staff-orders'){
-  <vag-order-history [orders]="orders" [pending]="checkoutPending" [staff]="page==='staff-orders'"
+  <vag-order-history [orders]="orders" [pending]="checkoutPending || rentalPending" [staff]="page==='staff-orders'"
     [employee]="page==='staff-orders' && employee" [admin]="page==='staff-orders' && admin"
-    (update)="updateOrder($event)" (rentalUpdate)="updateRental($event)" />
+    (update)="updateOrder($event)" (rentalUpdate)="updateRental($event)" (continueRental)="continueRental($event)" />
 }
 @else {
 @let showAcquireSlot = artworkList && (!user || customer);
@@ -393,16 +393,19 @@ template:`
         @let canBuy = item.availabilityStatus === 'BUYING' || item.availabilityStatus === 'BOTH';
         @let canRent = item.availabilityStatus === 'RENTING' || item.availabilityStatus === 'BOTH';
         <div class="artwork-card-availability">
-          @if (!admin || (!canBuy && !canRent)) {
+          @if (item.bookingStatus === 'SOLD' || item.bookingStatus === 'RENTED') {
+            <p><strong>Verfügbarkeit:</strong></p>
+            <p>{{item.bookingStatus === 'SOLD' ? 'Kunstwerk wurde verkauft' : 'Kunstwerk wurde vermietet'}}</p>
+          } @else if (!admin || (!canBuy && !canRent)) {
             @let selection = selectedOrderType(item.artworkId);
             <p><strong>Verfügbarkeit:</strong></p>
             <div class="artwork-card-options gallery-card-actions">
               @if (canRent) {
-                <button type="button" [attr.aria-pressed]="selection === 'RENTING'"
+                <button type="button" [attr.aria-pressed]="selection === 'RENTING'" [disabled]="gallerySelectionPending"
                         (click)="toggleGallerySelection(item, 'RENTING')">Mieten</button>
               }
               @if (canBuy) {
-                <button type="button" [attr.aria-pressed]="selection === 'BUYING'"
+                <button type="button" [attr.aria-pressed]="selection === 'BUYING'" [disabled]="gallerySelectionPending"
                         (click)="toggleGallerySelection(item, 'BUYING')">Kaufen</button>
               }
               @if (!canBuy && !canRent) { <p>Nicht verfügbar</p> }
@@ -662,6 +665,7 @@ class App {
  }
 
  protected readonly navigationPages = mainNavigationPages;
+ protected gallerySelectionPending = false;
  get artworkList(): boolean { return this.page === 'artworks' || this.page === 'favorites'; }
 
  get hasGallerySelection(): boolean {
@@ -682,11 +686,12 @@ class App {
  }
 
  toggleGallerySelection(artwork: ArtworkOffer, type: OrderType): void {
+   if (!artworkIsBookable(artwork, type)) return;
    if (this.user && !this.customer) {
      this.select(artwork);
      return;
    }
-   if (this.checkoutPending || this.rentalPending || this.restoringCart) return;
+   if (this.checkoutPending || this.rentalPending || this.restoringCart || this.gallerySelectionPending) return;
 
    this.error = '';
    const selection = this.customer ? this.cart : this.guestSelection;
@@ -695,14 +700,39 @@ class App {
      this.error = 'Du kannst höchstens 20 Werke auswählen.';
      return;
    }
-   if (this.customer) {
-     const items = this.cart.filter(line => line.artworkId !== artwork.artworkId);
-     if (selectedType !== type) items.push(createCartItem(artwork, type));
-     this.setCart(items);
-   } else {
-     const items = this.guestSelection.filter(line => line.artworkId !== artwork.artworkId);
-     if (selectedType !== type) items.push({artworkId: artwork.artworkId, type});
-     this.setGuestSelection(items);
+   if (selectedType === type) {
+     if (this.customer) this.setCart(this.cart.filter(line => line.artworkId !== artwork.artworkId));
+     else this.setGuestSelection(this.guestSelection.filter(line => line.artworkId !== artwork.artworkId));
+     return;
+   }
+   const user = this.user;
+   this.gallerySelectionPending = true;
+   this.loadArtworkBookings().pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.gallerySelectionPending = false))
+     .subscribe({
+       next: bookings => {
+         if (this.user !== user || !this.artworkList) return;
+         this.applyArtworkBookings(bookings);
+         if (!artworkIsBookable({...artwork, bookingStatus: bookings[artwork.artworkId] ?? 'AVAILABLE'}, type)) return;
+         if (this.customer) {
+           const items = this.cart.filter(line => line.artworkId !== artwork.artworkId);
+           this.setCart([...items, createCartItem(artwork, type)]);
+         } else {
+           const items = this.guestSelection.filter(line => line.artworkId !== artwork.artworkId);
+           this.setGuestSelection([...items, {artworkId: artwork.artworkId, type}]);
+         }
+       },
+       error: () => { if (this.artworkList) this.error = 'Die Verfügbarkeit konnte nicht geprüft werden. Versuche es erneut.'; }
+     });
+ }
+
+ private loadArtworkBookings(): Observable<ArtworkBookings> {
+   return this.http.get<ArtworkBookings>('/api/public/artwork-bookings');
+ }
+
+ private applyArtworkBookings(bookings: ArtworkBookings): void {
+   if (!this.artworkList || this.busy) return;
+   for (const artwork of this.items) {
+     artwork.bookingStatus = bookings[artwork.artworkId] ?? 'AVAILABLE';
    }
  }
 
@@ -738,7 +768,7 @@ class App {
        for (const selection of this.guestSelection) {
          if (items.some(line => line.artworkId === selection.artworkId)) continue;
          const artwork = offers.get(selection.artworkId);
-         if (!artwork || (artwork.availabilityStatus !== selection.type && artwork.availabilityStatus !== 'BOTH')) {
+         if (!artwork || !artworkIsBookable(artwork, selection.type)) {
            unavailable = true;
          } else if (items.length >= CART_LIMIT) {
            remaining.push(selection);
@@ -827,8 +857,10 @@ class App {
    this.checkoutResult = null;
  }
 
- private loadRentalQuote({artworkId, from, through}: CartRentalPeriod) {
-   return this.http.get<RentalQuote>('/api/orders/rental-quote/' + artworkId, {params:{from, through}});
+ private loadRentalQuote({artworkId, from, through}: CartRentalPeriod, continuationOnly: boolean) {
+   const params: Record<string, string> = {from, through};
+   if (continuationOnly) params['continuationOnly'] = 'true';
+   return this.http.get<RentalQuote>('/api/orders/rental-quote/' + artworkId, {params});
  }
 
  private rentalAvailabilityMessage(status: number): string {
@@ -842,7 +874,7 @@ class App {
    if (!line) return;
    this.error = '';
    this.rentalPending = true;
-   this.loadRentalQuote(period).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+   this.loadRentalQuote(period, line.continuationOnly === true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
      next: quote => {
        this.rentalPending = false;
        if (this.cart.includes(line)) this.setCart(this.cart.map(item => item === line
@@ -871,6 +903,37 @@ class App {
    this.restoreGallerySelection();
  }
 
+ continueRental(artworkId: number): void {
+   if (!this.customer || this.checkoutPending || this.rentalPending) return;
+   const items = this.cart.filter(line => line.artworkId !== artworkId);
+   if (items.length >= CART_LIMIT) {
+     this.error = 'Der Warenkorb ist voll. Entferne zuerst ein Werk.';
+     return;
+   }
+   const customer = this.user;
+   this.error = '';
+   this.rentalPending = true;
+   this.http.get<ArtworkOffer[]>('/api/public/artworks').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+     next: artworks => {
+       if (this.user !== customer) return;
+       this.rentalPending = false;
+       const artwork = artworks.find(entry => entry.artworkId === artworkId);
+       if (this.page !== 'orders') return;
+       if (!artwork || artwork.bookingStatus !== 'RENTED') {
+         this.error = 'Für dieses Werk ist derzeit keine Anschlussleihe möglich.';
+         return;
+       }
+       this.setCart([{...createCartItem(artwork, 'RENTING'), continuationOnly: true}, ...items]);
+       this.openCheckout();
+     },
+     error: () => {
+       if (this.user !== customer) return;
+       this.rentalPending = false;
+       if (this.page === 'orders') this.error = 'Die Anschlussleihe konnte nicht vorbereitet werden.';
+     }
+   });
+ }
+
  removeFromCart(artworkId: number): void {
    if (this.checkoutPending || this.rentalPending) return;
    this.error = '';
@@ -884,7 +947,8 @@ class App {
    this.checkoutPending = true;
    this.checkoutRequestId ??= crypto.randomUUID();
    const expectedTotal = this.cart.reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100;
-   const items = this.cart.map(({artworkId, type, rentFrom, rentThrough}) => ({artworkId, type, rentFrom, rentThrough}));
+   const items = this.cart.map(({artworkId, type, rentFrom, rentThrough, continuationOnly}) =>
+     ({artworkId, type, rentFrom, rentThrough, continuationOnly}));
    const requestId = this.checkoutRequestId;
    this.http.post<CheckoutResult>('/api/orders/checkout', {requestId, items, expectedTotal, outcome}).subscribe({
      next: result => {
@@ -1038,6 +1102,11 @@ class App {
    }, {signal:events.signal});
    window.addEventListener('pointerdown', () => this.recordActivity(), {passive:true, signal:events.signal});
    window.addEventListener('keydown', () => this.recordActivity(), {signal:events.signal});
+   interval(15_000).pipe(
+     filter(() => this.artworkList && !this.busy && !document.hidden && !this.gallerySelectionPending),
+     exhaustMap(() => this.loadArtworkBookings().pipe(catchError(() => EMPTY))),
+     takeUntilDestroyed(this.destroyRef)
+   ).subscribe(bookings => this.applyArtworkBookings(bookings));
    const restoredToken = sessionStorage.getItem('vag-token');
    if (!token && restoredToken) {
      this.http.get('/api/me').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -1073,7 +1142,7 @@ class App {
       if (this.page === 'favorites' && !(this.customer
         ? this.customerInteractions.stateFor(item.artworkId).favorite
         : this.artworkFavorites.isFavorite(item.artworkId))) return false;
-     if (artworkPage && this.availability && item.availabilityStatus !== this.availability && item.availabilityStatus !== 'BOTH') return false;
+     if (artworkPage && this.availability && !artworkIsBookable(item, this.availability)) return false;
      if (artworkPage && this.technique && item.responseTechniqueDto?.name !== this.technique) return false;
      if (artworkPage && this.sizeFilter && item.size !== this.sizeFilter) return false;
      if (artworkPage && this.maxPrice !== null && this.galleryPrice(item) > this.maxPrice) return false;

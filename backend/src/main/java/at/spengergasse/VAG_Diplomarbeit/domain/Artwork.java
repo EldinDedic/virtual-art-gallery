@@ -44,6 +44,9 @@ public class Artwork {
     @Column(length = 2)
     private AvailabilityStatus availabilityStatus;
 
+    @Column(nullable = false)
+    private boolean sold;
+
     //@OneToMany (mappedBy = "artwork", cascade = CascadeType.ALL, orphanRemoval = true)
     @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JoinColumn (name = "image_id")

@@ -6,6 +6,7 @@ export interface RentalCalendarData {
   rentable: boolean;
   blockedPeriods: {from: string; through: string}[];
   continuationStarts: string[];
+  continuationOnly: boolean;
   holidays: string[];
 }
 

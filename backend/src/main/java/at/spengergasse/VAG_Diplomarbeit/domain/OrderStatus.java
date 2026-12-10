@@ -1,5 +1,7 @@
 package at.spengergasse.VAG_Diplomarbeit.domain;
 
+import java.util.Set;
+
 public enum OrderStatus {
     PENDING,
     PAID,
@@ -8,5 +10,7 @@ public enum OrderStatus {
     COMPLETED,
     CANCELLED,
     REFUNDED,
-    REJECTED
+    REJECTED;
+
+    public static final Set<OrderStatus> UNRETURNED_RENTAL_STATUSES = Set.of(PAID, PROCESSION, SHIPPED);
 }

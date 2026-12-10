@@ -26,7 +26,8 @@ public final class OrderDtos {
             @NotNull @Positive Long artworkId,
             @NotNull OrderTyp type,
             LocalDate rentFrom,
-            LocalDate rentThrough) {}
+            LocalDate rentThrough,
+            boolean continuationOnly) {}
 
     public record CheckoutRequest(
             @NotNull UUID requestId,
@@ -40,7 +41,7 @@ public final class OrderDtos {
 
     public record RentalCalendar(LocalDate today, int maxDays, boolean rentable,
                                  List<BlockedPeriod> blockedPeriods, List<LocalDate> continuationStarts,
-                                 List<LocalDate> holidays) {}
+                                 List<LocalDate> holidays, boolean continuationOnly) {}
 
     public record RentalQuote(BigDecimal rentalAmount, BigDecimal depositDue, BigDecimal paidDeposit,
                               BigDecimal total, boolean continuation, LocalDate deliveryOn, LocalDate pickupOn) {}
@@ -62,7 +63,8 @@ public final class OrderDtos {
             LocalDate pickupOn,
             boolean pickupReportable,
             Instant pickupReportedAt,
-            Instant refundInitiatedAt) {}
+            Instant refundInitiatedAt,
+            boolean continuationAvailable) {}
 
     public record OrderView(
             long id,

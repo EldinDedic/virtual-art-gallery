@@ -2,10 +2,13 @@ package at.spengergasse.VAG_Diplomarbeit.service;
 
 import at.spengergasse.VAG_Diplomarbeit.domain.Artist;
 import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ArtistProfileDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtistDTOs.ResponseArtistDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.MaterialDTO.ResponseMaterialDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
+import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto.BookingStatus;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.TechniqueDTO.ResponseTechniqueDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtistRepository;
@@ -14,6 +17,7 @@ import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRatingRepository.Galle
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository.GalleryArtwork;
 import at.spengergasse.VAG_Diplomarbeit.repository.ImageRepository;
+import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.TechniqueRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -21,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,10 +41,19 @@ public class GalleryReadService {
     private final TechniqueRepository techniques;
     private final ImageRepository images;
     private final ArtworkRatingRepository ratings;
+    private final OrderPositionRepository orderPositions;
 
     public List<ResponseArtworkDto> artworks(Long artistId, UUID visitorId) {
         var rows = artistId == null ? artworks.findGalleryArtworks() : artworks.findGalleryArtworksByArtist(artistId);
         return artworkViews(rows, visitorId);
+    }
+
+    public Map<Long, BookingStatus> bookingStatuses() {
+        var result = new HashMap<Long, BookingStatus>();
+        orderPositions.findRentedArtworkIds(OrderStatus.UNRETURNED_RENTAL_STATUSES, OrderTyp.RENTING)
+                .forEach(id -> result.put(id, BookingStatus.RENTED));
+        artworks.findSoldArtworkIds().forEach(id -> result.put(id, BookingStatus.SOLD));
+        return result;
     }
 
     public ArtworkDetails artworkDetails(long artworkId) {
@@ -93,11 +107,13 @@ public class GalleryReadService {
                         TechniqueRepository.GalleryMaterial::getTechniqueId,
                         Collectors.mapping(row -> new ResponseMaterialDto(row.getMaterialId(), row.getName()),
                                 Collectors.toList())));
-        return rows.stream().map(row -> artwork(row, materials, summaries.get(row.getArtworkId()))).toList();
+        var bookings = bookingStatuses();
+        return rows.stream().map(row -> artwork(row, materials, summaries.get(row.getArtworkId()),
+                bookings.getOrDefault(row.getArtworkId(), BookingStatus.AVAILABLE))).toList();
     }
 
     private ResponseArtworkDto artwork(GalleryArtwork row, Map<Long, List<ResponseMaterialDto>> materials,
-                                       GalleryRating rating) {
+                                       GalleryRating rating, BookingStatus bookingStatus) {
         Long techniqueId = row.getTechniqueId();
         return ResponseArtworkDto.builder()
                 .artworkId(row.getArtworkId())
@@ -111,6 +127,7 @@ public class GalleryReadService {
                 .ownRatingStars(rating == null ? null : rating.getOwnStars())
                 .creationDate(row.getCreationDate())
                 .availabilityStatus(row.getAvailabilityStatus())
+                .bookingStatus(bookingStatus)
                 .artistId(row.getArtistId())
                 .artistName(row.getArtistName())
                 .artMovement(row.getArtMovement())

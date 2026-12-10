@@ -5,7 +5,9 @@ export const CART_LIMIT = 20;
 export const GUEST_SELECTION_KEY = 'vag-guest-cart';
 
 export type CartSelection = Pick<CartLine, 'artworkId' | 'type'>;
-export type CartItem = CartLine & {imageSrc: string; rentalQuote?: RentalQuote};
+export type CartItem = CartLine & {imageSrc: string; rentalQuote?: RentalQuote; continuationOnly?: boolean};
+export type BookingStatus = 'AVAILABLE' | 'RENTED' | 'SOLD';
+export type ArtworkBookings = Partial<Record<number, BookingStatus>>;
 
 export interface ArtworkOffer extends GalleryImageItem {
   artworkId: number;
@@ -13,6 +15,12 @@ export interface ArtworkOffer extends GalleryImageItem {
   price: number;
   rentPrice: number;
   availabilityStatus: string;
+  bookingStatus?: BookingStatus;
+}
+
+export function artworkIsBookable(artwork: ArtworkOffer, type: string): boolean {
+  return artwork.bookingStatus !== 'RENTED' && artwork.bookingStatus !== 'SOLD'
+    && (artwork.availabilityStatus === type || artwork.availabilityStatus === 'BOTH');
 }
 
 export interface CartRentalPeriod {

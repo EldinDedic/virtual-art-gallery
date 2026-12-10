@@ -30,6 +30,7 @@ import java.util.function.Function;
 @Data
 @Builder
 public class ResponseArtworkDto {
+    public enum BookingStatus { AVAILABLE, RENTED, SOLD }
 
     private Long artworkId;
     private String title;
@@ -47,6 +48,7 @@ public class ResponseArtworkDto {
     private String artMovement;
 
     private AvailabilityStatus availabilityStatus;
+    private BookingStatus bookingStatus;
     //private ResponseImageDto imageDto;
 
 
