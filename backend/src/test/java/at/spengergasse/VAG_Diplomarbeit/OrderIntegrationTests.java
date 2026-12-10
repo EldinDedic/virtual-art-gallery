@@ -153,6 +153,19 @@ class OrderIntegrationTests {
     }
 
     @Test
+    void fridayCannotEndARentalThatStartedEarlierInTheWeek() throws Exception {
+        var wednesday = next(DayOfWeek.WEDNESDAY);
+        var thursday = wednesday.plusDays(1);
+        var friday = wednesday.plusDays(2);
+        verifyRental("owner", wednesday, thursday, 204);
+        verifyRental("owner", wednesday, friday, 400);
+        mvc.perform(get("/api/orders/rental-quote/" + artworkId).with(user("owner").roles("CUSTOMER"))
+                        .param("from", wednesday.toString()).param("through", friday.toString()))
+                .andExpect(status().isBadRequest());
+        rent("owner", wednesday, friday, 170).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void pickupDayBlocksDifferentAccountsAndSameCustomerStartsANewPaidRental() throws Exception {
         var friday = next(DayOfWeek.FRIDAY);
         var sunday = friday.plusDays(2);

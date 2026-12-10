@@ -24,6 +24,7 @@ export function rentalDays(from: string, through: string): number | null {
   const days = (Date.parse(through) - Date.parse(from)) / dayMs + 1;
   if (!Number.isInteger(days) || days < 1) return null;
   const start = rentalWeekday(from);
-  if (start === 0 || start === 6 || rentalWeekday(through) === 6 || through < earliestRentalEnd(from)) return null;
+  const end = rentalWeekday(through);
+  if (start === 0 || start === 6 || end === 5 || end === 6) return null;
   return days;
 }

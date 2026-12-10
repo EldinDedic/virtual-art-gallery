@@ -178,11 +178,11 @@ public class OrderService {
             if (from == null || through == null || from.isBefore(today) || through.isBefore(from)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Der Mietzeitraum ist ungültig.");
             }
+            var endDay = through.getDayOfWeek();
             if (from.getDayOfWeek().getValue() > DayOfWeek.FRIDAY.getValue()
-                    || through.getDayOfWeek() == DayOfWeek.SATURDAY
-                    || (from.getDayOfWeek() == DayOfWeek.FRIDAY && through.isBefore(from.plusDays(2)))) {
+                    || endDay == DayOfWeek.FRIDAY || endDay == DayOfWeek.SATURDAY) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Bei einem Start am Freitag endet die Leihe frühestens am Sonntag. Samstag ist als Mietende gesperrt.");
+                        "Freitag und Samstag sind als Mietende gesperrt. Bei einem Start am Freitag endet die Leihe frühestens am Sonntag.");
             }
             days = ChronoUnit.DAYS.between(from, through) + 1;
             if (days > maxRentalDays) {

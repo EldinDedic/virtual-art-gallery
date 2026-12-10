@@ -147,6 +147,14 @@ try {
   await date(11).waitFor();
   for (const day of [12, 13, 14, 21, 28]) assert.equal(await date(day).isDisabled(), true);
   assert.equal(await date(22).isEnabled(), true);
+  await date(10).click();
+  await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
+  assert.equal(await date(10).isEnabled(), true);
+  assert.equal(await date(11).isDisabled(), true);
+  assert.equal(await date(11).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 233, 235)');
+  await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
+  await date(11).waitFor();
+  assert.equal(await date(11).isEnabled(), true);
   await date(11).click();
   await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
   for (const day of [11, 12, 17, 22]) assert.equal(await date(day).isDisabled(), true);
