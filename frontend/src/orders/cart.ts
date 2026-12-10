@@ -1,12 +1,11 @@
-import {CartLine, OrderType} from './order.model';
+import {CartLine, OrderType, RentalQuote} from './order.model';
 import {galleryImageSource, type GalleryImageItem} from '../gallery/gallery-image-source';
-import {rentalDays} from './rental-dates';
 
 export const CART_LIMIT = 20;
 export const GUEST_SELECTION_KEY = 'vag-guest-cart';
 
 export type CartSelection = Pick<CartLine, 'artworkId' | 'type'>;
-export type CartItem = CartLine & {unitCents: number; imageSrc: string};
+export type CartItem = CartLine & {imageSrc: string; rentalQuote?: RentalQuote};
 
 export interface ArtworkOffer extends GalleryImageItem {
   artworkId: number;
@@ -20,7 +19,6 @@ export interface CartRentalPeriod {
   artworkId: number;
   from: string;
   through: string;
-  maxDays: number;
 }
 
 export function readGuestSelection(): CartSelection[] {
@@ -47,19 +45,10 @@ export function saveGuestSelection(selection: CartSelection[]): void {
 }
 
 export function createCartItem(artwork: ArtworkOffer, type: OrderType): CartItem {
-  const buying = type === 'BUYING';
-  const price = buying ? artwork.price : artwork.rentPrice;
-  const unitCents = Math.round((price + Number.EPSILON) * 100);
+  const amount = type === 'BUYING' ? Math.round((artwork.price + Number.EPSILON) * 100) / 100 : 0;
   return {
-    artworkId: artwork.artworkId, title: artwork.title, type, unitCents,
+    artworkId: artwork.artworkId, title: artwork.title, type,
     imageSrc: galleryImageSource(artwork, true),
-    rentFrom: null, rentThrough: null, amount: buying ? unitCents / 100 : 0
+    rentFrom: null, rentThrough: null, amount
   };
-}
-
-export function withRentalPeriod(line: CartItem, from: string, through: string, today: string,
-                                 maxDays: number): CartItem | null {
-  const days = rentalDays(from, through);
-  if (from < today || days === null || days > maxDays) return null;
-  return {...line, rentFrom: from, rentThrough: through, amount: line.unitCents * days / 100};
 }

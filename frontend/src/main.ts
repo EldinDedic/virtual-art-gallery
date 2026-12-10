@@ -26,8 +26,8 @@ import {galleryImageSource, type GalleryImage, useGalleryImageFallback} from './
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
 import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
 import {ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
-  createCartItem, readGuestSelection, saveGuestSelection, withRentalPeriod} from './orders/cart';
-import {CheckoutResult, OrderType, OrderView, StaffAction, TestOutcome} from './orders/order.model';
+  createCartItem, readGuestSelection, saveGuestSelection} from './orders/cart';
+import {CheckoutResult, OrderType, OrderView, RentalQuote, StaffAction, TestOutcome} from './orders/order.model';
 const auth: HttpInterceptorFn = (request, next) => {
   const sessionToken = sessionStorage.getItem('vag-token');
   const url = new URL(request.url, window.location.origin);
@@ -641,10 +641,6 @@ class App {
  checkoutPending = false;
  checkoutResult: CheckoutResult | null = null;
  rentalPending = false;
- get rentalToday(): string {
-   return new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Vienna'}).format(new Date());
- }
-
  get customer(): boolean { return this.hasRole('CUSTOMER'); }
  get staff(): boolean { return this.hasRole('ADMIN') || this.hasRole('EMPLOYEE'); }
  get navigationRole(): NavigationRole {
@@ -819,8 +815,8 @@ class App {
    this.checkoutResult = null;
  }
 
- private checkRentalAvailability({artworkId, from, through}: CartRentalPeriod) {
-   return this.http.get<void>('/api/orders/rental-availability/' + artworkId, {params:{from, through}});
+ private loadRentalQuote({artworkId, from, through}: CartRentalPeriod) {
+   return this.http.get<RentalQuote>('/api/orders/rental-quote/' + artworkId, {params:{from, through}});
  }
 
  private rentalAvailabilityMessage(status: number): string {
@@ -833,16 +829,13 @@ class App {
    const line = this.cart.find(item => item.artworkId === period.artworkId && item.type === 'RENTING');
    if (!line) return;
    this.error = '';
-   const rental = withRentalPeriod(line, period.from, period.through, this.rentalToday, period.maxDays);
-   if (!rental) {
-     this.error = 'Wähle im Kalender einen gültigen Mietzeitraum.';
-     return;
-   }
    this.rentalPending = true;
-   this.checkRentalAvailability(period).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-     next: () => {
+   this.loadRentalQuote(period).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+     next: quote => {
        this.rentalPending = false;
-       if (this.cart.includes(line)) this.setCart(this.cart.map(item => item === line ? rental : item));
+       if (this.cart.includes(line)) this.setCart(this.cart.map(item => item === line
+         ? {...line, rentFrom: period.from, rentThrough: period.through, amount: quote.total, rentalQuote: quote}
+         : item));
      },
      error: (response: {status: number}) => {
        this.rentalPending = false;
@@ -855,7 +848,7 @@ class App {
    if (!this.customer || this.checkoutPending || this.rentalPending) return;
    this.error = '';
    this.setCart(this.cart.map(line => line.artworkId === artworkId && line.type === 'RENTING'
-     ? {...line, rentFrom: null, rentThrough: null, amount: 0} : line));
+     ? {...line, rentFrom: null, rentThrough: null, amount: 0, rentalQuote: undefined} : line));
  }
 
  openCheckout(): void {
@@ -874,7 +867,7 @@ class App {
 
  checkout(outcome: TestOutcome): void {
    if (!this.customer || !this.cart.length || this.checkoutPending || this.rentalPending || this.restoringCart) return;
-   if (outcome !== 'CANCELLED' && this.cart.some(line => line.type === 'RENTING' && (!line.rentFrom || !line.rentThrough))) return;
+   if (outcome !== 'CANCELLED' && this.cart.some(line => line.type === 'RENTING' && !line.rentalQuote)) return;
    this.error = '';
    this.checkoutPending = true;
    this.checkoutRequestId ??= crypto.randomUUID();

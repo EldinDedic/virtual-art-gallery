@@ -109,7 +109,7 @@ class OrderIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 1)))
                 .andExpect(status().isConflict());
 
-        var from = next(DayOfWeek.MONDAY);
+        var from = next(DayOfWeek.TUESDAY);
         var longRental = """
                 {"requestId":"%s","outcome":"APPROVED","expectedTotal":465,
                  "items":[{"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
@@ -145,8 +145,10 @@ class OrderIntegrationTests {
         verifyRental("owner", sunday, sunday.plusDays(1), 400);
         verifyRental("owner", friday, sunday, 204);
         rent("owner", friday, saturday, 30).andExpect(status().isBadRequest());
-        rent("owner", friday, sunday, 45).andExpect(status().isOk())
-                .andExpect(jsonPath("$.order.total").value(45))
+        rent("owner", friday, sunday, 170).andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.total").value(170))
+                .andExpect(jsonPath("$.order.items[0].depositAmount").value(125))
+                .andExpect(jsonPath("$.order.items[0].depositCharged").value(true))
                 .andExpect(jsonPath("$.order.items[0].rentThrough").value(sunday.toString()));
     }
 
@@ -156,22 +158,31 @@ class OrderIntegrationTests {
         var sunday = friday.plusDays(2);
         var monday = sunday.plusDays(1);
         var tuesday = sunday.plusDays(2);
-        rent("owner", friday, sunday, 45).andExpect(status().isOk());
+        verifyRental("owner", monday, monday, 400);
+        rent("owner", friday, sunday, 170).andExpect(status().isOk());
 
         mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("other").roles("CUSTOMER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rentable").value(true))
                 .andExpect(jsonPath("$.blockedPeriods[0].from").value(friday.minusDays(1).toString()))
                 .andExpect(jsonPath("$.blockedPeriods[0].through").value(monday.toString()))
-                .andExpect(jsonPath("$.blockedPeriods[0].customerId").doesNotExist());
+                .andExpect(jsonPath("$.blockedPeriods[0].customerId").doesNotExist())
+                .andExpect(jsonPath("$.continuationMondays").isEmpty());
         mvc.perform(get("/api/orders/rental-calendar/" + artworkId).with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.blockedPeriods[0].through").value(sunday.toString()));
+                .andExpect(jsonPath("$.blockedPeriods[0].through").value(sunday.toString()))
+                .andExpect(jsonPath("$.continuationMondays[0]").value(monday.toString()));
 
         verifyRental("other", monday, monday, 409);
         rent("other", monday, monday, 15).andExpect(status().isConflict());
         verifyRental("other", tuesday, tuesday, 204);
+        quote("other", tuesday, tuesday).andExpect(jsonPath("$.depositDue").value(125))
+                .andExpect(jsonPath("$.paidDeposit").doesNotExist());
         verifyRental("owner", monday, monday, 204);
-        rent("owner", monday, monday, 15).andExpect(status().isOk());
+        quote("owner", monday, monday).andExpect(jsonPath("$.paidDeposit").value(125))
+                .andExpect(jsonPath("$.total").value(15));
+        rent("owner", monday, monday, 15).andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.items[0].depositCharged").value(false))
+                .andExpect(jsonPath("$.order.items[0].rentalContinuation").value(true));
         mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[1].items[0].rentThrough").value(sunday.toString()));
@@ -179,13 +190,79 @@ class OrderIntegrationTests {
 
     @Test
     void earlierRentalMustAlsoLeaveAPickupDayBeforeADifferentCustomersExistingRental() throws Exception {
-        var monday = next(DayOfWeek.MONDAY);
-        var wednesday = monday.plusDays(2);
-        var thursday = monday.plusDays(3);
-        rent("other", thursday, thursday, 15).andExpect(status().isOk());
-        verifyRental("owner", monday, monday.plusDays(1), 204);
+        var tuesday = next(DayOfWeek.TUESDAY);
+        var wednesday = tuesday.plusDays(1);
+        var thursday = tuesday.plusDays(2);
+        rent("other", thursday, thursday, 140).andExpect(status().isOk());
+        verifyRental("owner", tuesday, tuesday, 204);
         verifyRental("owner", wednesday, wednesday, 409);
         verifyRental("other", wednesday, wednesday, 204);
+    }
+
+    @Test
+    void rejectedPaymentAndLegacyRentalDoNotProveAPaidDeposit() throws Exception {
+        var tuesday = next(DayOfWeek.TUESDAY);
+        quote("owner", tuesday, tuesday).andExpect(jsonPath("$.rentalAmount").value(15))
+                .andExpect(jsonPath("$.depositDue").value(125)).andExpect(jsonPath("$.total").value(140));
+        rent("owner", tuesday, tuesday, 15).andExpect(status().isConflict());
+        rentalCheckout("owner", tuesday, tuesday, 140, "DECLINED").andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("DECLINED"));
+        assertThat(sql.queryForObject("select count(*) from rental_deposit", Integer.class)).isZero();
+
+        var first = paidOrderId(rent("owner", tuesday, tuesday, 140));
+        entityManager.flush();
+        sql.update("update orderposition set rental_deposit_id = null, deposit_charged = false, amount = 15 where order_id = ?", first);
+        sql.update("update shopping_order set total_amount = 15 where orderid = ?", first);
+        entityManager.clear();
+        var wednesday = tuesday.plusDays(1);
+        quote("owner", wednesday, wednesday).andExpect(jsonPath("$.continuation").value(true))
+                .andExpect(jsonPath("$.depositDue").value(125)).andExpect(jsonPath("$.paidDeposit").doesNotExist());
+    }
+
+    @Test
+    void finalPickupAutomaticallyCreditsTheDepositAfterTheContinuation() throws Exception {
+        var friday = next(DayOfWeek.FRIDAY);
+        var sunday = friday.plusDays(2);
+        var monday = sunday.plusDays(1);
+        long first = paidOrderId(rent("owner", friday, sunday, 170));
+        long continuation = paidOrderId(rent("owner", monday, monday, 15));
+        changeStatus(first, "ACCEPT").andExpect(status().isOk());
+        changeStatus(first, "SHIP").andExpect(status().isOk());
+        changeStatus(continuation, "ACCEPT").andExpect(status().isOk());
+        changeStatus(continuation, "SHIP").andExpect(status().isConflict());
+        changeStatus(continuation, "COMPLETE").andExpect(status().isConflict());
+
+        var today = LocalDate.now(ZoneId.of("Europe/Vienna"));
+        entityManager.flush();
+        sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ?",
+                today.minusDays(4), today.minusDays(2), first);
+        sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ?",
+                today.minusDays(1), today.minusDays(1), continuation);
+        entityManager.clear();
+
+        changeStatus(first, "COMPLETE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].depositCreditedOn").doesNotExist());
+        changeStatus(continuation, "COMPLETE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].depositCreditedOn").value(today.toString()));
+        changeStatus(continuation, "COMPLETE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].depositCreditedOn").value(today.toString()));
+        assertThat(sql.queryForObject("select count(*) from rental_deposit", Integer.class)).isEqualTo(1);
+    }
+
+    private ResultActions quote(String username, LocalDate from, LocalDate through) throws Exception {
+        return mvc.perform(get("/api/orders/rental-quote/" + artworkId).with(user(username).roles("CUSTOMER"))
+                        .param("from", from.toString()).param("through", through.toString()))
+                .andExpect(status().isOk());
+    }
+
+    private long paidOrderId(ResultActions result) throws Exception {
+        Number id = JsonPath.read(result.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.order.id");
+        return id.longValue();
+    }
+
+    private ResultActions changeStatus(long orderId, String action) throws Exception {
+        return mvc.perform(patch("/api/staff/orders/" + orderId).with(user("staff").roles("EMPLOYEE"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"action\":\"" + action + "\"}"));
     }
 
     private LocalDate next(DayOfWeek weekday) {
@@ -199,12 +276,17 @@ class OrderIntegrationTests {
     }
 
     private ResultActions rent(String username, LocalDate from, LocalDate through, int total) throws Exception {
+        return rentalCheckout(username, from, through, total, "APPROVED");
+    }
+
+    private ResultActions rentalCheckout(String username, LocalDate from, LocalDate through, int total,
+                                         String outcome) throws Exception {
         return mvc.perform(post("/api/orders/checkout").with(user(username).roles("CUSTOMER"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"requestId":"%s","outcome":"APPROVED","expectedTotal":%d,
+                        {"requestId":"%s","outcome":"%s","expectedTotal":%d,
                          "items":[{"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
-                        """.formatted(UUID.randomUUID(), total, artworkId, from, through)));
+                        """.formatted(UUID.randomUUID(), outcome, total, artworkId, from, through)));
     }
 
     @Test
@@ -235,7 +317,8 @@ class OrderIntegrationTests {
         var otherArtwork = artworks.save(Artwork.builder()
                 .title("Testwerk eines anderen Kunden").availabilityStatus(AvailabilityStatus.BUYING)
                 .price(125).build());
-        long firstOrder = approvedPurchase("owner", artworkId);
+        var tuesday = next(DayOfWeek.TUESDAY);
+        long firstOrder = paidOrderId(rent("owner", tuesday, tuesday, 140));
         long secondOrder = approvedPurchase("owner", secondArtwork.getId());
         long otherOrder = approvedPurchase("other", otherArtwork.getId());
         // A separate HTTP request does not share the checkout's managed entities.
@@ -254,6 +337,7 @@ class OrderIntegrationTests {
         assertThat(orderCount(secondOrder)).isZero();
         assertThat(positionCount(firstOrder)).isZero();
         assertThat(positionCount(secondOrder)).isZero();
+        assertThat(sql.queryForObject("select count(*) from rental_deposit", Integer.class)).isZero();
         assertThat(orderCount(otherOrder)).isEqualTo(1);
         assertThat(positionCount(otherOrder)).isEqualTo(1);
         assertThat(users.findByUsername("other")).isPresent();

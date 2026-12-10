@@ -9,7 +9,7 @@ assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 
 const rental = {
   artworkId: 7, title: 'Testwerk für die Leihe', description: 'Eine Beschreibung des Testwerks.',
-  price: 240, rentPrice: 25, availabilityStatus: 'BOTH',
+  price: 175, rentPrice: 25, availabilityStatus: 'BOTH',
   galleryThumbnailUrl: '/vag-assets/fixture-cart-rental.svg',
   imageDtoList: {thumbnailUrl: '/vag-assets/fixture-cart-rental-auto.svg'}
 };
@@ -22,7 +22,8 @@ const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
   const page = await browser.newPage({locale: 'de-AT', viewport: {width: 1380, height: 900}});
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
-  const rentalChecks = [];
+  const rentalQuotes = [];
+  let continuation = false;
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
   await page.route('**/vag-assets/fixture-cart-*.svg', route => route.fulfill({
@@ -45,12 +46,16 @@ try {
       case `/api/orders/rental-calendar/${rental.artworkId}`:
         await route.fulfill({json: {
           today: '2026-12-10', maxDays: 30, rentable: true,
-          blockedPeriods: [{from: '2026-12-17', through: '2026-12-21'}]
+          blockedPeriods: [{from: '2026-12-17', through: '2026-12-21'}],
+          continuationMondays: continuation ? ['2026-12-14'] : []
         }});
         break;
-      case `/api/orders/rental-availability/${rental.artworkId}`:
-        rentalChecks.push(Object.fromEntries(url.searchParams));
-        await route.fulfill({status: 204});
+      case `/api/orders/rental-quote/${rental.artworkId}`:
+        rentalQuotes.push(Object.fromEntries(url.searchParams));
+        await route.fulfill({json: continuation
+          ? {rentalAmount:25, depositDue:0, paidDeposit:175, total:25, continuation:true}
+          : {rentalAmount:75, depositDue:175, paidDeposit:null, total:250, continuation:false}
+        });
         break;
       default:
         await route.fulfill({json: []});
@@ -77,7 +82,7 @@ try {
     assert.equal(await facts.getByRole('button', {includeHidden: true}).count(), 0);
     await facts.getByText('Werkdetails werden geladen …', {exact: true}).waitFor({state: 'detached'});
     const text = await facts.innerText();
-    assert.match(text, /240,00/);
+    assert.match(text, /175,00/);
     assert.match(text, /25,00/);
     await dialog.getByRole('button', {name: 'Schließen', exact: true}).click();
     return text;
@@ -92,7 +97,7 @@ try {
   await login.getByRole('button', {name: 'Anmelden', exact: true}).click();
   await page.waitForURL('**/#/artworks');
   assert.equal(await checkArtworkDetail(), guestDetail);
-  assert.deepEqual(rentalChecks, []);
+  assert.deepEqual(rentalQuotes, []);
 
   const rent = card(rental.title).getByRole('button', {name: 'Mieten', exact: true});
   const buy = card(purchase.title).getByRole('button', {name: 'Kaufen', exact: true});
@@ -140,7 +145,7 @@ try {
   const date = day => checkout.locator(`[data-date="2026-12-${String(day).padStart(2, '0')}"]`);
   await checkout.getByRole('button', {name: 'Leihe von', exact: true}).click();
   await date(11).waitFor();
-  for (const day of [12, 13, 21]) assert.equal(await date(day).isDisabled(), true);
+  for (const day of [12, 13, 14, 21, 28]) assert.equal(await date(day).isDisabled(), true);
   assert.equal(await date(22).isEnabled(), true);
   await date(11).click();
   await checkout.getByRole('button', {name: 'Leihe bis', exact: true}).click();
@@ -152,15 +157,31 @@ try {
   await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
   await checkout.getByText('Leihe vom 2026-12-11 bis 2026-12-13', {exact: true}).waitFor();
   assert.equal(await checkout.getByText('Abholung am Montag, 14. Dezember bis 17 Uhr', {exact: true}).isVisible(), true);
-  assert.match(await checkout.locator('.checkout-total').innerText(), /195,00/);
-  assert.deepEqual(rentalChecks, [{from: '2026-12-11', through: '2026-12-13'}]);
+  assert.match(await checkout.locator('.checkout-total').innerText(), /370,00/);
+  assert.equal(await checkout.getByText(/^Kaution · .*175,00/).isVisible(), true);
+  assert.equal(await checkout.getByText(/Kaution bereits bezahlt/).count(), 0);
+  assert.equal(await checkout.getByText(/Der Kaufpreis des Bildes dient als Kaution/).isVisible(), true);
+  assert.deepEqual(rentalQuotes, [{from: '2026-12-11', through: '2026-12-13'}]);
   const pay = checkout.getByRole('button', {name: 'Testzahlung ausführen', exact: true});
   assert.equal(await pay.isEnabled(), true);
   assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
   await pay.hover();
   assert.equal(await pay.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 85, 76)');
+
+  continuation = true;
+  await checkout.getByRole('button', {name:'Zeitraum ändern', exact:true}).click();
+  await checkout.getByRole('button', {name:'Leihe von', exact:true}).click();
+  await date(14).click();
+  await checkout.getByRole('button', {name:'Leihe bis', exact:true}).click();
+  await date(14).click();
+  await checkout.getByRole('button', {name:'Zeitraum übernehmen', exact:true}).click();
+  await checkout.getByText(/^Kaution bereits bezahlt · .*175,00/).waitFor();
+  assert.equal(await checkout.getByText(/^Kaution ·/).count(), 0);
+  assert.equal(await checkout.getByText('Das Bild bleibt bei dir.', {exact: true}).isVisible(), true);
+  assert.match(await checkout.locator('.checkout-total').innerText(), /145,00/);
+  assert.deepEqual(rentalQuotes.at(-1), {from:'2026-12-14', through:'2026-12-14'});
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: Werkdetails, Galerie-Vorschaubilder im Warenkorb, Mobilbreite und Mietablauf geprüft.');
+  console.log('Edge: Kaution, Montag-Ausnahme, Anschlussleihe, Mobilbreite und Werkdetails geprüft.');
 } finally {
   await browser.close();
 }

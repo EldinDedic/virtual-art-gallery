@@ -9,6 +9,18 @@ export interface CartLine {
   rentFrom: string | null;
   rentThrough: string | null;
   amount: number;
+  depositAmount?: number | null;
+  depositCharged?: boolean;
+  depositCreditedOn?: string | null;
+  rentalContinuation?: boolean;
+}
+
+export interface RentalQuote {
+  rentalAmount: number;
+  depositDue: number;
+  paidDeposit: number | null;
+  total: number;
+  continuation: boolean;
 }
 
 export interface OrderView {

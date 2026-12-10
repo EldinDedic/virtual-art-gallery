@@ -185,7 +185,7 @@ export class RentalPeriodComponent {
   protected apply(): void {
     const calendar = this.calendar();
     if (!calendar || !this.canApply()) return;
-    this.selected.emit({artworkId: this.artworkId(), from: this.from(), through: this.through(), maxDays: calendar.maxDays});
+    this.selected.emit({artworkId: this.artworkId(), from: this.from(), through: this.through()});
   }
 
   private showSelectedMonth(): void {
@@ -205,6 +205,8 @@ export class RentalPeriodComponent {
     const calendar = this.calendar();
     const days = rentalDays(from, through);
     return !!calendar?.rentable && !this.loading() && from >= calendar.today && days !== null
-      && days <= calendar.maxDays && !calendar.blockedPeriods.some(period => period.from <= through && period.through >= from);
+      && days <= calendar.maxDays
+      && (rentalWeekday(from) !== 1 || calendar.continuationMondays?.includes(from) === true)
+      && !calendar.blockedPeriods.some(period => period.from <= through && period.through >= from);
   }
 }

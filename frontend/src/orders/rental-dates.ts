@@ -5,6 +5,7 @@ export interface RentalCalendarData {
   maxDays: number;
   rentable: boolean;
   blockedPeriods: {from: string; through: string}[];
+  continuationMondays?: string[];
 }
 
 export function addRentalDays(date: string, days: number): string {

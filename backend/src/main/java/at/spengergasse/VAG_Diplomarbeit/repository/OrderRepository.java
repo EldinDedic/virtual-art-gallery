@@ -25,6 +25,9 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     @Query("delete from OrderEntity o where o.customer.id = :customerId")
     void deleteAllForCustomer(long customerId);
 
+    @Query("select o.customer.id from OrderEntity o where o.orderId = :id")
+    Optional<Long> findCustomerIdByOrderId(long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from OrderEntity o where o.orderId = :id")
     Optional<OrderEntity> findLockedById(long id);

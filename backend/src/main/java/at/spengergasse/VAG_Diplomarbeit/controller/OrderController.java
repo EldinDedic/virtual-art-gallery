@@ -4,6 +4,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutResult;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.OrderView;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalCalendar;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalQuote;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.UpdateRequest;
 import at.spengergasse.VAG_Diplomarbeit.service.OrderService;
 import jakarta.validation.Valid;
@@ -40,6 +41,13 @@ public class OrderController {
     public ResponseEntity<RentalCalendar> rentalCalendar(Principal principal, @PathVariable long artworkId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(orders.rentalCalendar(principal.getName(), artworkId));
+    }
+
+    @GetMapping("/api/orders/rental-quote/{artworkId}")
+    public ResponseEntity<RentalQuote> rentalQuote(Principal principal, @PathVariable long artworkId,
+                                                  @RequestParam LocalDate from, @RequestParam LocalDate through) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(orders.rentalQuote(principal.getName(), artworkId, from, through));
     }
 
     @PostMapping("/api/orders/checkout")

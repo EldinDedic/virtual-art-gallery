@@ -41,6 +41,19 @@ import {RentalPeriodComponent} from './rental-period.component';
                   } @else if (line.rentFrom && line.rentThrough) {
                     <p>Leihe vom {{line.rentFrom}} bis {{line.rentThrough}}</p>
                     <p>Abholung am {{(addRentalDays(line.rentThrough, 1) + 'T00:00:00Z') | date:'EEEE, d. MMMM':'UTC'}} bis 17 Uhr</p>
+                    @if (line.rentalQuote; as quote) {
+                      <p>Mietgebühr · {{quote.rentalAmount | currency:'EUR'}}</p>
+                      @if (quote.paidDeposit !== null) {
+                        <p><strong>Kaution bereits bezahlt · {{quote.paidDeposit | currency:'EUR'}}</strong></p>
+                        <p>Die Kaution wird bei der Abholung nach Ende der Anschlussleihe gutgeschrieben.</p>
+                      } @else if (quote.depositDue > 0) {
+                        <p><strong>Kaution · {{quote.depositDue | currency:'EUR'}}</strong></p>
+                        <p>Der Kaufpreis des Bildes dient als Kaution. Die Kaution wird bei der Abholung nach Ende der letzten Leihperiode gutgeschrieben.</p>
+                      }
+                      @if (quote.continuation) {
+                        <p>Das Bild bleibt bei dir.</p>
+                      }
+                    }
                     <button type="button" class="checkout-remove"
                             [disabled]="pending()" (click)="editRental.emit(line.artworkId)">
                       Zeitraum ändern
@@ -152,6 +165,6 @@ export class CheckoutComponent {
   readonly outcome = new FormControl<TestOutcome>('APPROVED', {nonNullable: true});
   readonly total = computed(() => this.lines().reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100);
   readonly missingRentalDates = computed(() => this.lines().some(
-    line => line.type === 'RENTING' && (!line.rentFrom || !line.rentThrough)
+    line => line.type === 'RENTING' && !line.rentalQuote
   ));
 }

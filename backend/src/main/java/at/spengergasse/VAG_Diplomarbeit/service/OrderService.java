@@ -6,6 +6,7 @@ import at.spengergasse.VAG_Diplomarbeit.domain.OrderEntity;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderPosition;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
+import at.spengergasse.VAG_Diplomarbeit.domain.RentalDeposit;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.BlockedPeriod;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutResult;
@@ -13,6 +14,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.Item;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.LineView;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.OrderView;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalCalendar;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalQuote;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.StaffAction;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.TestOutcome;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
@@ -45,6 +47,7 @@ import java.util.Set;
 public class OrderService {
     private static final Set<OrderStatus> RESERVED = Set.of(
             OrderStatus.PAID, OrderStatus.PROCESSION, OrderStatus.SHIPPED, OrderStatus.COMPLETED);
+    private static final Set<OrderStatus> CONTINUABLE = Set.of(OrderStatus.PAID, OrderStatus.PROCESSION, OrderStatus.SHIPPED);
     private static final PageRequest RECENT_ORDERS = PageRequest.of(0, 50);
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Europe/Vienna");
 
@@ -66,14 +69,26 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
+    public RentalQuote rentalQuote(String username, long artworkId, LocalDate from, LocalDate through) {
+        var artwork = findArtwork(artworkId);
+        var period = validateAvailability(artwork, new Item(artworkId, OrderTyp.RENTING, from, through),
+                LocalDate.now(BUSINESS_ZONE), rentalCustomerId(username));
+        return quoteRental(artwork, period);
+    }
+
+    @Transactional(readOnly = true)
     public RentalCalendar rentalCalendar(String username, long artworkId) {
         long customerId = rentalCustomerId(username);
         var artwork = findArtwork(artworkId);
         var today = LocalDate.now(BUSINESS_ZONE);
-        if (!offers(artwork, AvailabilityStatus.RENTING)) return new RentalCalendar(today, maxRentalDays, false, List.of());
+        if (!offers(artwork, AvailabilityStatus.RENTING)) return new RentalCalendar(today, maxRentalDays, false, List.of(), List.of());
         var reservations = reservations(artworkId, today.minusDays(1));
-        if (hasPurchase(reservations)) return new RentalCalendar(today, maxRentalDays, false, List.of());
-        return new RentalCalendar(today, maxRentalDays, true, blockedPeriods(reservations, customerId, true));
+        if (hasPurchase(reservations)) return new RentalCalendar(today, maxRentalDays, false, List.of(), List.of());
+        var mondays = reservations.stream().filter(reservation -> canContinue(reservation, customerId))
+                .map(reservation -> reservation.getRentThrough().plusDays(1))
+                .filter(date -> date.getDayOfWeek() == DayOfWeek.MONDAY)
+                .distinct().sorted().toList();
+        return new RentalCalendar(today, maxRentalDays, true, blockedPeriods(reservations, customerId, true), mondays);
     }
 
     @Transactional
@@ -104,13 +119,11 @@ public class OrderService {
         for (var item : sortedItems) {
             var artwork = artworks.findLockedById(item.artworkId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kunstwerk nicht gefunden."));
-            long days = validateAvailability(artwork, item, today, customer.getId());
-            var unitPrice = item.type() == OrderTyp.BUYING ? artwork.getPrice() : artwork.getRentPrice();
-            if (!Double.isFinite(unitPrice) || unitPrice < 0) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Der Preis dieses Kunstwerks ist ungültig.");
-            }
-            var amount = BigDecimal.valueOf(unitPrice).setScale(2, RoundingMode.HALF_UP)
-                    .multiply(BigDecimal.valueOf(days));
+            var period = validateAvailability(artwork, item, today, customer.getId());
+            var rental = item.type() == OrderTyp.RENTING ? quoteRental(artwork, period) : null;
+            var amount = rental == null ? price(artwork.getPrice()) : rental.total();
+            boolean chargeDeposit = rental != null && rental.depositDue().signum() > 0;
+            var deposit = chargeDeposit ? new RentalDeposit(customer, rental.depositDue()) : period.deposit();
             total = total.add(amount);
             lines.add(OrderPosition.builder()
                     .artwork(artwork)
@@ -119,6 +132,9 @@ public class OrderService {
                     .orderTyp(item.type())
                     .rentStartTime(item.rentFrom())
                     .rentEndTime(item.rentThrough())
+                    .rentalDeposit(deposit)
+                    .depositCharged(chargeDeposit)
+                    .rentalContinuation(period.continuation())
                     .build());
         }
         if (total.compareTo(request.expectedTotal()) != 0) {
@@ -140,7 +156,9 @@ public class OrderService {
         return new CheckoutResult(TestOutcome.APPROVED, view(order));
     }
 
-    private long validateAvailability(Artwork artwork, Item item, LocalDate today, long customerId) {
+    private record RentalPeriod(long days, boolean continuation, RentalDeposit deposit) {}
+
+    private RentalPeriod validateAvailability(Artwork artwork, Item item, LocalDate today, long customerId) {
         boolean buying = item.type() == OrderTyp.BUYING;
         var allowed = buying ? AvailabilityStatus.BUYING : AvailabilityStatus.RENTING;
         if (!offers(artwork, allowed)) {
@@ -164,7 +182,7 @@ public class OrderService {
                     || through.getDayOfWeek() == DayOfWeek.SATURDAY
                     || (from.getDayOfWeek() == DayOfWeek.FRIDAY && through.isBefore(from.plusDays(2)))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Die Leihe beginnt werktags von Montag bis Freitag. Bei einem Start am Freitag endet sie frühestens am Sonntag.");
+                        "Bei einem Start am Freitag endet die Leihe frühestens am Sonntag. Samstag ist als Mietende gesperrt.");
             }
             days = ChronoUnit.DAYS.between(from, through) + 1;
             if (days > maxRentalDays) {
@@ -176,7 +194,35 @@ public class OrderService {
         if (hasPurchase(reservations) || overlaps(blockedPeriods(reservations, customerId, !buying), from, through)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Das Kunstwerk ist in diesem Zeitraum reserviert.");
         }
-        return days;
+        if (buying) return new RentalPeriod(days, false, null);
+
+        var precedingDay = from.minusDays(1);
+        var predecessor = reservations.stream().filter(reservation -> canContinue(reservation, customerId)
+                && reservation.getRentThrough().equals(precedingDay)).findFirst();
+        if (from.getDayOfWeek() == DayOfWeek.MONDAY && predecessor.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Montag ist nur bei einer direkten Anschlussleihe möglich.");
+        }
+        var deposit = predecessor.map(Reservation::getDeposit).filter(held -> held.getCreditedOn() == null).orElse(null);
+        return new RentalPeriod(days, predecessor.isPresent(), deposit);
+    }
+
+    private boolean canContinue(Reservation reservation, long customerId) {
+        return reservation.getOrderType() == OrderTyp.RENTING && reservation.getCustomerId() == customerId
+                && CONTINUABLE.contains(reservation.getOrderStatus());
+    }
+
+    private RentalQuote quoteRental(Artwork artwork, RentalPeriod period) {
+        var rentalAmount = price(artwork.getRentPrice()).multiply(BigDecimal.valueOf(period.days()));
+        var paidDeposit = period.deposit() == null ? null : period.deposit().getAmount();
+        var depositDue = paidDeposit == null ? price(artwork.getPrice()) : BigDecimal.ZERO;
+        return new RentalQuote(rentalAmount, depositDue, paidDeposit, rentalAmount.add(depositDue), period.continuation());
+    }
+
+    private BigDecimal price(double amount) {
+        if (!Double.isFinite(amount) || amount < 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Der Preis dieses Kunstwerks ist ungültig.");
+        }
+        return BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
     }
 
     private Artwork findArtwork(long artworkId) {
@@ -244,6 +290,10 @@ public class OrderService {
 
     @Transactional
     public OrderView updateStatus(long id, StaffAction action) {
+        var customerId = orders.findCustomerIdByOrderId(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bestellung nicht gefunden."));
+        customers.findLockedById(customerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kundenkonto nicht gefunden."));
         var order = orders.findLockedById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bestellung nicht gefunden."));
         var current = order.getOrderStatus();
@@ -258,23 +308,50 @@ public class OrderService {
             return view(order);
         }
 
+        boolean onlyContinuations = !order.getOrderPositionList().isEmpty()
+                && order.getOrderPositionList().stream().allMatch(OrderPosition::isRentalContinuation);
         boolean allowed = switch (action) {
             case ACCEPT -> current == OrderStatus.PAID;
             case REJECT, CANCEL -> current == OrderStatus.PAID || current == OrderStatus.PROCESSION;
-            case SHIP -> current == OrderStatus.PROCESSION;
-            case COMPLETE -> current == OrderStatus.SHIPPED;
+            case SHIP -> current == OrderStatus.PROCESSION && !onlyContinuations;
+            case COMPLETE -> current == OrderStatus.SHIPPED || (current == OrderStatus.PROCESSION && onlyContinuations);
         };
         if (!allowed) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Statuswechsel ist nicht möglich.");
         }
+        var today = LocalDate.now(BUSINESS_ZONE);
+        if (action == StaffAction.COMPLETE && order.getOrderPositionList().stream()
+                .anyMatch(line -> (line.getRentalDeposit() != null || line.isRentalContinuation())
+                        && !today.isAfter(line.getRentEndTime()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Die Abholung kann erst nach dem Mietende abgeschlossen werden.");
+        }
         order.setOrderStatus(target);
+        if (action == StaffAction.COMPLETE || action == StaffAction.CANCEL || action == StaffAction.REJECT) {
+            for (var line : order.getOrderPositionList()) {
+                creditDepositIfFinished(line.getRentalDeposit(), today);
+            }
+        }
         return view(order);
+    }
+
+    private void creditDepositIfFinished(RentalDeposit deposit, LocalDate today) {
+        if (deposit == null || deposit.getCreditedOn() != null) return;
+        var lastRental = positions.findFirstByRentalDepositIdAndOrderEntityOrderStatusInOrderByRentEndTimeDesc(
+                deposit.getId(), RESERVED);
+        if (lastRental.isEmpty() || lastRental.get().getOrderEntity().getOrderStatus() == OrderStatus.COMPLETED) {
+            deposit.credit(today);
+        }
     }
 
     private OrderView view(OrderEntity order) {
         var lines = order.getOrderPositionList().stream()
-                .map(line -> new LineView(line.getArtwork().getId(), line.getArtworkTitle(), line.getOrderTyp(),
-                        line.getRentStartTime(), line.getRentEndTime(), line.getAmount()))
+                .map(line -> {
+                    var deposit = line.getRentalDeposit();
+                    return new LineView(line.getArtwork().getId(), line.getArtworkTitle(), line.getOrderTyp(),
+                            line.getRentStartTime(), line.getRentEndTime(), line.getAmount(),
+                            deposit == null ? null : deposit.getAmount(), line.isDepositCharged(),
+                            deposit == null ? null : deposit.getCreditedOn(), line.isRentalContinuation());
+                })
                 .toList();
         return new OrderView(order.getOrderId(), order.getCustomer().getId(), order.getDateOfOrder(),
                 order.getOrderStatus(), "SIMULATED", order.getTotalAmount(), lines);

@@ -37,6 +37,16 @@ public class OrderPosition {
     @Column(precision = 12, scale = 2)
     private BigDecimal amount;
 
+    @ManyToOne(fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
+    @JoinColumn(name = "rental_deposit_id")
+    private RentalDeposit rentalDeposit;
+
+    @Column(name = "deposit_charged", nullable = false)
+    private boolean depositCharged;
+
+    @Column(name = "rental_continuation", nullable = false)
+    private boolean rentalContinuation;
+
     @ManyToOne
     @JoinColumn (name ="order_id")
     private OrderEntity orderEntity;

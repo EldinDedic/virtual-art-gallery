@@ -14,7 +14,14 @@ import {OrderView, StaffAction} from './order.model';
         @if (staff()) { <p>Kundennummer {{order.customerId}}</p> }
         <ul>
           @for (line of order.items; track line.artworkId) {
-            <li>{{line.title}} · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}</li>
+            <li>
+              {{line.title}} · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}
+              @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
+              @if (line.depositCharged && line.depositAmount != null) {
+                <span> · Kaution {{line.depositAmount | currency:'EUR'}}</span>
+                @if (line.depositCreditedOn) { <span> · Kaution gutgeschrieben</span> }
+              }
+            </li>
           }
         </ul>
         <strong>{{order.total | currency:'EUR'}}</strong>
@@ -27,11 +34,13 @@ import {OrderView, StaffAction} from './order.model';
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'REJECT'})">Ablehnen</button>
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'CANCEL'})">Stornieren</button>
             }
-            @if (order.status === 'PROCESSION') {
+            @if (order.status === 'PROCESSION' && !onlyContinuations(order)) {
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'SHIP'})">Versendet</button>
             }
-            @if (order.status === 'SHIPPED') {
-              <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'COMPLETE'})">Abschließen</button>
+            @if (order.status === 'SHIPPED' || (order.status === 'PROCESSION' && onlyContinuations(order))) {
+              <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'COMPLETE'})">
+                {{hasRentalPickup(order) ? 'Abholung abschließen' : 'Abschließen'}}
+              </button>
             }
           </div>
         }
@@ -45,6 +54,14 @@ export class OrderHistoryComponent {
   readonly pending = input(false);
   readonly staff = input(false);
   readonly update = output<{id: number; action: StaffAction}>();
+
+  protected onlyContinuations(order: OrderView): boolean {
+    return order.items.length > 0 && order.items.every(line => line.rentalContinuation);
+  }
+
+  protected hasRentalPickup(order: OrderView): boolean {
+    return order.items.some(line => line.rentalContinuation || line.depositAmount != null);
+  }
 
   private readonly labels: Record<string, string> = {
     PAID: 'Testzahlung genehmigt',

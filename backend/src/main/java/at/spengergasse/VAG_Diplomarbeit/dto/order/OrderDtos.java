@@ -37,7 +37,11 @@ public final class OrderDtos {
 
     public record BlockedPeriod(LocalDate from, LocalDate through) {}
 
-    public record RentalCalendar(LocalDate today, int maxDays, boolean rentable, List<BlockedPeriod> blockedPeriods) {}
+    public record RentalCalendar(LocalDate today, int maxDays, boolean rentable,
+                                 List<BlockedPeriod> blockedPeriods, List<LocalDate> continuationMondays) {}
+
+    public record RentalQuote(BigDecimal rentalAmount, BigDecimal depositDue, BigDecimal paidDeposit,
+                              BigDecimal total, boolean continuation) {}
 
     public record LineView(
             long artworkId,
@@ -45,7 +49,11 @@ public final class OrderDtos {
             OrderTyp type,
             LocalDate rentFrom,
             LocalDate rentThrough,
-            BigDecimal amount) {}
+            BigDecimal amount,
+            BigDecimal depositAmount,
+            boolean depositCharged,
+            LocalDate depositCreditedOn,
+            boolean rentalContinuation) {}
 
     public record OrderView(
             long id,
