@@ -191,22 +191,25 @@ try {
     + 'wird die Kaution per Sofortüberweisung zurückgezahlt.';
   assert.equal(await rentalLine.getByText(/250,00/).count(), 0);
   assert.equal(await purchaseLine.getByText(/120,00/).isVisible(), true);
+  assert.equal(await purchaseLine.getByText(/Mietgebühr pro Tag/).count(), 0);
   for (const width of [1380, 800, 320]) {
     await page.setViewportSize({width, height: 900});
-    const [edit, remove, fee, note, deposit] = await Promise.all([
+    const [edit, remove, fee, dailyRate, note, deposit] = await Promise.all([
       rentalEdit,
       rentalLine.getByRole('button', {name: 'Entfernen', exact: true}),
       rentalLine.getByText(/^Mietgebühr · .*75,00/),
+      rentalLine.getByText(/^Mietgebühr pro Tag · .*25,00/),
       rentalLine.getByText('Der Kaufpreis des Bildes dient als Kaution. ' + depositRefund, {exact: true}),
       rentalLine.getByText(/^Kaution · .*175,00/)
     ].map(locator => locator.boundingBox()));
-    assert.ok(edit && remove && fee && note && deposit);
-    assert.ok(note.y >= fee.y + fee.height && deposit.y >= note.y + note.height);
+    assert.ok(edit && remove && fee && dailyRate && note && deposit);
+    assert.ok(dailyRate.y >= fee.y + fee.height);
+    assert.ok(note.y >= dailyRate.y + dailyRate.height && deposit.y >= note.y + note.height);
     assert.ok(Math.abs((fee.x + fee.width) - (deposit.x + deposit.width)) <= 1);
     assert.equal(await summary.evaluate(element => element.scrollWidth <= element.clientWidth), true);
     if (width === 1380) {
       assert.ok(edit.x + edit.width <= remove.x && Math.abs(edit.y - remove.y) <= 1);
-      assert.ok(remove.x + remove.width <= fee.x && Math.abs((remove.y + remove.height) - (fee.y + fee.height)) <= 1);
+      assert.ok(remove.x + remove.width <= fee.x && Math.abs((remove.y + remove.height) - (dailyRate.y + dailyRate.height)) <= 1);
       assert.ok(Math.abs(edit.x - note.x) <= 1);
     } else if (width === 320) {
       assert.ok(fee.y >= remove.y + remove.height);
@@ -228,6 +231,7 @@ try {
   await date(14).click();
   await checkout.getByRole('button', {name:'Zeitraum übernehmen', exact:true}).click();
   await checkout.getByText(/^Kaution bereits bezahlt · .*175,00/).waitFor();
+  assert.equal(await rentalLine.getByText(/^Mietgebühr pro Tag · .*25,00/).isVisible(), true);
   assert.equal(await rentalLine.getByText(depositRefund, {exact: true}).isVisible(), true);
   assert.equal(await checkout.getByText(/^Kaution ·/).count(), 0);
   assert.equal(await checkout.getByText('Das Bild bleibt bei dir.', {exact: true}).isVisible(), true);

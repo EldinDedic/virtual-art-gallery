@@ -4,6 +4,7 @@ import {FormControl, ReactiveFormsModule} from '@angular/forms';
 import {useGalleryImageFallback} from '../gallery/gallery-image-source';
 import {CartItem, CartRentalPeriod} from './cart';
 import {CheckoutResult, TestOutcome} from './order.model';
+import {rentalDays} from './rental-dates';
 import {RentalPeriodComponent} from './rental-period.component';
 
 @Component({
@@ -62,7 +63,13 @@ import {RentalPeriodComponent} from './rental-period.component';
                       </button>
                     </div>
                     @if (quote) {
-                      <p class="checkout-line-amount">Mietgebühr · {{quote.rentalAmount | currency:'EUR'}}</p>
+                      @let days = line.rentFrom && line.rentThrough ? rentalDays(line.rentFrom, line.rentThrough) : null;
+                      <div class="checkout-line-amount">
+                        <p>Mietgebühr · {{quote.rentalAmount | currency:'EUR'}}</p>
+                        @if (days !== null) {
+                          <p class="checkout-daily-rate">Mietgebühr pro Tag · {{(quote.rentalAmount / days) | currency:'EUR'}}</p>
+                        }
+                      </div>
                     } @else if (line.type === 'BUYING') {
                       <p class="checkout-line-amount">{{line.amount | currency:'EUR'}}</p>
                     }
@@ -155,6 +162,8 @@ import {RentalPeriodComponent} from './rental-period.component';
       text-align: end;
       overflow-wrap: anywhere;
     }
+    .checkout-line-amount > p { margin: 0; }
+    .checkout-daily-rate { font-size: .875em; }
     .checkout-total { display: flex; justify-content: space-between; margin-bottom: 0; }
     select { display: block; width: 100%; max-width: none; margin-top: .35rem; }
     .checkout-actions { display: grid; gap: .5rem; margin-top: 1rem; }
@@ -182,6 +191,7 @@ export class CheckoutComponent {
   readonly submit = output<TestOutcome>();
   readonly history = output<void>();
   protected readonly useImageFallback = useGalleryImageFallback;
+  protected readonly rentalDays = rentalDays;
 
   readonly outcome = new FormControl<TestOutcome>('APPROVED', {nonNullable: true});
   readonly total = computed(() => this.lines().reduce((cents, line) => cents + Math.round(line.amount * 100), 0) / 100);
