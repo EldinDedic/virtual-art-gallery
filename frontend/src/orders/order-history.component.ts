@@ -27,22 +27,22 @@ import {inclusiveRentalDays} from './rental-dates';
                   @if (days !== null) {
                     <div class="rental-price-row rental-daily-price">
                       <dt>Mietgebühr pro Tag:</dt>
-                      <dd><span>€</span><span>{{(rentalFee / days) | number:'1.2-2'}}</span></dd>
+                      <dd><span class="rental-amount">{{(rentalFee / days) | number:'1.2-2'}}</span><span>EUR</span></dd>
                     </div>
                   }
                   <div class="rental-price-row">
                     <dt>{{days === null ? 'Mietgebühr' : days === 1 ? 'Mietgebühr für 1 Tag' : 'Mietgebühr für ' + days + ' Tage'}}:</dt>
-                    <dd><span>€</span><span>{{rentalFee | number:'1.2-2'}}</span></dd>
+                    <dd><span class="rental-amount">{{rentalFee | number:'1.2-2'}}</span><span>EUR</span></dd>
                   </div>
                   @if (line.depositCharged && line.depositAmount != null) {
                     <div class="rental-price-row">
                       <dt>Kaution:</dt>
-                      <dd><span>€</span><span>{{chargedDeposit | number:'1.2-2'}}</span></dd>
+                      <dd><span class="rental-amount">{{chargedDeposit | number:'1.2-2'}}</span><span>EUR</span></dd>
                     </div>
                   }
                   <div class="rental-price-row rental-total">
                     <dt>Leihe gesamt:</dt>
-                    <dd><span>€</span><span>{{line.amount | number:'1.2-2'}}</span></dd>
+                    <dd><span class="rental-amount">{{line.amount | number:'1.2-2'}}</span><span>EUR</span></dd>
                   </div>
                 </dl>
                 @if (line.rentalContinuation && line.depositAmount != null && !line.depositCharged) {
@@ -70,7 +70,7 @@ import {inclusiveRentalDays} from './rental-dates';
                     <p>Die Abholung findet nach der letzten Anschlussleihe statt.</p>
                   }
                   @if (line.deliveryOn || line.pickupOn) {
-                    <p>Zu den genannten Terminen muss jemand am Lieferort anwesend sein.</p>
+                    <p class="rental-presence-note">Zu den genannten Terminen muss jemand am Lieferort anwesend sein.</p>
                   }
                 </div>
               }
@@ -128,13 +128,12 @@ import {inclusiveRentalDays} from './rental-dates';
 
     .rental-prices {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 1.25rem minmax(3.2rem, max-content);
-      column-gap: .4rem;
-      row-gap: .15rem;
-      inline-size: 15rem;
+      grid-template-columns: minmax(0, 1fr) minmax(3.2rem, max-content) max-content;
+      column-gap: .5rem;
+      inline-size: 15.5rem;
       max-inline-size: calc(100% + .5rem);
-      margin: .75rem 0 1.35rem -.5rem;
-      padding-inline: .5rem 1.25rem;
+      margin: .65rem 0 1.95rem -.5rem;
+      padding-inline-start: .5rem;
       font-size: .8rem;
       line-height: 1.2;
       font-variant-numeric: tabular-nums;
@@ -145,20 +144,21 @@ import {inclusiveRentalDays} from './rental-dates';
       align-items: baseline;
     }
     .rental-price-row { grid-column: 1 / -1; }
-    .rental-price-row dd { grid-column: 2 / -1; margin: 0; text-align: end; }
-    .rental-price-row dd span:first-child { text-align: center; }
-    .rental-daily-price { margin-block-end: .3rem; }
-    .rental-total { position: relative; margin-block-start: .25rem; padding-block-start: .3rem; }
+    .rental-price-row dd { grid-column: 2 / -1; margin: 0; }
+    .rental-amount { text-align: end; }
+    .rental-daily-price { margin-block-end: .9rem; }
+    .rental-total { position: relative; margin-block-start: .3rem; padding-block-start: .3rem; }
     .rental-total::before {
       content: '';
       position: absolute;
-      inset: 0 -1.25rem auto -.5rem;
+      inset: 0 .9rem auto -.5rem;
       border-block-start: 1px solid currentColor;
     }
     .rental-total dt { font-size: 1.16em; }
-    .rental-total dd { font-weight: 700; }
+    .rental-total .rental-amount { font-weight: 700; }
     .rental-with-prices .rental-deposit-note { margin-block: 0 .75rem; }
     .rental-with-prices .rental-appointments p { margin-block: .18rem; }
+    .rental-with-prices .rental-appointments .rental-presence-note { margin-block-start: 1rem; }
     .continue-rental { margin-block-start: 1.35rem; }
   `
 })

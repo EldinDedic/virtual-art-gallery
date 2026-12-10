@@ -15,8 +15,8 @@ const line = {
 const order = {id: 42, customerId: 22, date: '2026-12-09', status: 'SHIPPED', paymentStatus: 'SIMULATED', total: 150, items: [line]};
 const singleDay = {...line, artworkId: 8, title: 'Ein Miettag', amount: 200, depositAmount: 175,
   rentFrom: '2026-12-15', rentThrough: '2026-12-15', deliveryOn: '2026-12-14', pickupOn: '2026-12-16', continuationAvailable: true};
-const multipleDays = {...singleDay, artworkId: 9, title: 'Drei Miettage', amount: 250,
-  rentFrom: '2026-12-11', rentThrough: '2026-12-13', pickupOn: '2026-12-14'};
+const multipleDays = {...singleDay, artworkId: 9, title: 'Zwei Miettage', amount: 225,
+  rentThrough: '2026-12-16', pickupOn: '2026-12-17'};
 const continuation = {...singleDay, artworkId: 10, title: 'Testwerk in Anschlussleihe', amount: 25,
   deliveryOn: null, rentalContinuation: true, depositCharged: false, continuationAvailable: false};
 const legacyRental = {...multipleDays, artworkId: 11, title: 'Ältere Mietbestellung', amount: 50,
@@ -76,29 +76,30 @@ try {
   const priceRows = id => card(id).locator('.rental-price-row').evaluateAll(rows => rows.map(row =>
     Array.from(row.querySelectorAll('dt, dd span'), cell => cell.textContent.trim())));
   assert.deepEqual(await priceRows(43), [
-    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 1 Tag:', '€', '25,00'],
-    ['Kaution:', '€', '175,00'], ['Leihe gesamt:', '€', '200,00']
+    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 1 Tag:', '25,00', 'EUR'],
+    ['Kaution:', '175,00', 'EUR'], ['Leihe gesamt:', '200,00', 'EUR']
   ]);
   assert.deepEqual(await priceRows(44), [
-    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 3 Tage:', '€', '75,00'],
-    ['Kaution:', '€', '175,00'], ['Leihe gesamt:', '€', '250,00']
+    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 2 Tage:', '50,00', 'EUR'],
+    ['Kaution:', '175,00', 'EUR'], ['Leihe gesamt:', '225,00', 'EUR']
   ]);
   assert.deepEqual(await priceRows(45), [
-    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 1 Tag:', '€', '25,00'], ['Leihe gesamt:', '€', '25,00']
+    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 1 Tag:', '25,00', 'EUR'], ['Leihe gesamt:', '25,00', 'EUR']
   ]);
   assert.match(await card(45).locator('.rental-deposit-note').innerText(), /175,00.*bereits bezahlt/);
   assert.deepEqual(await priceRows(46), [
-    ['Mietgebühr pro Tag:', '€', '25,00'], ['Mietgebühr für 2 Tage:', '€', '50,00'], ['Leihe gesamt:', '€', '50,00']
+    ['Mietgebühr pro Tag:', '25,00', 'EUR'], ['Mietgebühr für 2 Tage:', '50,00', 'EUR'], ['Leihe gesamt:', '50,00', 'EUR']
   ]);
   assert.equal((await priceRows(47)).length, 0);
   assert.match(await card(47).innerText(), /Gekauftes Testwerk · Kauf/);
 
   for (const width of [1380, 800, 320]) {
     await history.setViewportSize({width, height: 900});
-    const layout = await card(43).evaluate(item => {
+    const layout = await card(44).evaluate(item => {
       const bounds = selector => item.querySelector(selector).getBoundingClientRect();
-      const rows = [...item.querySelectorAll('.rental-price-row')].map(row => {
-        const [currency, number] = row.querySelectorAll('dd span');
+      const priceRows = [...item.querySelectorAll('.rental-price-row')];
+      const rows = priceRows.map(row => {
+        const [number, currency] = row.querySelectorAll('dd span');
         const comma = number.textContent.indexOf(',');
         const range = document.createRange();
         range.setStart(number.firstChild, comma);
@@ -107,23 +108,36 @@ try {
         const labelText = document.createRange();
         labelText.selectNodeContents(label);
         return {label: label.getBoundingClientRect().left, labelLines: labelText.getClientRects().length,
-          currency: currency.getBoundingClientRect().left, comma: range.getBoundingClientRect().left};
+          currency: currency.getBoundingClientRect().left, comma: range.getBoundingClientRect().left,
+          amountRight: number.getBoundingClientRect().right, currencyRight: currency.getBoundingClientRect().right,
+          amountWeight: getComputedStyle(number).fontWeight, currencyWeight: getComputedStyle(currency).fontWeight};
       });
+      const totalRule = getComputedStyle(item.querySelector('.rental-total'), '::before');
       return {rows, priceRight: bounds('.rental-prices').right, itemRight: item.getBoundingClientRect().right,
+        dailyPriceGap: priceRows[1].getBoundingClientRect().top - priceRows[0].getBoundingClientRect().bottom,
         priceBottom: bounds('.rental-prices').bottom, appointmentsTop: bounds('.rental-appointments').top,
+        appointmentsGap: bounds('.rental-appointments p:nth-child(2)').top - bounds('.rental-appointments p:first-child').bottom,
+        presenceGap: bounds('.rental-presence-note').top - bounds('.rental-appointments p:nth-child(2)').bottom,
         appointmentsBottom: bounds('.rental-appointments').bottom, buttonTop: bounds('.continue-rental').top,
-        totalRule: getComputedStyle(item.querySelector('.rental-total'), '::before').borderTopWidth};
+        totalRuleRight: bounds('.rental-total').right - parseFloat(totalRule.right), totalRuleWidth: totalRule.borderTopWidth};
     });
     for (const row of layout.rows) {
       for (const column of ['label', 'currency', 'comma']) {
         assert.ok(Math.abs(row[column] - layout.rows[0][column]) < 0.6, `Spalte ${column} bei ${width} px: ${JSON.stringify(layout.rows)}`);
       }
+      assert.ok(row.amountRight < row.currency);
+      assert.equal(row.currencyWeight, '400');
       if (width >= 800) assert.equal(row.labelLines, 1);
     }
+    assert.equal(layout.rows.at(-1).amountWeight, '700');
     assert.ok(layout.priceRight <= layout.itemRight);
-    assert.ok(layout.appointmentsTop - layout.priceBottom >= 18);
+    assert.ok(layout.dailyPriceGap >= 12);
+    assert.ok(layout.appointmentsTop - layout.priceBottom >= 25);
+    assert.ok(layout.appointmentsGap <= 5);
+    assert.ok(layout.presenceGap >= 14);
     assert.ok(layout.buttonTop - layout.appointmentsBottom >= 18);
-    assert.equal(layout.totalRule, '1px');
+    assert.equal(layout.totalRuleWidth, '1px');
+    assert.ok(layout.totalRuleRight > layout.rows.at(-1).amountRight && layout.totalRuleRight < layout.rows.at(-1).currencyRight);
   }
   await history.goto(new URL('/#/terms', app).href);
   await history.getByRole('heading', {name: 'Lieferung und Abholung bei Leihen'}).waitFor();
