@@ -106,6 +106,15 @@ try {
 
   for (const width of [1380, 800, 320]) {
     await history.setViewportSize({width, height: 900});
+    const titleStyle = await card(54).locator('.rental-title').evaluate(title => {
+      const style = getComputedStyle(title);
+      const parentStyle = getComputedStyle(title.parentElement);
+      return {weight: style.fontWeight, size: style.fontSize, family: style.fontFamily,
+        parentSize: parentStyle.fontSize, parentFamily: parentStyle.fontFamily};
+    });
+    assert.equal(titleStyle.weight, '700');
+    assert.equal(titleStyle.size, titleStyle.parentSize);
+    assert.equal(titleStyle.family, titleStyle.parentFamily);
     const layout = await card(54).evaluate(item => {
       const bounds = selector => item.querySelector(selector).getBoundingClientRect();
       const priceRows = [...item.querySelectorAll('.rental-price-row')];

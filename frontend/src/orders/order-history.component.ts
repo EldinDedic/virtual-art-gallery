@@ -129,6 +129,7 @@ import {inclusiveRentalDays} from './rental-dates';
     .order:has(.rental-with-prices) > .order-summary { margin-block: 0; }
     .order:has(.rental-with-prices) > ul { margin-block-start: 1.55rem; }
     li { margin-block: .65rem; }
+    .rental-title { font-weight: 700; }
     .rental-appointments p { margin-block: .25rem; }
 
     .rental-prices {
