@@ -1,4 +1,4 @@
-import {Component, DestroyRef, inject, LOCALE_ID, provideZoneChangeDetection} from '@angular/core';
+import {afterNextRender, Component, DestroyRef, inject, Injector, LOCALE_ID, provideZoneChangeDetection} from '@angular/core';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {HttpClient, provideHttpClient, withInterceptors, HttpInterceptorFn} from '@angular/common/http';
 import {CommonModule, Location, registerLocaleData} from '@angular/common';
@@ -78,6 +78,10 @@ interface GalleryArtist {
   artistId: number;
   fullName: string;
   imageEntity?: GalleryImage | null;
+}
+interface ArtistOverviewPosition {
+  artistId: number;
+  viewportTop?: number;
 }
 interface AccountRow {
   id: number;
@@ -359,7 +363,8 @@ template:`
 <section class="grid" [class.artist-grid]="page === 'artists'">
   @for (item of filtered; track item.artworkId ?? item.artistId) {
     @let isArtwork = item.artworkId != null;
-    <article [class.artwork-card]="isArtwork">
+    <article [class.artwork-card]="isArtwork" [attr.data-artist-id]="isArtwork ? null : item.artistId"
+             [attr.tabindex]="isArtwork ? null : -1">
       <ng-template #managementActions>
         <div class="actions gallery-card-actions">
           <button type="button" (click)="edit(item)">Bearbeiten</button>
@@ -464,6 +469,10 @@ template:`
       }
     } @else {
       <button class="book-toolbar-action" type="button" (click)="artistWorks(selected); closeDetails()">Kunstwerke ansehen</button>
+      @if (!staff) {
+        <button class="book-toolbar-action artist-overview-action" type="button"
+                (click)="returnToArtistOverview(selected.artistId)">Zurück zur Künstlerübersicht</button>
+      }
     }
   </div>
   @if (selected.artworkId != null) {
@@ -518,6 +527,7 @@ class App {
  artworkImageChanges: ArtworkImageChanges = {files: [], removedImageIds: [], galleryThumbnail: null};
  readonly artistProfileFields = artistFields;
  galleryArtist: GalleryArtist | null = null;
+ private artistOverviewPosition: ArtistOverviewPosition | null = null;
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;
  private artistProfileRequest?: import('rxjs').Subscription;
@@ -1036,11 +1046,13 @@ class App {
  private readonly route = inject(ActivatedRoute);
  private readonly location = inject(Location);
  private readonly destroyRef = inject(DestroyRef);
+ private readonly injector = inject(Injector);
  private currentPage = '';
  private applyingRoute = false;
  get page(): string { return this.currentPage; }
  set page(value: string) {
    if (value === this.currentPage) return;
+   if (this.currentPage === 'artworks') this.artistOverviewPosition = null;
    if (this.currentPage === 'profile') {
      this.accountProfileRequest?.unsubscribe();
      this.customerProfileData = null;
@@ -1206,15 +1218,16 @@ class App {
    this.maxPrice = null;
  }
 
- load(page:string): void {
+ load(page: string, artistPosition?: ArtistOverviewPosition): void {
    this.galleryArtist = null;
+   this.artistOverviewPosition = null;
    this.page = page;
    this.kind = page === 'favorites' ? 'artworks' : page;
    this.clearGalleryFilters();
-   this.fetch('/api/public/' + this.kind);
+   this.fetch('/api/public/' + this.kind, artistPosition);
  }
 
- fetch(url:string): void {
+ fetch(url: string, artistPosition?: ArtistOverviewPosition): void {
    this.listRequest?.unsubscribe();
    this.error = '';
    this.items = [];
@@ -1226,6 +1239,7 @@ class App {
        if (this.artworkList) this.artworkRatings.loadCatalog(items, ratingRevision);
        this.items = items;
        this.busy = false;
+       if (artistPosition) this.restoreArtistOverviewPosition(artistPosition);
      },
      error: () => { this.busy = false; this.error = 'Die Daten konnten nicht geladen werden.'; },
    });
@@ -1251,11 +1265,53 @@ class App {
  }
 
  artistWorks(artist: GalleryArtist): void {
+   if (this.page === 'artists') {
+     this.artistOverviewPosition = {
+       artistId: artist.artistId,
+       viewportTop: this.artistCard(artist.artistId)?.getBoundingClientRect().top
+     };
+   } else if (this.artistOverviewPosition?.artistId !== artist.artistId) {
+     this.artistOverviewPosition = null;
+   }
    this.galleryArtist = artist;
    this.page = 'artworks';
    this.kind = 'artworks';
    this.clearGalleryFilters();
    this.fetch('/api/public/artworks?artistId=' + artist.artistId);
+ }
+
+ returnToArtistOverview(artistId: number): void {
+   const alreadyInOverview = this.page === 'artists';
+   const position: ArtistOverviewPosition = alreadyInOverview
+     ? {artistId, viewportTop: this.artistCard(artistId)?.getBoundingClientRect().top}
+     : this.artistOverviewPosition?.artistId === artistId ? this.artistOverviewPosition : {artistId};
+   this.closeDetails();
+   if (alreadyInOverview) this.restoreArtistOverviewPosition(position);
+   else this.load('artists', position);
+ }
+
+ private artistCard(artistId: number): HTMLElement | null {
+   return document.querySelector<HTMLElement>(`.artist-grid > article[data-artist-id="${artistId}"]`);
+ }
+
+ private restoreArtistOverviewPosition(position: ArtistOverviewPosition): void {
+   const catalog = this.items;
+   afterNextRender(() => {
+     if (this.page !== 'artists' || this.selected || this.items !== catalog) return;
+     const card = this.artistCard(position.artistId);
+     if (!card) {
+       window.scrollTo({top: 0, behavior: 'auto'});
+       return;
+     }
+     const bounds = card.getBoundingClientRect();
+     const savedTop = position.viewportTop;
+     const navigationHeight = document.querySelector<HTMLElement>('header.reveal-navigation')?.offsetHeight ?? 0;
+     const defaultTop = Math.min(navigationHeight + 12, window.innerHeight / 3);
+     const viewportTop = savedTop !== undefined && savedTop < window.innerHeight - 32 && savedTop + bounds.height > 32
+       ? savedTop : defaultTop;
+     window.scrollTo({top: window.scrollY + bounds.top - viewportTop, behavior: 'auto'});
+     card.focus({preventScroll: true});
+   }, {injector: this.injector});
  }
 
  protected readonly picture = galleryImageSource;
