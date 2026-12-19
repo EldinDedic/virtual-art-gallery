@@ -74,12 +74,15 @@ async function expectHomeImage(page) {
       source: element.currentSrc, intrinsicRatio: element.naturalWidth / element.naturalHeight,
       opacity: Number(getComputedStyle(element).opacity), filter: getComputedStyle(element).filter,
       objectFit: getComputedStyle(element).objectFit, background: getComputedStyle(main).backgroundImage,
-      panelBackground: getComputedStyle(panel).backgroundColor};
+      panelBackground: getComputedStyle(panel).backgroundColor,
+      surroundingFilters: [main, panel, document.querySelector('header'), document.querySelector('footer')]
+        .map(node => getComputedStyle(node).filter)};
   });
   assert.ok(Math.abs(layout.intrinsicRatio - 16 / 9) < .02);
   assert.equal(layout.objectFit, 'cover');
   assert.ok(layout.opacity > .7 && layout.opacity < 1);
-  assert.match(layout.filter, /sepia/);
+  assert.match(layout.filter, /sepia\(0\.42\)/);
+  assert.deepEqual(layout.surroundingFilters, ['none', 'none', 'none', 'none']);
   assert.match(layout.background, /linear-gradient/);
   assert.match(layout.panelBackground, /rgba\(/);
   for (const edge of ['top', 'bottom', 'left', 'right']) {

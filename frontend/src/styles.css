@@ -249,7 +249,7 @@ footer > a { margin-inline-start: .75rem; }
   object-fit: cover;
   object-position: center 45%;
   opacity: .8;
-  filter: sepia(.12) saturate(.88) brightness(1.035);
+  filter: sepia(.42) saturate(.88) brightness(1.035);
 }
 .login-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .entry-actions a, .entry-actions button {
