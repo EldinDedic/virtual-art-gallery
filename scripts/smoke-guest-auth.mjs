@@ -77,6 +77,9 @@ async function showRegistration(page) {
 
 try {
   const empty = await openHome([]);
+  await empty.page.getByRole('link', {name: 'Anmelden/Registrieren', exact: true}).waitFor();
+  assert.deepEqual(await empty.page.locator('main .entry-actions a').allTextContents(),
+    ['Zur Galerie', 'Künstler entdecken', 'Anmelden/Registrieren']);
   await empty.page.getByRole('link', {name: 'Anmelden/Registrieren', exact: true}).click();
   await expectLogin(empty.page);
   await showRegistration(empty.page);
@@ -152,6 +155,9 @@ try {
   await page.locator('.checkout-artwork-image[src="/assets/vag/default_artwork.png"]').evaluate(image => image.decode());
   assert.equal(await page.evaluate(() => localStorage.getItem('vag-guest-cart')), null);
   await page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Home', exact: true}).click();
+  await page.getByRole('heading', {name: 'Virtual Art Gallery', exact: true}).waitFor();
+  assert.deepEqual(await page.locator('main .entry-actions a').allTextContents(),
+    ['Zur Galerie', 'Künstler entdecken']);
   await page.getByRole('link', {name: 'Warenkorb (1)', exact: true}).click();
   await page.waitForURL('**/#/checkout');
   await page.getByText(artwork.title, {exact: true}).waitFor();

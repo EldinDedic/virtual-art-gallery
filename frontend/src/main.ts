@@ -111,7 +111,6 @@ template:`
     <a routerLink="/artists">Künstler entdecken</a>
     @if (!user) {
       <a routerLink="/login">Anmelden/Registrieren</a>
-      <a routerLink="/register">Registrieren</a>
     }
   </div>
 } @else if (page === 'dashboard') {
