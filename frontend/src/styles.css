@@ -196,6 +196,8 @@ button.delete-button {
 .privacy-confirmation input { display: inline; width: auto; margin: 0 .35rem 0 0; }
 .account-edit-field-missing { border-color: #c62828; }
 .account-edit-required-message { color: #b71c1c; margin: 12px 0 0; }
+.profile-loading { text-align: center; }
+.customer-profile-editor > button + button { margin-inline-start: .5rem; }
 footer { background: var(--navigation-background); color: #171717; }
 footer > a { margin-inline-start: .75rem; }
 .footer-newsletter { margin: .75rem 0 0; }

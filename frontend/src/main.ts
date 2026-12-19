@@ -15,6 +15,7 @@ import {mainNavigationPages, MainNavigationComponent, type NavigationRole} from 
 import {RevealNavigationDirective} from './navigation/reveal-navigation.directive';
 import {AdminCustomerFormComponent, type AdminCustomerCreation} from './accounts/admin-customer-form.component';
 import {CustomerRegistrationFormComponent, type CustomerRegistration} from './accounts/customer-registration-form.component';
+import {CustomerProfileOverviewComponent, type AccountProfile} from './accounts/customer-profile-overview.component';
 import {ArtworkRatingComponent} from './gallery/artwork-rating.component';
 import {ArtworkRatingsService} from './gallery/artwork-ratings.service';
 import {ArtworkFavoriteComponent} from './gallery/artwork-favorite.component';
@@ -86,7 +87,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CustomerProfileOverviewComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
  <ng-template #statisticsStatus>
@@ -103,8 +104,8 @@ template:`
   <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount" [username]="user?.username ?? null"
                        (refreshGallery)="load('artworks')" (signOut)="logout($event)" />
 </header>
-<main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? 'Mein Profil' : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
-<p class="registration-number" *ngIf="page==='profile'">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
+<main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (customerProfileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
+<p class="registration-number" *ngIf="page==='profile' && user && !ownCustomerProfile">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
 @if (page === 'home') {
   <div class="entry-actions">
     <a routerLink="/artworks">Zur Galerie</a>
@@ -152,8 +153,20 @@ template:`
 @else if (page === 'account-create' && newRole === 'CUSTOMER') {
   <vag-admin-customer-form [saving]="customerCreationPending" (saved)="saveCustomerAccount($event)" (cancelled)="load(kind)" />
 }
+@else if (page === 'profile' && (!user || (ownCustomerProfile && !customerProfileEditing))) {
+  @if (customerProfileData; as profile) {
+    <vag-customer-profile-overview [profile]="profile" [saving]="profileSaving"
+      (editRequested)="startCustomerProfileEdit()" (passwordRequested)="openPassword()" />
+  } @else if (error) {
+    @if (user) {
+      <div class="entry-actions"><button type="button" (click)="openProfile()">Erneut laden</button></div>
+    }
+  } @else {
+    <p class="profile-loading" role="status">Profil wird geladen …</p>
+  }
+}
 @else if(page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){
-<form #editor="ngForm" (ngSubmit)="save()">
+<form #editor="ngForm" [class.customer-profile-editor]="ownCustomerProfile" (ngSubmit)="save()">
   @for (field of fields; track field.key) {
     @let missing = editingAccount && editor.submitted && accountFieldIsMissing(field.key);
     <label>{{field.label}}
@@ -181,6 +194,7 @@ template:`
           [type]="field.type === 'currency' ? 'text' : field.type || 'text'"
           [attr.inputmode]="field.type === 'currency' ? 'decimal' : null"
           [required]="editingAccount || !!field.required" [attr.maxlength]="field.maxLength ?? null"
+          [disabled]="ownCustomerProfile && profileSaving"
           [class.account-edit-field-missing]="missing"
           [attr.aria-invalid]="missing ? 'true' : null"
           [attr.aria-describedby]="missing ? 'account-edit-required-message' : null">
@@ -202,12 +216,12 @@ template:`
     <label>Bild<input type="file" accept="image/png,image/jpeg" (change)="selectFile($event)"></label>
   }
 }
-@if(page==='profile'&&!accountId){<button type="button" (click)="openPassword()">Passwort ändern</button>}@if(page==='newsletter'){
+@if(page==='profile'&&!accountId&&!ownCustomerProfile){<button type="button" (click)="openPassword()">Passwort ändern</button>}@if(page==='newsletter'){
    <button type="button" (click)="newsletterPreview=!newsletterPreview">{{newsletterPreview?'Vorschau schließen':'Vorschau anzeigen'}}</button>
    @if(newsletterPreview){<section class="newsletter-preview" aria-label="Newsletter-Vorschau"><h2>{{draft.titel}}</h2><p>{{draft.description}}</p></section>}
  }
   <button [disabled]="(!editingAccount && editor.invalid) || busy || (page === 'profile' && profileSaving)">Speichern</button>
-  <button type="button" [disabled]="page === 'profile' && profileSaving" (click)="cancelEditor()">Abbrechen</button>
+  <button type="button" [disabled]="(page === 'profile' && profileSaving) || (page === 'password' && customer && !staff && busy)" (click)="cancelEditor()">Abbrechen</button>
   @if (editingAccount && editor.submitted && hasMissingAccountFields) {
     <p id="account-edit-required-message" class="account-edit-required-message" role="alert">Bitte füllen Sie alle Pflichtfelder aus.</p>
   }
@@ -516,6 +530,8 @@ class App {
  private loginRequest?: import('rxjs').Subscription;
  private accountProfileRequest?: import('rxjs').Subscription;
  profileSaving = false;
+ customerProfileData: AccountProfile | null = null;
+ customerProfileEditing = false;
  passwordDeliveryPending = false;
  private passwordResetToken = '';
  activationToken = '';
@@ -557,6 +573,8 @@ class App {
    this.draft = {};
    this.fields = [];
    this.accountId = null;
+   this.customerProfileData = null;
+   this.customerProfileEditing = false;
    this.closeDetails();
    this.cart = [];
    this.restoringCart = false;
@@ -1023,6 +1041,11 @@ class App {
  get page(): string { return this.currentPage; }
  set page(value: string) {
    if (value === this.currentPage) return;
+   if (this.currentPage === 'profile') {
+     this.accountProfileRequest?.unsubscribe();
+     this.customerProfileData = null;
+     this.customerProfileEditing = false;
+   }
    this.currentPage = value;
    this.error = '';
    if (!this.applyingRoute) void this.router.navigate([value]);
@@ -1352,15 +1375,22 @@ class App {
    this.error = '';
    this.message = '';
    this.accountProfileRequest?.unsubscribe();
+   this.customerProfileData = null;
+   this.customerProfileEditing = false;
+   if (!account) {
+     this.accountId = null;
+     this.draft = {};
+     this.fields = [];
+   }
    const url = account ? `/api/admin/accounts/${account.id}` : '/api/profile';
-   this.accountProfileRequest = this.http.get<Record<string, unknown>>(url)
+   this.accountProfileRequest = this.http.get<AccountProfile>(url)
      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
        next: profile => {
          if (this.page !== origin || this.user !== currentUser) return;
-         const customerProfile = account ? account.roles.includes('CUSTOMER') : 'birthdate' in profile;
+         const customerProfile = account ? account.roles.includes('CUSTOMER') : this.customer || 'birthdate' in profile;
          const personalProfile = customerProfile || (account ? account.roles.includes('EMPLOYEE') : 'firstname' in profile);
          this.accountId = account?.id ?? null;
-         this.draft = profile;
+         this.draft = {...profile};
          this.page = 'profile';
          this.fields = [{key:'email', label:'E-Mail', type:'email', required:true, maxLength:256}];
          if (account) this.fields.unshift({key:'username', label:'Benutzername', required:true, maxLength:256});
@@ -1369,11 +1399,40 @@ class App {
          }
          if (customerProfile) this.fields.push({key:'street', label:'Straße'}, {key:'houseNumber', label:'Hausnummer'},
            {key:'zipCode', label:'Postleitzahl', type:'number'}, {key:'city', label:'Ort'}, {key:'country', label:'Land'});
+         if (this.ownCustomerProfile) this.customerProfileData = profile;
        },
        error: () => {
          if (this.page === origin && this.user === currentUser) this.error = 'Profil konnte nicht geladen werden.';
        }
      });
+ }
+
+ get ownCustomerProfile(): boolean {
+   return this.page === 'profile' && this.customer && !this.staff && this.accountId === null;
+ }
+
+ startCustomerProfileEdit(): void {
+   if (!this.ownCustomerProfile || !this.customerProfileData || this.profileSaving) return;
+   this.draft = {...this.customerProfileData};
+   this.customerProfileEditing = true;
+   this.error = '';
+   this.message = '';
+   requestAnimationFrame(() => {
+     if (this.ownCustomerProfile && this.customerProfileEditing) {
+       document.querySelector<HTMLInputElement>('.customer-profile-editor input')?.focus();
+     }
+   });
+ }
+
+ private finishCustomerProfileEdit(profile: AccountProfile): void {
+   this.customerProfileData = profile;
+   this.draft = {...profile};
+   this.customerProfileEditing = false;
+   requestAnimationFrame(() => {
+     if (this.ownCustomerProfile && !this.customerProfileEditing) {
+       document.querySelector<HTMLButtonElement>('.profile-edit-action')?.focus();
+     }
+   });
  }
 
  sendGeneratedPassword(account: AccountRow): void {
@@ -1422,14 +1481,15 @@ class App {
  }
 
  private saveProfile(): void {
-   if (this.profileSaving || (this.editingAccount && this.hasMissingAccountFields)) return;
+   if (this.profileSaving || (this.editingAccount && this.hasMissingAccountFields)
+       || (this.ownCustomerProfile && !this.customerProfileEditing)) return;
    const id = this.accountId;
    const currentUser = this.user;
    const draft = this.draft;
    const url = id === null ? '/api/profile' : `/api/admin/accounts/${id}`;
    this.profileSaving = true;
    this.message = '';
-   this.http.put<{username?: string}>(url, draft, {observe: 'response'})
+   this.http.put<AccountProfile>(url, draft, {observe: 'response'})
      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.profileSaving = false))
      .subscribe({
        next: response => {
@@ -1440,9 +1500,17 @@ class App {
            this.user.username = response.body.username;
            this.recordActivity();
          }
-         if (this.page !== 'profile' || this.draft !== draft) return;
-         this.message = 'Änderungen gespeichert.';
+         if (this.page !== 'profile') return;
+         if (this.draft !== draft) {
+           if (id === null && this.ownCustomerProfile) this.openProfile();
+           return;
+         }
          if (id !== null) this.loadAccounts();
+         else if (this.ownCustomerProfile) {
+           if (response.body) this.finishCustomerProfileEdit(response.body);
+           else this.openProfile();
+         }
+         this.message = 'Änderungen gespeichert.';
        },
        error: response => {
          if (this.user !== currentUser || this.page !== 'profile' || this.draft !== draft) return;
@@ -1455,12 +1523,20 @@ class App {
  cancelEditor(): void {
    if (this.page === 'profile' && this.accountId !== null) {
      this.loadAccounts();
+   } else if (this.ownCustomerProfile && this.customerProfileData) {
+     this.finishCustomerProfileEdit(this.customerProfileData);
+     this.error = '';
+     this.message = '';
+   } else if (this.page === 'password' && this.customer && !this.staff) {
+     this.confirmation = '';
+     this.page = 'profile';
+     this.openProfile();
    } else {
      this.load(this.kind);
    }
  }
 
- openPassword(){this.confirmation='';this.page='password';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
+ openPassword(){this.confirmation='';this.page='password';this.message='';this.draft={};this.fields=[{key:'oldPassword',label:'Bisheriges Passwort',type:'password',required:true},{key:'newPassword',label:'Neues Passwort (mindestens 8 Zeichen)',type:'password',required:true}];}
  loadAccounts(): void {
    this.accountProfileRequest?.unsubscribe();
    this.accountId = null;
