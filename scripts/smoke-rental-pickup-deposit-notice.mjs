@@ -160,8 +160,8 @@ try {
     assert.ok(layout.headingInset >= 8 && layout.headingInset <= 12);
     assert.ok(layout.summaryGap >= 15 && layout.summaryGap <= 17);
     assert.ok(layout.titleGap >= 23 && layout.titleGap <= 27);
-    assert.ok(layout.pricesGap >= 9 && layout.pricesGap <= 14);
-    assert.ok(layout.dailyPriceGap >= 7 && layout.dailyPriceGap <= 10);
+    assert.ok(layout.pricesGap >= 4 && layout.pricesGap <= 6);
+    assert.ok(layout.dailyPriceGap >= 21 && layout.dailyPriceGap <= 24);
     const appointmentsGap = layout.appointmentsTop - layout.priceBottom;
     assert.ok(appointmentsGap >= 25 && appointmentsGap <= 30);
     assert.ok(layout.appointmentsGap <= 5);

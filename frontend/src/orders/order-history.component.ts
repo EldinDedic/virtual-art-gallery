@@ -138,7 +138,7 @@ import {inclusiveRentalDays} from './rental-dates';
       column-gap: .55rem;
       inline-size: 14.6rem;
       max-inline-size: calc(100% + .5rem);
-      margin: .7rem 0 1.7rem -.5rem;
+      margin: .3rem 0 1.7rem -.5rem;
       padding-inline-start: .5rem;
       font-size: .8rem;
       line-height: 1.2;
@@ -152,7 +152,7 @@ import {inclusiveRentalDays} from './rental-dates';
     .rental-price-row { grid-column: 1 / -1; }
     .rental-price-row dd { grid-column: 2 / -1; margin: 0; }
     .rental-amount { text-align: end; }
-    .rental-daily-price { margin-block-end: .55rem; }
+    .rental-daily-price { margin-block-end: 1.4rem; }
     .rental-total { position: relative; margin-block-start: .3rem; padding-block-start: .3rem; }
     .rental-total::before {
       content: '';
