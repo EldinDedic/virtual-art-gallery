@@ -61,17 +61,42 @@ async function expectHomeImage(page) {
   await image.waitFor();
   await image.evaluate(element => element.decode());
   const layout = await image.evaluate(element => {
-    const bounds = element.getBoundingClientRect();
-    const actions = element.previousElementSibling.getBoundingClientRect();
-    return {width: bounds.width, height: bounds.height, left: bounds.left, right: bounds.right,
-      gap: bounds.top - actions.bottom, source: element.currentSrc, intrinsicRatio: element.naturalWidth / element.naturalHeight,
-      viewport: document.documentElement.clientWidth};
+    const main = element.parentElement;
+    const panel = main.querySelector('.home-entry-panel');
+    const rect = node => {
+      const {top, bottom, left, right, width, height} = node.getBoundingClientRect();
+      return {top, bottom, left, right, width, height};
+    };
+    return {image: rect(element), main: rect(main), panel: rect(panel), heading: rect(panel.querySelector('h1')),
+      actions: rect(panel.querySelector('.entry-actions')), header: rect(document.querySelector('header')),
+      footer: rect(document.querySelector('footer')), viewportHeight: window.innerHeight,
+      viewportWidth: document.documentElement.clientWidth, scrollHeight: document.documentElement.scrollHeight,
+      source: element.currentSrc, intrinsicRatio: element.naturalWidth / element.naturalHeight,
+      opacity: Number(getComputedStyle(element).opacity), filter: getComputedStyle(element).filter,
+      objectFit: getComputedStyle(element).objectFit, background: getComputedStyle(main).backgroundImage,
+      panelBackground: getComputedStyle(panel).backgroundColor};
   });
-  assert.ok(Math.abs(layout.width / layout.height - 16 / 9) < .02);
   assert.ok(Math.abs(layout.intrinsicRatio - 16 / 9) < .02);
-  assert.ok(Math.abs(layout.width - Math.min(1120, layout.viewport - 48)) <= 1);
-  assert.ok(Math.abs(layout.left - (layout.viewport - layout.right)) <= 1);
-  assert.ok(layout.gap >= 27 && layout.gap <= 41);
+  assert.equal(layout.objectFit, 'cover');
+  assert.ok(layout.opacity > .7 && layout.opacity < 1);
+  assert.match(layout.filter, /sepia/);
+  assert.match(layout.background, /linear-gradient/);
+  assert.match(layout.panelBackground, /rgba\(/);
+  for (const edge of ['top', 'bottom', 'left', 'right']) {
+    assert.ok(Math.abs(layout.image[edge] - layout.main[edge]) <= 1, `Bildkante ${edge}`);
+  }
+  assert.ok(Math.abs(layout.main.width - layout.viewportWidth) <= 1);
+  assert.ok(Math.abs(layout.header.bottom - layout.main.top) <= 1);
+  assert.ok(Math.abs(layout.main.bottom - layout.footer.top) <= 1);
+  assert.ok(Math.abs(layout.footer.bottom - layout.viewportHeight) <= 1);
+  assert.ok(layout.scrollHeight <= layout.viewportHeight + 1);
+  assert.ok(layout.panel.top > layout.image.top && layout.panel.bottom <= layout.image.bottom);
+  assert.ok(layout.panel.left >= layout.image.left && layout.panel.right <= layout.image.right);
+  for (const content of [layout.heading, layout.actions]) {
+    assert.ok(content.top >= layout.panel.top && content.bottom <= layout.panel.bottom);
+    assert.ok(content.left >= layout.panel.left && content.right <= layout.panel.right);
+  }
+  assert.ok(Math.abs((layout.panel.left + layout.panel.right) / 2 - layout.viewportWidth / 2) <= 1);
   assert.match(layout.source, /\/assets\/vag\/home-gallery-globe-(960|1600|2400)\.webp$/);
   assert.equal(await image.getAttribute('alt'), 'Metallglobus mit Kontinenten aus Draht in einer beleuchteten Kunstgalerie');
   return layout.source;
@@ -105,6 +130,10 @@ try {
   await empty.page.setViewportSize({width: 1440, height: 900});
   await empty.page.waitForFunction(() => document.querySelector('.home-gallery-image')?.currentSrc.includes('home-gallery-globe-1600.webp'));
   await expectHomeImage(empty.page);
+  for (const [width, height] of [[1366, 768], [1280, 720], [1024, 600], [1920, 1080]]) {
+    await empty.page.setViewportSize({width, height});
+    await expectHomeImage(empty.page);
+  }
   const largeImage = await empty.page.request.get(new URL('/assets/vag/home-gallery-globe-2400.webp', app).href);
   assert.equal(largeImage.status(), 200);
   assert.match(largeImage.headers()['content-type'], /^image\/webp/);

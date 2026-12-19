@@ -107,25 +107,32 @@ template:`
      <button type="button" (click)="loadArtworkStatistics()">Erneut laden</button>
    }
  </ng-template>
-<div [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
+<div [class.home-wall]="page === 'home'" [class.gallery-wall]="page === 'artworks'" [class.artist-wall]="page === 'artists'"
      [class.news-wall]="page === 'news' || page === 'staff-news'" [attr.inert]="selected ? '' : null">
 <header [revealNavigation]="navigationPages.has(page)">
   <vag-main-navigation [role]="navigationRole" [page]="page" [cartCount]="gallerySelectionCount" [username]="user?.username ?? null"
                        (refreshGallery)="load('artworks')" (signOut)="logout($event)" />
 </header>
-<main><h1>{{page==='home'?'Virtual Art Gallery':page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (customerProfileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
+<main>
+@if (page !== 'home') {
+<h1>{{page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (customerProfileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile' && user && !ownCustomerProfile">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
+}
 @if (page === 'home') {
-  <div class="entry-actions">
-    <a routerLink="/artworks">Zur Galerie</a>
-    <a routerLink="/artists">Künstler entdecken</a>
-    @if (!user) {
-      <a routerLink="/login">Anmelden/Registrieren</a>
-    }
+  <div class="home-entry-panel">
+    <h1>Virtual Art Gallery</h1>
+    <div class="entry-actions">
+      <a routerLink="/artworks">Zur Galerie</a>
+      <a routerLink="/artists">Künstler entdecken</a>
+      @if (!user) {
+        <a routerLink="/login">Anmelden/Registrieren</a>
+      }
+    </div>
+    <p role="alert">{{error}}</p><p role="status">{{message}}</p>
   </div>
   <img class="home-gallery-image" src="/assets/vag/home-gallery-globe-1600.webp"
        srcset="/assets/vag/home-gallery-globe-960.webp 960w, /assets/vag/home-gallery-globe-1600.webp 1600w, /assets/vag/home-gallery-globe-2400.webp 2400w"
-       sizes="(min-width: 1168px) 1120px, calc(100vw - 48px)"
+       sizes="(max-width: 600px) 960px, 100vw"
        width="1600" height="900" fetchpriority="high" decoding="async"
        alt="Metallglobus mit Kontinenten aus Draht in einer beleuchteten Kunstgalerie">
 } @else if (page === 'dashboard') {

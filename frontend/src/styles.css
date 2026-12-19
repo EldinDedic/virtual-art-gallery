@@ -205,14 +205,51 @@ footer > a { margin-inline-start: .75rem; }
 .footer-newsletter input { margin-block-start: 0; }
 
 .entry-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.home-wall {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+}
+.home-wall > header, .home-wall > footer { flex: none; }
+.home-wall > main {
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  flex: 1 0 auto;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  inline-size: 100%;
+  max-inline-size: none;
+  min-block-size: 15rem;
+  padding: clamp(1rem, 3dvh, 2rem) 1rem;
+  margin: 0;
+  background: var(--navigation-background);
+}
+.home-entry-panel {
+  max-inline-size: 100%;
+  padding: 1rem clamp(1rem, 3vw, 1.75rem) 1.25rem;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: .5rem;
+  background: rgb(251 248 251 / 88%);
+  text-align: center;
+  box-shadow: 0 .5rem 1.5rem rgb(52 38 34 / 13%);
+}
+.home-entry-panel h1 { margin: 0 0 .875rem; }
+.home-entry-panel p { margin: .75rem 0 0; }
+.home-entry-panel p:empty { margin: 0; }
 .home-gallery-image {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   display: block;
   inline-size: 100%;
-  max-inline-size: 70rem;
-  block-size: auto;
-  margin: clamp(1.75rem, 4vw, 2.5rem) auto 0;
-  border-radius: .75rem;
-  box-shadow: 0 .75rem 2rem rgb(52 38 34 / 14%);
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  opacity: .8;
+  filter: sepia(.12) saturate(.88) brightness(1.035);
 }
 .login-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .entry-actions a, .entry-actions button {
