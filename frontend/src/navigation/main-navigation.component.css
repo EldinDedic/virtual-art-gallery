@@ -32,8 +32,7 @@
 }
 
 .navbar--staff .navbar-links {
-  justify-content: space-between;
-  margin-inline-end: clamp(.75rem, 2.25vw, 2rem);
+  justify-content: space-evenly;
 }
 
 .navbar-links a {
@@ -61,14 +60,17 @@
   white-space: nowrap;
 }
 
-.navbar-username + .navbar-favorites { margin-inline-start: .5rem; }
+.navbar-username + :is(.navbar-favorites, .navbar-account-indicator) { margin-inline-start: .5rem; }
 
-.navbar-icon-action {
-  position: relative;
+.navbar-icon-action, .navbar-account-indicator {
   display: grid;
   place-items: center;
   inline-size: 2rem;
   block-size: 2.5rem;
+}
+
+.navbar-icon-action {
+  position: relative;
   border-block-end: 1px solid transparent;
   cursor: pointer;
 }
@@ -124,10 +126,9 @@ svg.navbar-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-line
     padding-block: .375rem;
   }
 
-  .navbar-links, .navbar--staff .navbar-links {
+  .navbar-links {
     grid-column: 1 / -1;
     justify-content: flex-start;
-    margin-inline-end: 0;
   }
 
   .navbar-tools { grid-area: 1 / 2; justify-self: end; }

@@ -27,14 +27,14 @@ try {
     await page.waitForFunction(() => window.scrollY === 0);
   }
 
-  async function stubCatalog(page, role = null) {
+  async function stubCatalog(page, role = null, username = sessionUsername) {
     if (role) await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-session'));
     await page.route('**/api/**', route => {
       const {pathname} = new URL(route.request().url());
       if (pathname === '/api/public/artists') return route.fulfill({json: artists});
       if (pathname === '/api/public/artworks') return route.fulfill({json: artworks});
       if (pathname === '/api/me') {
-        return route.fulfill({json: {username: sessionUsername, roles: [{authority: 'ROLE_' + role}]}});
+        return route.fulfill({json: {username, roles: [{authority: 'ROLE_' + role}]}});
       }
       if (pathname === '/api/profile') return route.fulfill({json: {email: 'fixture@example.test'}});
       if (pathname === '/api/staff/orders') {
@@ -99,6 +99,25 @@ try {
     assert.equal(await color(), hover);
     await button.page().mouse.move(0, 120);
     assert.equal(await color(), normal);
+  }
+
+  async function assertStaffLinkSpacing(navigation, width, singleRow = false) {
+    const links = await navigation.locator('.navbar-links a').evaluateAll(elements => elements.map(element => {
+      const {top, left, right} = element.getBoundingClientRect();
+      return {top, left, right};
+    }));
+    const rows = new Map();
+    for (const link of links) {
+      assert(link.left >= 0 && link.right <= width);
+      const row = rows.get(Math.round(link.top)) ?? [];
+      row.push(link);
+      rows.set(Math.round(link.top), row);
+    }
+    if (singleRow) assert.equal(rows.size, 1);
+    for (const row of rows.values()) {
+      const gaps = row.slice(1).map((link, index) => link.left - row[index].right);
+      if (gaps.length > 1) assert(Math.max(...gaps) - Math.min(...gaps) <= 1.5);
+    }
   }
 
   const desktop = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -169,15 +188,18 @@ try {
     assert.equal(await name.textContent(), sessionUsername);
     assert.equal(await name.getAttribute('title'), sessionUsername);
     const icon = role === 'CUSTOMER' ? roleNav.getByRole('link', {name: 'Favoriten', exact: true})
-      : roleNav.locator('.navbar-tools img');
-    for (const width of [1440, 320]) {
+      : roleNav.locator('.navbar-account-indicator');
+    for (const width of [1440, 952, 800, 320]) {
       await page.setViewportSize({width, height: 360});
       const nameBox = await name.boundingBox();
       const iconBox = await icon.boundingBox();
       const gap = iconBox.x - (nameBox.x + nameBox.width);
-      assert(Math.abs(gap - (role === 'CUSTOMER' ? 14 : 6)) <= 1);
+      assert(Math.abs(gap - 14) <= 1);
+      const glyph = await icon.locator('.navbar-icon').boundingBox();
+      assert(Math.abs(glyph.x - (nameBox.x + nameBox.width) - 21) <= 1);
       assert(iconBox.x + iconBox.width <= width);
       assert(Math.abs(nameBox.y + nameBox.height / 2 - iconBox.y - iconBox.height / 2) <= 1);
+      if (role !== 'CUSTOMER') await assertStaffLinkSpacing(roleNav, width);
     }
     await page.setViewportSize({width: 1440, height: 360});
     await checkNavigationTargets(page, routes);
@@ -232,6 +254,15 @@ try {
     }
     await page.close();
   }
+
+  const adminHome = await browser.newPage({viewport: {width: 952, height: 700}});
+  await stubCatalog(adminHome, 'ADMIN', 'admin');
+  await adminHome.goto(new URL('/#/dashboard', app).href);
+  const adminNav = adminHome.getByRole('navigation', {name: 'Hauptnavigation'});
+  await adminNav.getByRole('link', {name: 'Konten', exact: true}).waitFor();
+  await assertStaffLinkSpacing(adminNav, 952, true);
+  assert.equal(await adminNav.locator('.navbar-username').textContent(), 'admin');
+  await adminHome.close();
 
   const mobile = await browser.newPage({viewport: {width: 390, height: 800}, hasTouch: true, isMobile: true});
   await stubCatalog(mobile);
