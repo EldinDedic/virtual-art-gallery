@@ -27,9 +27,18 @@ services:
 
   frontend:
     profiles: [app]
-    build: ./frontend
+    image: ${COMPOSE_PROJECT_NAME}-frontend:presentation
+    build:
+      context: ./frontend
+      target: presentation
     ports:
-      - "127.0.0.1:18086:80"
+      - "127.0.0.1:2026:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ && wget -q -O /dev/null http://127.0.0.1/api/public/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 3m
     depends_on:
       app:
         condition: service_healthy
@@ -43,7 +52,7 @@ services:
       PORT: 18085
       BIND_ADDRESS: 0.0.0.0
       SPRING_PROFILES_ACTIVE: local
-      PUBLIC_ORIGIN: http://localhost:18086
+      PUBLIC_ORIGIN: http://localhost:2026
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env}
       MAIL_PORT: 1025
       MAIL_HOST: mail

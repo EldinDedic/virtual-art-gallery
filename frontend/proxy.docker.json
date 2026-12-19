@@ -1,0 +1,4 @@
+{
+  "/api": { "target": "http://app:18085", "secure": false },
+  "/vag-assets": { "target": "http://app:18085", "secure": false }
+}

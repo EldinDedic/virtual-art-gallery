@@ -32,6 +32,15 @@ public class MailService {
     @Value("${vag.news.email}")
     public String useEmail;
 
+    @Value("${vag.public-origin}")
+    private String publicOrigin;
+
+    private String loginLink() {
+        return "<a href=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(publicOrigin + "/#/login")
+                + "\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; "
+                + "color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>";
+    }
+
     public void sendSimpleMail(String to, String subject, String content, List<String> imagePaths) throws MessagingException {
 
         MimeMessage mimeMessage = mailSender.createMimeMessage();
@@ -112,7 +121,7 @@ public class MailService {
             formattedContent.append("Sie haben jetzt ein Konto auf Virtual Art Gallery.<br>");
             formattedContent.append("Ihre Daten lauten: Username - <b>%s</b>   Passwort - <b>%s</b><br><br>".formatted(username, plainPassword));
             formattedContent.append("Bitte loggen Sie sich ein und ändern Sie Ihr Passwort.<br><br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -144,7 +153,7 @@ public class MailService {
             formattedContent.append("Es wurde Ihnen ein Mitarbeiterkonto auf Virtual Art Gallery erstellt.<br>");
             formattedContent.append("Ihre Daten lauten: Username - <b>%s</b>   Passwort - <b>%s</b><br><br>".formatted(username, plainPassword));
             formattedContent.append("Bitte loggen Sie sich ein und ändern Sie Ihr Passwort.<br><br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -174,7 +183,7 @@ public class MailService {
             formattedContent.append("Es wurde Ihnen ein Adminkonto auf Virtual Art Gallery erstellt.<br>");
             formattedContent.append("Ihre Daten lauten: Username - <b>%s</b>   Passwort - <b>%s</b><br><br>".formatted(username, plainPassword));
             formattedContent.append("Bitte loggen Sie sich ein und ändern Sie Ihr Passwort.<br><br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -202,7 +211,7 @@ public class MailService {
             StringBuilder formattedContent = new StringBuilder();
             formattedContent.append("Sehr geehrte/r Admin %s,<br><br>".formatted(username));
             formattedContent.append("Sie haben Ihr Email-Adresse geändert.<br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -230,7 +239,7 @@ public class MailService {
             StringBuilder formattedContent = new StringBuilder();
             formattedContent.append("Sehr geehrte/r Admin %s,<br><br>".formatted(username));
             formattedContent.append("Sie haben Ihr Passwort geändert.<br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -258,7 +267,7 @@ public class MailService {
             StringBuilder formattedContent = new StringBuilder();
             formattedContent.append("Sehr geehrte/r MitarbeiterIn %s,<br><br>".formatted(username));
             formattedContent.append("Sie haben Ihr Email-Adresse geändert.<br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -286,7 +295,7 @@ public class MailService {
             StringBuilder formattedContent = new StringBuilder();
             formattedContent.append("Sehr geehrte/r MitarbeiterIn %s,<br><br>".formatted(username));
             formattedContent.append("Sie haben Ihr Passwort geändert.<br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -314,7 +323,7 @@ public class MailService {
             StringBuilder formattedContent = new StringBuilder();
             formattedContent.append("Sehr geehrte/r KundIn %s,<br><br>".formatted(username));
             formattedContent.append("Sie haben Ihr Email-Adresse geändert.<br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 
@@ -342,7 +351,7 @@ public class MailService {
             StringBuilder formattedContent = new StringBuilder();
             formattedContent.append("Sehr geehrte/r KundIn %s,<br><br>".formatted(username));
             formattedContent.append("Sie haben Ihr Passwort geändert.<br>");
-            formattedContent.append("<a href=\"http://localhost:18086/#login\" target=\"_blank\" style=\"display: inline-block; padding: 10px 20px; background-color: #b2899f; color: black; text-decoration: none; border-radius: 5px;\">Zum Einloggen</a><br><br>");
+            formattedContent.append(loginLink());
             formattedContent.append("Ihr Registrierungsnummer ist: %s".formatted(registrationNumber));
             formattedContent.append("<br><br>Mit freundlichen Grüßen<br>Ihr VAG-Team");
 

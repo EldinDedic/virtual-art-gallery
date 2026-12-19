@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.VAG_PLAYWRIGHT_PATH ?? 'playwright');
-const app = new URL(process.argv[2] ?? 'http://127.0.0.1:4200');
+const app = new URL(process.argv[2] ?? 'http://127.0.0.1:2026');
 assert.equal(app.protocol, 'http:');
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 
