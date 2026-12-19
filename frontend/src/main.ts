@@ -123,6 +123,11 @@ template:`
       <a routerLink="/login">Anmelden/Registrieren</a>
     }
   </div>
+  <img class="home-gallery-image" src="/assets/vag/home-gallery-globe-1600.webp"
+       srcset="/assets/vag/home-gallery-globe-960.webp 960w, /assets/vag/home-gallery-globe-1600.webp 1600w, /assets/vag/home-gallery-globe-2400.webp 2400w"
+       sizes="(min-width: 1168px) 1120px, calc(100vw - 48px)"
+       width="1600" height="900" fetchpriority="high" decoding="async"
+       alt="Metallglobus mit Kontinenten aus Draht in einer beleuchteten Kunstgalerie">
 } @else if (page === 'dashboard') {
   @if (staff) {
     <div class="entry-actions">

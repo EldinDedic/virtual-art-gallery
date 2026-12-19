@@ -56,6 +56,27 @@ async function expectLogin(page) {
   }
 }
 
+async function expectHomeImage(page) {
+  const image = page.locator('main .home-gallery-image');
+  await image.waitFor();
+  await image.evaluate(element => element.decode());
+  const layout = await image.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    const actions = element.previousElementSibling.getBoundingClientRect();
+    return {width: bounds.width, height: bounds.height, left: bounds.left, right: bounds.right,
+      gap: bounds.top - actions.bottom, source: element.currentSrc, intrinsicRatio: element.naturalWidth / element.naturalHeight,
+      viewport: document.documentElement.clientWidth};
+  });
+  assert.ok(Math.abs(layout.width / layout.height - 16 / 9) < .02);
+  assert.ok(Math.abs(layout.intrinsicRatio - 16 / 9) < .02);
+  assert.ok(Math.abs(layout.width - Math.min(1120, layout.viewport - 48)) <= 1);
+  assert.ok(Math.abs(layout.left - (layout.viewport - layout.right)) <= 1);
+  assert.ok(layout.gap >= 27 && layout.gap <= 41);
+  assert.match(layout.source, /\/assets\/vag\/home-gallery-globe-(960|1600|2400)\.webp$/);
+  assert.equal(await image.getAttribute('alt'), 'Metallglobus mit Kontinenten aus Draht in einer beleuchteten Kunstgalerie');
+  return layout.source;
+}
+
 async function showRegistration(page) {
   const form = page.locator('main form');
   await form.getByLabel('Benutzername', {exact: true}).fill('previous-sign-in-fixture');
@@ -80,6 +101,14 @@ try {
   await empty.page.getByRole('link', {name: 'Anmelden/Registrieren', exact: true}).waitFor();
   assert.deepEqual(await empty.page.locator('main .entry-actions a').allTextContents(),
     ['Zur Galerie', 'Künstler entdecken', 'Anmelden/Registrieren']);
+  assert.match(await expectHomeImage(empty.page), /home-gallery-globe-960\.webp$/);
+  await empty.page.setViewportSize({width: 1440, height: 900});
+  await empty.page.waitForFunction(() => document.querySelector('.home-gallery-image')?.currentSrc.includes('home-gallery-globe-1600.webp'));
+  await expectHomeImage(empty.page);
+  const largeImage = await empty.page.request.get(new URL('/assets/vag/home-gallery-globe-2400.webp', app).href);
+  assert.equal(largeImage.status(), 200);
+  assert.match(largeImage.headers()['content-type'], /^image\/webp/);
+  await empty.page.setViewportSize({width: 390, height: 844});
   await empty.page.getByRole('link', {name: 'Anmelden/Registrieren', exact: true}).click();
   await expectLogin(empty.page);
   await showRegistration(empty.page);
@@ -158,11 +187,12 @@ try {
   await page.getByRole('heading', {name: 'Virtual Art Gallery', exact: true}).waitFor();
   assert.deepEqual(await page.locator('main .entry-actions a').allTextContents(),
     ['Zur Galerie', 'Künstler entdecken']);
+  await expectHomeImage(page);
   await page.getByRole('link', {name: 'Warenkorb (1)', exact: true}).click();
   await page.waitForURL('**/#/checkout');
   await page.getByText(artwork.title, {exact: true}).waitFor();
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: Gast-Einstiege, leere Registrierung, Feldvalidierung und Gastwarenkorb-Übernahme geprüft.');
+  console.log('Edge: responsives Startseitenbild, Gast-Einstiege, leere Registrierung, Feldvalidierung und Gastwarenkorb-Übernahme geprüft.');
 } finally {
   await browser.close();
 }
