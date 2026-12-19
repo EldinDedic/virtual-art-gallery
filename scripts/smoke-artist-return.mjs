@@ -27,7 +27,9 @@ const works = [
 
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
-  for (const [role, width, fromBook] of [['visitor', 1380, false], ['customer', 390, true]]) {
+  for (const [role, width, fromBook] of [
+    ['visitor', 1380, false], ['customer', 390, true], ['admin', 1000, true], ['employee', 900, false]
+  ]) {
     const page = await browser.newPage({locale: 'de-AT', viewport: {width, height: 900}});
     const pageErrors = [];
     const filteredRequests = [];
@@ -35,8 +37,8 @@ try {
     let delayNextArtistList;
     let releaseArtistList;
     page.on('pageerror', error => pageErrors.push(error));
-    if (role === 'customer') {
-      await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-customer-session'));
+    if (role !== 'visitor') {
+      await page.addInitScript(token => sessionStorage.setItem('vag-token', token), `fixture-${role}-session`);
     }
     await page.route('**/vag-assets/fixture-artist-return.svg', route => route.fulfill({
       contentType: 'image/svg+xml',
@@ -45,7 +47,7 @@ try {
     await page.route('**/api/**', async route => {
       const {pathname, searchParams} = new URL(route.request().url());
       if (pathname === '/api/me') {
-        return route.fulfill({json: {username: 'fixture-customer', roles: [{authority: 'ROLE_CUSTOMER'}]}});
+        return route.fulfill({json: {username: `fixture-${role}`, roles: [{authority: `ROLE_${role.toUpperCase()}`}]}});
       }
       if (pathname === '/api/public/artists') {
         artistListReads++;
@@ -56,7 +58,7 @@ try {
         }
         return route.fulfill({json: artists});
       }
-      if (/^\/api\/public\/artists\/\d+$/.test(pathname)) {
+      if (/^\/api\/(?:public\/artists|admin\/artist-profiles)\/\d+$/.test(pathname)) {
         return route.fulfill({json: {bio: 'Synthetischer Steckbrief'}});
       }
       if (pathname === '/api/public/artworks') {
@@ -104,24 +106,55 @@ try {
       await artistBook.waitFor();
       assert.equal(await showWorks.isVisible(), true);
       assert.equal(await back.isVisible(), true);
-      const [left, right, book] = await Promise.all([showWorks.boundingBox(), back.boundingBox(), artistBook.boundingBox()]);
-      assert.ok(right.x >= book.x && right.x + right.width <= book.x + book.width + 1);
-      if (width > 1000) {
-        assert.ok(right.x >= left.x + left.width - 1);
-        assert.ok(Math.abs(right.y - left.y) <= 1);
+      const close = artistBook.getByRole('button', {name: 'Schließen', exact: true});
+      const [left, right, cross, book] = await Promise.all([
+        showWorks.boundingBox(), back.boundingBox(), close.boundingBox(), artistBook.boundingBox()
+      ]);
+      assert.ok(right.x >= book.x && cross.x + cross.width <= book.x + book.width + 1);
+      assert.ok(Math.abs(cross.x - right.x - right.width - 10) <= 1, 'Rückkehr unmittelbar links vom Kreuz');
+      assert.ok(Math.abs(right.y - cross.y) <= 1);
+      if (page.viewportSize().width >= 768) {
+        const fold = book.x + book.width / 2;
+        assert.ok(left.x + left.width <= fold, 'Kunstwerke ansehen auf der linken Seite');
+        assert.ok(right.x >= fold, 'Rückkehr auf der rechten Seite');
+        assert.ok(Math.abs(left.y - cross.y) <= 1);
+        assert.ok(Math.abs(right.height - cross.height) <= 1);
+        const geometry = await artistBook.evaluate(dialog => {
+          const button = dialog.querySelector('.artist-overview-action');
+          const selectors = ['.book-toolbar', '.artist-portrait', '.book-detail-panel', '.book-close-action'];
+          const measure = () => selectors.map(selector => {
+            const {x, y, width, height} = dialog.querySelector(selector).getBoundingClientRect();
+            return {x, y, width, height};
+          });
+          const withReturn = measure();
+          const originalDisplay = button.style.display;
+          button.style.display = 'none';
+          const withoutReturn = measure();
+          button.style.display = originalDisplay;
+          return {withReturn, withoutReturn};
+        });
+        assert.deepEqual(geometry.withReturn, geometry.withoutReturn, 'Vorhandenes Buchlayout bleibt erhalten');
+      } else {
+        assert.ok(left.y >= cross.y + cross.height);
       }
     }
 
     try {
       await page.goto(new URL('/#/artists', app).href);
-      if (role === 'customer') {
+      if (role !== 'visitor') {
         await page.locator('.navbar-username').waitFor();
-        assert.equal(await page.locator('.navbar-username').textContent(), 'fixture-customer');
+        assert.equal(await page.locator('.navbar-username').textContent(), `fixture-${role}`);
       }
-      const originalTop = await placeCard(artistCard(target));
+      let originalTop = await placeCard(artistCard(target));
       if (fromBook) {
         await openBook(target);
         await checkBookActions();
+        if (role === 'customer') {
+          await page.setViewportSize({width: 320, height: 900});
+          await checkBookActions();
+          await page.setViewportSize({width, height: 900});
+          originalTop = await position(artistCard(target));
+        }
         await showWorks.click();
       } else {
         await artistCard(target).getByRole('button', {name: 'Kunstwerke ansehen', exact: true}).click();

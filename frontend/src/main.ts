@@ -450,7 +450,13 @@ template:`
   <button [disabled]="subscription.invalid">Abonnieren</button>
 </form></footer></div>
 @if(selected){<div class="detail-backdrop book-backdrop" (click)="closeDetails()"><section class="detail book-detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Künstlerdetails'" (click)="$event.stopPropagation()">
-  <button type="button" aria-label="Schließen" (click)="closeDetails()">×</button>
+  <div class="book-close-actions">
+    @if (selected.artworkId == null) {
+      <button class="book-toolbar-action artist-overview-action" type="button"
+              (click)="returnToArtistOverview(selected.artistId)">Zurück zur Künstlerübersicht</button>
+    }
+    <button class="book-close-action" type="button" aria-label="Schließen" (click)="closeDetails()">×</button>
+  </div>
   <div class="detail-body">
   <div class="book-toolbar">
     @if (selected.artworkId != null) {
@@ -469,10 +475,6 @@ template:`
       }
     } @else {
       <button class="book-toolbar-action" type="button" (click)="artistWorks(selected); closeDetails()">Kunstwerke ansehen</button>
-      @if (!staff) {
-        <button class="book-toolbar-action artist-overview-action" type="button"
-                (click)="returnToArtistOverview(selected.artistId)">Zurück zur Künstlerübersicht</button>
-      }
     }
   </div>
   @if (selected.artworkId != null) {
