@@ -287,7 +287,7 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   white-space: nowrap;
 }
 .book-toolbar-action:hover { background: #efdfca; }
-.artist-overview-action { min-inline-size: 0; max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
+.book-close-actions .book-toolbar-action { min-inline-size: 0; max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
 .artwork-reactions { display: flex; margin-inline-start: auto; }
 .book-toolbar-action + .artwork-reactions { margin-inline-start: 0; }
 .artwork-artist-link-error { flex-basis: 100%; }

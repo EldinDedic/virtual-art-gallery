@@ -125,6 +125,7 @@ try {
   assert.equal(await card.locator('vag-artwork-rating button').allTextContents().then(stars => stars.join('').trim()), '☆☆☆☆☆');
   await openDetails();
   await dialog.waitFor();
+  assert.equal(await staffStatistics(dialog).count(), 0);
   await rating(dialog, 4).click();
   await waitPressed(rating(dialog, 4), true);
   await closeDetails();
@@ -164,7 +165,9 @@ try {
       await page.setViewportSize({width, height: 900});
       await checkStatistics(card);
       await openDetails();
-      await checkStatistics(dialog);
+      await dialog.getByRole('heading', {name: firstArtwork.title, exact: true}).waitFor();
+      assert.equal(await staffStatistics(dialog).count(), 0);
+      assert.equal(await dialog.locator('vag-artwork-rating, vag-artwork-favorite').count(), 0);
       await closeDetails();
     }
     const empty = staffStatistics(artworkCard(secondArtwork));
@@ -179,7 +182,7 @@ try {
     await nav.getByRole('link', {name: 'Anmelden', exact: true}).waitFor();
   }
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: persönliche Kundenreaktionen und Werkstatistik mit ganzen Wörtern bei 1920, 1001, 960, 390 und 320 px geprüft.');
+  console.log('Edge: persönliche Kundenreaktionen und Werkstatistik auf den Galeriekarten bei 1920, 1001, 960, 390 und 320 px geprüft. Werkbücher ohne Statistik.');
 } finally {
   await browser.close();
 }

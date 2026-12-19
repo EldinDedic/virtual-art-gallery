@@ -83,6 +83,11 @@ interface ArtistOverviewPosition {
   artistId: number;
   viewportTop?: number;
 }
+interface ArtworkOverviewPosition {
+  artworkId: number;
+  viewportTop?: number;
+  scrollTop: number;
+}
 interface AccountRow {
   id: number;
   username: string;
@@ -364,7 +369,7 @@ template:`
   @for (item of filtered; track item.artworkId ?? item.artistId) {
     @let isArtwork = item.artworkId != null;
     <article [class.artwork-card]="isArtwork" [attr.data-artist-id]="isArtwork ? null : item.artistId"
-             [attr.tabindex]="isArtwork ? null : -1">
+             [attr.data-artwork-id]="isArtwork ? item.artworkId : null" tabindex="-1">
       <ng-template #managementActions>
         <div class="actions gallery-card-actions">
           <button type="button" (click)="edit(item)">Bearbeiten</button>
@@ -454,6 +459,9 @@ template:`
     @if (selected.artworkId == null) {
       <button class="book-toolbar-action artist-overview-action" type="button"
               (click)="returnToArtistOverview(selected.artistId)">Zurück zur Künstlerübersicht</button>
+    } @else {
+      <button class="book-toolbar-action artwork-overview-action" type="button"
+              (click)="returnToArtworkOverview(selected.artworkId)">Zurück zur Kunstwerkübersicht</button>
     }
     <button class="book-close-action" type="button" aria-label="Schließen" (click)="closeDetails()">×</button>
   </div>
@@ -488,15 +496,7 @@ template:`
   <div class="book-detail-panel" tabindex="0" role="region"
        [attr.aria-label]="selected.artworkId != null ? 'Werkangaben' : 'Künstlersteckbrief'">
 @if (selected.artworkId != null) {
-  <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin">
-    @if (staff) {
-      @if (artworkStatistics.get(selected.artworkId); as statistics) {
-        <vag-artwork-statistics [statistics]="statistics" />
-      } @else {
-        <ng-container [ngTemplateOutlet]="statisticsStatus" />
-      }
-    }
-  </vag-artwork-details>
+  <vag-artwork-details [artwork]="selected" [showEmpty]="!!admin" />
 } @else {
   <h2>{{selected.fullName}}</h2>
   @if (artistProfile; as profile) {
@@ -530,6 +530,7 @@ class App {
  readonly artistProfileFields = artistFields;
  galleryArtist: GalleryArtist | null = null;
  private artistOverviewPosition: ArtistOverviewPosition | null = null;
+ private artworkOverviewPosition: ArtworkOverviewPosition | null = null;
  artistProfile: Record<string, string | null> | null = null;
  artistProfileError = false;
  private artistProfileRequest?: import('rxjs').Subscription;
@@ -853,6 +854,11 @@ class App {
    this.artistProfileRequest?.unsubscribe();
    this.artistProfile = null;
    this.artistProfileError = false;
+   this.artworkOverviewPosition = item.artworkId != null && this.artworkList ? {
+     artworkId: item.artworkId,
+     viewportTop: this.artworkCard(item.artworkId)?.getBoundingClientRect().top,
+     scrollTop: window.scrollY
+   } : null;
    this.selected = item;
     if (this.customer && !this.staff && item.artworkId != null) this.customerInteractions.view(item.artworkId);
    if (item.artworkId == null && item.artistId != null) {
@@ -871,6 +877,7 @@ class App {
    this.artistProfileRequest?.unsubscribe();
    this.artistProfile = null;
    this.selected = null;
+   this.artworkOverviewPosition = null;
  }
 
  closeDetailsOnEscape(event: Event): void {
@@ -1054,6 +1061,7 @@ class App {
  get page(): string { return this.currentPage; }
  set page(value: string) {
    if (value === this.currentPage) return;
+   this.artworkOverviewPosition = null;
    if (this.currentPage === 'artworks') this.artistOverviewPosition = null;
    if (this.currentPage === 'profile') {
      this.accountProfileRequest?.unsubscribe();
@@ -1297,16 +1305,35 @@ class App {
  }
 
  private restoreArtistOverviewPosition(position: ArtistOverviewPosition): void {
+   if (this.page !== 'artists') return;
+   this.restoreOverviewCardPosition(() => this.artistCard(position.artistId), position.viewportTop);
+ }
+
+ returnToArtworkOverview(artworkId: number): void {
+   const position = this.artworkOverviewPosition?.artworkId === artworkId ? this.artworkOverviewPosition : null;
+   this.closeDetails();
+   if (!this.artworkList) {
+     this.load('artworks');
+     return;
+   }
+   this.restoreOverviewCardPosition(() => this.artworkCard(artworkId), position?.viewportTop, position?.scrollTop ?? window.scrollY);
+ }
+
+ private artworkCard(artworkId: number): HTMLElement | null {
+   return document.querySelector<HTMLElement>(`.artwork-card[data-artwork-id="${artworkId}"]`);
+ }
+
+ private restoreOverviewCardPosition(findCard: () => HTMLElement | null, savedTop?: number, fallbackScrollTop = 0): void {
    const catalog = this.items;
+   const page = this.page;
    afterNextRender(() => {
-     if (this.page !== 'artists' || this.selected || this.items !== catalog) return;
-     const card = this.artistCard(position.artistId);
+     if (this.page !== page || this.selected || this.items !== catalog) return;
+     const card = findCard();
      if (!card) {
-       window.scrollTo({top: 0, behavior: 'auto'});
+       window.scrollTo({top: fallbackScrollTop, behavior: 'auto'});
        return;
      }
      const bounds = card.getBoundingClientRect();
-     const savedTop = position.viewportTop;
      const navigationHeight = document.querySelector<HTMLElement>('header.reveal-navigation')?.offsetHeight ?? 0;
      const defaultTop = Math.min(navigationHeight + 12, window.innerHeight / 3);
      const viewportTop = savedTop !== undefined && savedTop < window.innerHeight - 32 && savedTop + bounds.height > 32
