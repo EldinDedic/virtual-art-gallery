@@ -21,9 +21,13 @@ services:
 
   mail:
     image: axllent/mailpit:latest
+    environment:
+      MP_DATABASE: /data/mailpit.db
     ports:
       - "127.0.0.1:21025:1025"
-      - "127.0.0.1:28025:8025"
+      - "127.0.0.1:26026:8025"
+    volumes:
+      - mailpit-data:/data
 
   frontend:
     profiles: [app]
@@ -80,3 +84,4 @@ services:
 
 volumes:
   postgres-data:
+  mailpit-data:

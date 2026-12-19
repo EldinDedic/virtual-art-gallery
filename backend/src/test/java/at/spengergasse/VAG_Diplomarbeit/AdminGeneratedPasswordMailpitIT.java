@@ -49,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class AdminGeneratedPasswordMailpitIT {
 
-    private static final URI MAILPIT = URI.create("http://127.0.0.1:28025");
+    private static final URI MAILPIT = URI.create("http://127.0.0.1:26026");
     private static final Pattern GENERATED_PASSWORD_LINE = Pattern.compile("(?m)^[A-Za-z0-9_-]{43}$");
 
     @Autowired MockMvc mvc;

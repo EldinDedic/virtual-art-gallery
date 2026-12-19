@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {setTimeout} from 'node:timers/promises';
 
 const app = new URL(process.argv[2] ?? 'http://127.0.0.1:2026');
-const mailpit = new URL(process.argv[3] ?? 'http://127.0.0.1:28025');
+const mailpit = new URL(process.argv[3] ?? 'http://127.0.0.1:26026');
 for (const origin of [app, mailpit]) {
   assert.equal(origin.protocol, 'http:');
   assert(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname));
