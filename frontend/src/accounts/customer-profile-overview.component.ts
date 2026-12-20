@@ -28,7 +28,7 @@ export interface AccountProfile {
         </div>
         <div class="profile-account">
           <strong>{{data.username || '—'}}</strong>
-          <p>Customer</p>
+          <p>{{role()}}</p>
           <p>Registrierungsnummer: <span>{{data.registrationNumber || '—'}}</span></p>
         </div>
       </div>
@@ -38,15 +38,18 @@ export interface AccountProfile {
         <dl>
           <div><dt>Vorname</dt><dd>{{data.firstname || '—'}}</dd></div>
           <div><dt>Nachname</dt><dd>{{data.lastname || '—'}}</dd></div>
-          <div>
-            <dt>Geburtsdatum</dt>
-            <dd>{{data.birthdate ? ((data.birthdate + 'T00:00:00Z') | date:'dd.MM.yyyy':'UTC') : '—'}}</dd>
-          </div>
+          @if (role() === 'Customer') {
+            <div>
+              <dt>Geburtsdatum</dt>
+              <dd>{{data.birthdate ? ((data.birthdate + 'T00:00:00Z') | date:'dd.MM.yyyy':'UTC') : '—'}}</dd>
+            </div>
+          }
           <div><dt>E-Mail-Adresse</dt><dd>{{data.email || '—'}}</dd></div>
           <div><dt>Telefonnummer</dt><dd>{{data.phoneNumber || '—'}}</dd></div>
         </dl>
       </section>
 
+      @if (role() === 'Customer') {
       <section aria-labelledby="address-profile-heading">
         <h2 id="address-profile-heading">Adresse</h2>
         <dl>
@@ -56,6 +59,7 @@ export interface AccountProfile {
           <div><dt>Land</dt><dd>{{data.country || '—'}}</dd></div>
         </dl>
       </section>
+      }
 
       <div class="profile-actions">
         <button type="button" [disabled]="saving()" (click)="passwordRequested.emit()">Passwort ändern</button>
@@ -91,6 +95,7 @@ export interface AccountProfile {
 })
 export class CustomerProfileOverviewComponent {
   readonly profile = input.required<AccountProfile>();
+  readonly role = input.required<'Customer' | 'Employee'>();
   readonly saving = input(false);
   readonly editRequested = output<void>();
   readonly passwordRequested = output<void>();

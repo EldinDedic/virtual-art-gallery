@@ -6,11 +6,15 @@ const {chromium} = require(process.env.VAG_PLAYWRIGHT_PATH ?? 'playwright');
 const app = new URL(process.argv[2] ?? 'http://127.0.0.1:2026');
 assert.equal(app.protocol, 'http:');
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
+const role = process.argv[3] ?? 'CUSTOMER';
+assert.ok(['CUSTOMER', 'EMPLOYEE'].includes(role));
+const customer = role === 'CUSTOMER';
 
 let profile = {
-  username: 'fixture-customer', registrationNumber: 'C-FIXTURE', firstname: 'Max', lastname: 'Mustermann',
-  birthdate: '1990-05-15', email: 'customer.profile.for.narrow.screens@example.test', phoneNumber: '+43 660 1234567',
-  street: 'Musterstraße', houseNumber: '12', zipCode: 1010, city: 'Wien', country: 'Österreich'
+  username: `fixture-${role.toLowerCase()}`, registrationNumber: customer ? 'C-FIXTURE' : 'E-FIXTURE',
+  firstname: 'Max', lastname: 'Mustermann', email: 'profile.for.narrow.screens@example.test', phoneNumber: '+43 660 1234567',
+  ...(customer ? {birthdate: '1990-05-15', street: 'Musterstraße', houseNumber: '12', zipCode: 1010,
+    city: 'Wien', country: 'Österreich'} : {})
 };
 const originalEmail = profile.email;
 let profileReads = 0;
@@ -32,7 +36,7 @@ try {
     const request = route.request();
     const {pathname} = new URL(request.url());
     if (pathname === '/api/me') {
-      await route.fulfill({json: {username: profile.username, roles: [{authority: 'ROLE_CUSTOMER'}]}});
+      await route.fulfill({json: {username: profile.username, roles: [{authority: `ROLE_${role}`}]}});
     } else if (pathname === '/api/profile' && request.method() === 'GET') {
       profileReads++;
       if (profileReads === 1) await firstRead;
@@ -71,7 +75,8 @@ try {
   const value = label => overview.locator('dl > div').filter({has: page.getByText(label, {exact: true})}).locator('dd');
 
   async function openFromMenu() {
-    await page.locator('summary[aria-label="Konto"]').click();
+    if (customer) await page.locator('summary[aria-label="Konto"]').click();
+    else await page.getByRole('link', {name: 'Dashboard', exact: true}).click();
     await page.getByRole('link', {name: 'Mein Profil', exact: true}).click();
     await page.getByRole('heading', {name: 'Mein Profil', exact: true}).waitFor();
   }
@@ -91,9 +96,15 @@ try {
     assert.equal(await overview.count(), 0);
     assert.equal(await field('E-Mail').inputValue(), profile.email);
     assert.equal(await field('Vorname').inputValue(), profile.firstname);
-    assert.equal(await field('Geburtsdatum').inputValue(), profile.birthdate);
-    assert.equal(await field('Straße').inputValue(), profile.street);
-    assert.equal(await field('Hausnummer').inputValue(), profile.houseNumber);
+    if (customer) {
+      assert.equal(await field('Geburtsdatum').inputValue(), profile.birthdate);
+      assert.equal(await field('Straße').inputValue(), profile.street);
+      assert.equal(await field('Hausnummer').inputValue(), profile.houseNumber);
+    } else {
+      for (const label of ['Geburtsdatum', 'Straße', 'Hausnummer', 'Postleitzahl', 'Ort', 'Land']) {
+        assert.equal(await field(label).count(), 0);
+      }
+    }
     assert.equal(await field('Benutzername').count(), 0);
     assert.equal(await form.getByRole('button', {name: 'Passwort ändern'}).count(), 0);
   }
@@ -105,17 +116,23 @@ try {
   assert.equal(await overview.count(), 0);
   releaseFirstRead();
   await expectOverview();
-  assert.equal(await overview.getByText('C-FIXTURE', {exact: true}).isVisible(), true);
-  assert.equal(await overview.getByText('fixture-customer', {exact: true}).isVisible(), true);
+  assert.equal(await overview.getByText(profile.registrationNumber, {exact: true}).isVisible(), true);
+  assert.equal(await overview.getByText(profile.username, {exact: true}).isVisible(), true);
+  assert.equal(await overview.getByText(customer ? 'Customer' : 'Employee', {exact: true}).isVisible(), true);
   assert.equal(await value('Vorname').textContent(), 'Max');
   assert.equal(await value('Nachname').textContent(), 'Mustermann');
-  assert.equal(await value('Geburtsdatum').textContent(), '15.05.1990');
   assert.equal(await value('E-Mail-Adresse').textContent(), originalEmail);
   assert.equal(await value('Telefonnummer').textContent(), '+43 660 1234567');
-  assert.equal(await value('Straße und Hausnummer').textContent(), 'Musterstraße 12');
-  assert.equal(await value('Postleitzahl').textContent(), '1010');
-  assert.equal(await value('Ort').textContent(), 'Wien');
-  assert.equal(await value('Land').textContent(), 'Österreich');
+  if (customer) {
+    assert.equal(await value('Geburtsdatum').textContent(), '15.05.1990');
+    assert.equal(await value('Straße und Hausnummer').textContent(), 'Musterstraße 12');
+    assert.equal(await value('Postleitzahl').textContent(), '1010');
+    assert.equal(await value('Ort').textContent(), 'Wien');
+    assert.equal(await value('Land').textContent(), 'Österreich');
+  } else {
+    assert.equal(await value('Geburtsdatum').count(), 0);
+    assert.equal(await overview.getByRole('heading', {name: 'Adresse', exact: true}).count(), 0);
+  }
 
   for (const width of [1000, 480, 320]) {
     await page.setViewportSize({width, height: 900});
@@ -161,7 +178,7 @@ try {
   assert.equal(await overview.count(), 0);
 
   await field('E-Mail').fill(originalEmail);
-  await field('Ort').fill('Graz');
+  await field(customer ? 'Ort' : 'Telefon').fill(customer ? 'Graz' : '+43 660 7654321');
   await save.click();
   await page.waitForFunction(() => document.querySelector('main form button[type="button"]')?.disabled);
   assert.equal(await field('Vorname').isDisabled(), true);
@@ -170,7 +187,7 @@ try {
   releaseSave();
   await expectOverview();
   assert.equal(await value('Vorname').textContent(), 'Erika');
-  assert.equal(await value('Ort').textContent(), 'Graz');
+  assert.equal(await value(customer ? 'Ort' : 'Telefonnummer').textContent(), customer ? 'Graz' : '+43 660 7654321');
   assert.equal(await area.getByRole('status').textContent(), 'Änderungen gespeichert.');
   assert.equal(writes.length, 2);
   assert.equal(profileReads, 1);
@@ -195,7 +212,7 @@ try {
   assert.equal(passwordWrites.length, 0);
   assert.equal(profileReads, 3);
 
-  profile = {...profile, phoneNumber: null, street: null, houseNumber: null, zipCode: null};
+  profile = {...profile, phoneNumber: null, ...(customer ? {street: null, houseNumber: null, zipCode: null} : {})};
   failNextRead = true;
   await page.goto(new URL('/#/artworks', app).href);
   await openFromMenu();
@@ -205,11 +222,23 @@ try {
   await area.getByRole('button', {name: 'Erneut laden'}).click();
   await expectOverview();
   assert.equal(await value('Telefonnummer').textContent(), '—');
-  assert.equal(await value('Straße und Hausnummer').textContent(), '—');
-  assert.equal(await value('Postleitzahl').textContent(), '—');
+  if (customer) {
+    assert.equal(await value('Straße und Hausnummer').textContent(), '—');
+    assert.equal(await value('Postleitzahl').textContent(), '—');
+  } else {
+    assert.equal(await value('Straße und Hausnummer').count(), 0);
+    assert.equal(await value('Postleitzahl').count(), 0);
+    await password.click();
+    await field('Bisheriges Passwort').fill('fixture-old-password');
+    await field('Neues Passwort (mindestens 8 Zeichen)').fill('fixture-new-password');
+    await field('Passwort wiederholen').fill('fixture-new-password');
+    await save.click();
+    await page.waitForURL('**/#/login');
+    assert.deepEqual(passwordWrites, [{oldPassword: 'fixture-old-password', newPassword: 'fixture-new-password'}]);
+  }
   assert.equal(writes.length, 2);
   assert.deepEqual(pageErrors, []);
-  console.log('Edge: Customer-Profilübersicht, Bearbeitung, Abbrechen, Lade- und Fehlerpfade, Passwortnavigation und responsive Darstellung geprüft.');
+  console.log(`Edge: ${role}-Profilübersicht, Bearbeitung, Abbrechen, Lade- und Fehlerpfade, Passwortnavigation und responsive Darstellung geprüft.`);
 } finally {
   releaseFirstRead();
   releaseSave();
