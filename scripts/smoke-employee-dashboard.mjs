@@ -15,8 +15,10 @@ const rental = (artworkId, title, fields = {}) => ({
   deliveryOn: null, pickupOn: null, pickupReportable: false, ...fields
 });
 const purchase = {artworkId: 5, title: 'Kauf ohne Termin', type: 'BUYING', amount: 125};
-const order = (id, status, ...items) => ({id, customerId: id + 100, date: yesterday,
-  status, paymentStatus: 'SIMULATED', total: items.reduce((sum, item) => sum + item.amount, 0), items});
+const order = (id, status, ...items) => ({id, customerId: id + 100, customerFirstname: 'Max', customerLastname: 'Mustermann', date: yesterday,
+  status, paymentStatus: 'SIMULATED', total: items.reduce((sum, item) => sum + item.amount, 0),
+  items: items.map(item => ({...item, handoverReportable: status === 'PROCESSION' && !item.rentalContinuation
+    && (item.type === 'BUYING' || (item.deliveryOn && item.deliveryOn <= today))}))});
 let orders = [
   order(101, 'PROCESSION', rental(1, 'Erste Leihe', {deliveryOn: today}), rental(2, 'Zweite Leihe', {deliveryOn: today})),
   order(102, 'PAID', rental(3, 'Heute noch annehmen', {deliveryOn: today})),
@@ -57,18 +59,28 @@ try {
         staffReads++;
         return fail ? route.fulfill({status: 500}) : route.fulfill({json: orders});
       }
-      if (request.method() === 'PATCH' && pathname === '/api/staff/orders/101') {
-        assert.deepEqual(request.postDataJSON(), {action: 'SHIP'});
+      const handover = pathname.match(/^\/api\/staff\/orders\/(101|105)\/items\/(\d+)\/handover$/);
+      if (request.method() === 'POST' && handover) {
+        const index = orders.findIndex(item => item.id === Number(handover[1]));
+        const artworkId = Number(handover[2]);
+        const current = orders[index];
+        const expected = current.id === 101 ? ['IDENTITY', 'ORDER', 'PAYMENT', 'DEPOSIT', 'ARTWORK', 'CONDITION', 'RELEASE']
+          : ['IDENTITY', 'PAYMENT', 'ARTWORK', 'CONDITION', 'RELEASE'];
+        assert.deepEqual(request.postDataJSON(), {checks: expected});
         writes.push(pathname);
-        orders[0] = {...orders[0], status: 'SHIPPED'};
-        return route.fulfill({json: orders[0]});
+        const items = current.items.map(item => item.artworkId === artworkId ? {...item,
+          handoverReportable: false, handedOverAt: '2026-12-14T08:30:00Z'} : item);
+        orders[index] = {...current, status: items.every(item => item.handedOverAt) ? 'SHIPPED' : 'PROCESSION', items};
+        return route.fulfill({json: orders[index]});
       }
       if (request.method() === 'POST' && pathname === '/api/staff/orders/108/items/8/pickup') {
+        assert.deepEqual(request.postDataJSON(), {checks: ['ORDER', 'ARTWORK', 'CONDITION', 'COMPARISON', 'DOCUMENTATION'],
+          condition: 'MINOR_DAMAGE', notes: 'Kratzer am Rahmen'});
         writes.push(pathname);
         const index = orders.findIndex(item => item.id === 108);
         const current = orders[index];
         orders[index] = {...current, items: current.items.map(item => ({...item, pickupReportable: false,
-          pickupReportedAt: '2026-12-14T08:30:00Z'}))};
+          pickupReportedAt: '2026-12-14T08:30:00Z', returnCondition: 'MINOR_DAMAGE', returnNotes: 'Kratzer am Rahmen'}))};
         return route.fulfill({json: orders[index]});
       }
       assert.equal(request.method(), 'GET');
@@ -114,11 +126,21 @@ try {
   await page.waitForURL('**/#/staff-orders?order=101');
   await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
   assert.equal(await page.locator('article.order').count(), 1);
+  await page.getByText('Max Mustermann', {exact: false}).waitFor();
   assert.deepEqual(writes, []);
   await page.reload();
   await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
   assert.equal(await page.locator('article.order').count(), 1);
-  await page.getByRole('button', {name: /^(Abholung bestätigen|Versendet)$/}).click();
+  for (let remaining = 2; remaining > 0; remaining--) {
+    const inspection = page.getByRole('region', {name: 'Rental Pickup', exact: true}).first();
+    const button = inspection.getByRole('button', {name: 'Confirm Rental Pickup'});
+    await button.waitFor();
+    assert.equal(await button.isDisabled(), true);
+    for (const check of await inspection.getByRole('checkbox').all()) await check.check();
+    assert.equal(await button.isEnabled(), true);
+    await button.click();
+    await page.waitForFunction(count => document.querySelectorAll('vag-order-inspection').length === count, remaining - 1);
+  }
   await page.getByRole('button', {name: 'Abschließen', exact: true}).waitFor();
   await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();
   await next.getByText('Bestellung #102', {exact: false}).waitFor();
@@ -128,16 +150,38 @@ try {
   const returnRow = section('Leihen mit Rückgabe').locator('.task-row').filter({hasText: 'Verspätete Rückgabe'});
   await returnRow.getByRole('link', {name: 'Rückgabe bearbeiten'}).click();
   await page.getByRole('heading', {name: 'Bestellung #108', exact: true}).waitFor();
-  await page.getByRole('button', {name: /^(Rückgabe|Abholung) nach Prüfung melden$/}).click();
+  const rentalReturn = page.getByRole('region', {name: 'Rental Return', exact: true});
+  const confirmReturn = rentalReturn.getByRole('button', {name: 'Confirm Rental Return'});
+  await confirmReturn.waitFor();
+  assert.equal(await confirmReturn.isDisabled(), true);
+  for (const check of await rentalReturn.getByRole('checkbox').all()) await check.check();
+  assert.equal(await confirmReturn.isDisabled(), true);
+  await rentalReturn.getByRole('radio', {name: 'Minor Damage'}).check();
+  await rentalReturn.getByLabel('Bemerkungen (optional)').fill('Kratzer am Rahmen');
+  assert.equal(await confirmReturn.isEnabled(), true);
+  await confirmReturn.click();
   await page.getByText(/^(Rückgabe|Abholung) nach Prüfung gemeldet\.$/).waitFor();
   await page.getByRole('link', {name: 'Alle Bestellungen', exact: true}).click();
   await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
   assert.equal(await page.locator('article.order').count(), orders.length);
   await page.getByRole('link', {name: 'Dashboard', exact: true}).click();
   await checkCount('Leihen mit Rückgabe', 2);
+  await checkCount('Klärungsfälle', 4);
+  await section('Klärungsfälle').getByText('Minor Damage · Admin-Prüfung ausstehend', {exact: true}).waitFor();
+  await section('Offene Übergaben').locator('.task-row').filter({hasText: 'Kauf ohne Termin'}).getByRole('link', {name: 'Bestellung öffnen'}).click();
+  const sale = page.getByRole('region', {name: 'Sale Pickup', exact: true});
+  const confirmSale = sale.getByRole('button', {name: 'Confirm Sale Pickup'});
+  await confirmSale.waitFor();
+  assert.equal(await confirmSale.isDisabled(), true);
+  for (const check of await sale.getByRole('checkbox').all()) await check.check();
+  await confirmSale.click();
+  await page.getByText(/Sale Pickup bestätigt/).waitFor();
+  await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();
+  await checkCount('Offene Übergaben', 5);
   await section('Klärungsfälle').locator('.task-row').filter({hasText: 'Miettermin fehlt'}).getByRole('link', {name: 'Fall prüfen'}).click();
   await page.getByRole('heading', {name: 'Bestellung #115', exact: true}).waitFor();
-  assert.deepEqual(writes, ['/api/staff/orders/101', '/api/staff/orders/108/items/8/pickup']);
+  assert.deepEqual(writes, ['/api/staff/orders/101/items/1/handover', '/api/staff/orders/101/items/2/handover',
+    '/api/staff/orders/108/items/8/pickup', '/api/staff/orders/105/items/5/handover']);
   await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();
   await next.getByText('Bestellung #102', {exact: false}).waitFor();
 

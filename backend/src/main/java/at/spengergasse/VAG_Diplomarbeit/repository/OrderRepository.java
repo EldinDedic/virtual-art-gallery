@@ -3,6 +3,7 @@ package at.spengergasse.VAG_Diplomarbeit.repository;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderEntity;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
+import at.spengergasse.VAG_Diplomarbeit.domain.ReturnCondition;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -29,6 +30,13 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
             order by o.orderId desc
             """)
     List<OrderEntity> findWithPendingDepositTransfers();
+
+    @Query("""
+            select distinct o from OrderEntity o join o.orderPositionList p
+            where p.returnCondition in :conditions and p.damageReviewedAt is null
+            order by o.orderId desc
+            """)
+    List<OrderEntity> findWithUnreviewedDamage(Set<ReturnCondition> conditions);
 
     @Query("""
             select o from OrderEntity o

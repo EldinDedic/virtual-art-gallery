@@ -58,6 +58,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OrderIntegrationTests {
     private static final Instant NOW = Instant.parse("2026-12-09T12:00:00Z");
     private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
+    private static final String SALE_CHECKS = "{\"checks\":[\"IDENTITY\",\"PAYMENT\",\"ARTWORK\",\"CONDITION\",\"RELEASE\"]}";
+    private static final String RENTAL_CHECKS = "{\"checks\":[\"IDENTITY\",\"ORDER\",\"PAYMENT\",\"DEPOSIT\",\"ARTWORK\",\"CONDITION\",\"RELEASE\"]}";
+    private static final String RETURN_CHECKS = "{\"checks\":[\"ORDER\",\"ARTWORK\",\"CONDITION\",\"COMPARISON\",\"DOCUMENTATION\"],\"condition\":\"NO_DAMAGE\"}";
 
     @TestConfiguration
     static class FixedClockConfiguration {
@@ -352,16 +355,29 @@ class OrderIntegrationTests {
                 .andExpect(jsonPath("$.order.items[0].deliveryOn").doesNotExist())
                 .andExpect(jsonPath("$.order.items[0].pickupOn").value(monday.plusDays(1).toString())));
         changeStatus(first, "ACCEPT").andExpect(status().isOk());
-        changeStatus(first, "SHIP").andExpect(status().isOk());
+        changeStatus(first, "SHIP").andExpect(status().isConflict());
+        var today = NOW.atZone(VIENNA).toLocalDate();
+        var handover = "/api/staff/orders/" + first + "/items/" + artworkId + "/handover";
+        mvc.perform(post(handover).with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(RENTAL_CHECKS)).andExpect(status().isConflict());
+        entityManager.flush();
+        sql.update("update orderposition set rentstarttime = ? where order_id = ?", today.plusDays(1), first);
+        entityManager.clear();
+        mvc.perform(post(handover).with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(RENTAL_CHECKS)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SHIPPED"));
         changeStatus(continuation, "ACCEPT").andExpect(status().isOk());
         changeStatus(continuation, "SHIP").andExpect(status().isConflict());
-        changeStatus(continuation, "COMPLETE").andExpect(status().isConflict());
+        changeStatus(continuation, "COMPLETE").andExpect(status().isConflict())
+                .andExpect(status().reason("Melde zuerst alle fälligen Rückgaben dieser Bestellung."));
         var pickup = "/api/staff/orders/" + continuation + "/items/" + artworkId + "/pickup";
         var transfer = "/api/admin/orders/" + continuation + "/items/" + artworkId + "/deposit-transfer";
-        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isConflict());
-        mvc.perform(post(transfer).with(user("admin").roles("ADMIN"))).andExpect(status().isConflict());
+        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(RETURN_CHECKS)).andExpect(status().isConflict())
+                .andExpect(status().reason("Für dieses Werk kann die Rückgabe noch nicht gemeldet werden."));
+        mvc.perform(post(transfer).with(user("admin").roles("ADMIN"))).andExpect(status().isConflict())
+                .andExpect(status().reason("Für dieses Werk liegt keine gemeldete Rückgabe mit offener Kaution vor."));
 
-        var today = NOW.atZone(VIENNA).toLocalDate();
         entityManager.flush();
         sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ?",
                 today.minusDays(4), today.minusDays(2), first);
@@ -370,7 +386,8 @@ class OrderIntegrationTests {
         entityManager.clear();
 
         mvc.perform(post("/api/staff/orders/" + first + "/items/" + artworkId + "/pickup")
-                        .with(user("staff").roles("EMPLOYEE"))).andExpect(status().isConflict());
+                        .with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                        .content(RETURN_CHECKS)).andExpect(status().isConflict());
         changeStatus(first, "COMPLETE").andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].pickupOn").doesNotExist());
         verifyBookingStatus(artworkId, "RENTED");
@@ -378,7 +395,8 @@ class OrderIntegrationTests {
         verifyRental("other", newStart, newStart, 409);
         mvc.perform(post(pickup).with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
         mvc.perform(post(pickup).with(user("owner").roles("CUSTOMER"))).andExpect(status().isForbidden());
-        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isOk())
+        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(RETURN_CHECKS)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].pickupReportedAt").value(NOW.toString()))
                 .andExpect(jsonPath("$.items[0].continuationAvailable").value(false))
                 .andExpect(jsonPath("$.items[0].refundInitiatedAt").doesNotExist());
@@ -485,6 +503,62 @@ class OrderIntegrationTests {
         mvc.perform(patch("/api/staff/orders/" + id).with(user("staff").roles("EMPLOYEE"))
                         .contentType(MediaType.APPLICATION_JSON).content(action))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSION"));
+    }
+
+    @Test
+    void individualInspectionsGateHandoverAndDamageReviewGatesDepositTransfer() throws Exception {
+        var saleArtwork = artworks.save(Artwork.builder().title("Werk zum Kauf")
+                .availabilityStatus(AvailabilityStatus.BUYING).price(125).build());
+        var friday = next(DayOfWeek.FRIDAY);
+        var sunday = friday.plusDays(2);
+        long id = paidOrderId(mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"requestId":"%s","outcome":"APPROVED","expectedTotal":295,
+                         "items":[{"artworkId":%d,"type":"BUYING"},
+                                  {"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
+                        """.formatted(UUID.randomUUID(), saleArtwork.getId(), artworkId, friday, sunday))));
+        changeStatus(id, "ACCEPT").andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerFirstname").value("Demo"))
+                .andExpect(jsonPath("$.customerLastname").value("Kunde"));
+        var base = "/api/staff/orders/" + id + "/items/";
+        var sale = base + saleArtwork.getId() + "/handover";
+        var rental = base + artworkId + "/handover";
+        var pickup = base + artworkId + "/pickup";
+        var adminBase = "/api/admin/orders/" + id + "/items/" + artworkId;
+        mvc.perform(post(sale).with(user("owner").roles("CUSTOMER")).contentType(MediaType.APPLICATION_JSON)
+                .content(SALE_CHECKS)).andExpect(status().isForbidden());
+        mvc.perform(post(sale).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"checks\":[\"IDENTITY\"]}")).andExpect(status().isBadRequest());
+        changeStatus(id, "SHIP").andExpect(status().isConflict());
+        mvc.perform(post(sale).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                .content(SALE_CHECKS)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSION"));
+        changeStatus(id, "CANCEL").andExpect(status().isConflict());
+        mvc.perform(post(rental).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                .content(RENTAL_CHECKS)).andExpect(status().isConflict());
+        var today = NOW.atZone(VIENNA).toLocalDate();
+        entityManager.flush();
+        sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ? and ordertyp = 'R'",
+                today.minusDays(2), today.minusDays(1), id);
+        entityManager.clear();
+        mvc.perform(post(rental).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                .content(RENTAL_CHECKS)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SHIPPED"));
+        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"checks\":[\"ORDER\"],\"condition\":\"MINOR_DAMAGE\"}")).andExpect(status().isBadRequest());
+        var damage = RETURN_CHECKS.replace("NO_DAMAGE", "MINOR_DAMAGE").replace("}", ",\"notes\":\"Kratzer\"}");
+        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                .content(damage)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.artworkId == " + artworkId + ")].returnCondition").value(contains("MINOR_DAMAGE")))
+                .andExpect(jsonPath("$.items[?(@.artworkId == " + artworkId + ")].returnNotes").value(contains("Kratzer")));
+        mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                .content(RETURN_CHECKS)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.artworkId == " + artworkId + ")].returnCondition").value(contains("MINOR_DAMAGE")));
+        mvc.perform(post(adminBase + "/deposit-transfer").with(user("admin").roles("ADMIN"))).andExpect(status().isConflict());
+        mvc.perform(post(adminBase + "/damage-review").with(user("staff").roles("EMPLOYEE"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].customerFirstname").doesNotExist())
+                .andExpect(jsonPath("$[0].items[0].returnNotes").doesNotExist());
+        mvc.perform(post(adminBase + "/damage-review").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+        mvc.perform(post(adminBase + "/deposit-transfer").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
     }
 
     @Test

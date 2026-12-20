@@ -3,7 +3,7 @@ import {HttpClient} from '@angular/common/http';
 import {Component, computed, DestroyRef, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {CartLine, OrderView} from './order.model';
+import {CartLine, hasOpenDamage, OrderView, returnConditionLabels} from './order.model';
 
 interface Task {
   key: string;
@@ -46,7 +46,7 @@ function dashboardTasks(orders: OrderView[], today: string) {
     }
     if (order.status === 'PAID' || order.status === 'PROCESSION') {
       const groups = new Map<string | null, CartLine[]>();
-      for (const line of order.items.filter(item => !item.rentalContinuation)) {
+      for (const line of order.items.filter(item => !item.rentalContinuation && !item.handedOverAt)) {
         const date = line.deliveryOn ?? null;
         const lines = groups.get(date) ?? [];
         lines.push(line);
@@ -73,6 +73,9 @@ function dashboardTasks(orders: OrderView[], today: string) {
     for (const line of order.items) {
       if (line.pickupReportable && line.pickupOn && line.pickupOn <= today && !line.pickupReportedAt) {
         returns.push(taskFor(order, [line], line.pickupOn, line.pickupOn < today ? 'Überfällig' : 'Heute fällig'));
+      }
+      if (hasOpenDamage(line) && line.returnCondition) {
+        cases.push(taskFor(order, [line], null, `${returnConditionLabels[line.returnCondition]} · Admin-Prüfung ausstehend`));
       }
     }
   }

@@ -3,9 +3,11 @@ package at.spengergasse.VAG_Diplomarbeit.controller;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutResult;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.DepositNotice;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.HandoverRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.OrderView;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalCalendar;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalQuote;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.ReturnRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.UpdateRequest;
 import at.spengergasse.VAG_Diplomarbeit.service.OrderService;
 import jakarta.validation.Valid;
@@ -81,8 +83,18 @@ public class OrderController {
     }
 
     @PostMapping("/api/staff/orders/{id}/items/{artworkId}/pickup")
-    public OrderView reportPickup(@PathVariable long id, @PathVariable long artworkId) {
-        return orders.reportPickup(id, artworkId);
+    public OrderView reportPickup(@PathVariable long id, @PathVariable long artworkId, @Valid @RequestBody ReturnRequest request) {
+        return orders.reportPickup(id, artworkId, request);
+    }
+
+    @PostMapping("/api/staff/orders/{id}/items/{artworkId}/handover")
+    public OrderView reportHandover(@PathVariable long id, @PathVariable long artworkId, @Valid @RequestBody HandoverRequest request) {
+        return orders.reportHandover(id, artworkId, request);
+    }
+
+    @PostMapping("/api/admin/orders/{id}/items/{artworkId}/damage-review")
+    public OrderView reviewDamage(@PathVariable long id, @PathVariable long artworkId) {
+        return orders.reviewDamage(id, artworkId);
     }
 
     @PostMapping("/api/admin/orders/{id}/items/{artworkId}/deposit-transfer")

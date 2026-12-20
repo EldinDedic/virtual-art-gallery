@@ -1,11 +1,12 @@
 import {CurrencyPipe, DatePipe, DecimalPipe} from '@angular/common';
 import {Component, computed, input, output} from '@angular/core';
-import {CartLine, OrderView, RentalUpdate, StaffAction} from './order.model';
+import {CartLine, hasOpenDamage, OrderView, RentalUpdate, returnConditionLabels, StaffAction} from './order.model';
 import {inclusiveRentalDays} from './rental-dates';
+import {OrderInspectionComponent} from './order-inspection.component';
 
 @Component({
   selector: 'vag-order-history',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, OrderInspectionComponent],
   template: `
     @if (!visibleOrders().length) {
       <p>{{pending() ? 'Bestellungen werden geladen …' : focusedOrderId() !== null ? 'Die ausgewählte Bestellung ist nicht verfügbar.' : 'Keine Bestellungen vorhanden.'}}</p>
@@ -14,7 +15,9 @@ import {inclusiveRentalDays} from './rental-dates';
       <article class="order">
         <h2>Bestellung #{{order.id}}</h2>
         <p class="order-summary">{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
-        @if (staff()) { <p>Kundennummer {{order.customerId}}</p> }
+        @if (staff()) {
+          <p class="order-customer"><strong>Kunde:</strong> {{order.customerFirstname || '—'}} {{order.customerLastname || '—'}} · Kundennummer {{order.customerId}}</p>
+        }
         <ul>
           @for (line of order.items; track line.artworkId) {
             @let showRentalPrices = !staff() && line.type === 'RENTING';
@@ -65,22 +68,28 @@ import {inclusiveRentalDays} from './rental-dates';
                 @let appointmentFormat = showRentalPrices ? 'ccc, dd.MM.yyyy' : 'EEEE, dd.MM.yyyy';
                 <div class="rental-appointments">
                   @if (line.deliveryOn) {
-                    <p><strong>Lieferung</strong> am {{(line.deliveryOn + 'T00:00:00Z') | date:appointmentFormat:'UTC'}} von 08:00 bis 17:00 Uhr</p>
+                    <p><strong>Abholung</strong> am {{(line.deliveryOn + 'T00:00:00Z') | date:appointmentFormat:'UTC'}} von 08:00 bis 17:00 Uhr</p>
                   }
                   @if (line.pickupOn) {
-                    <p><strong>Abholung</strong> am {{(line.pickupOn + 'T00:00:00Z') | date:appointmentFormat:'UTC'}} von 08:00 bis 17:00 Uhr</p>
+                    <p><strong>Rückgabe</strong> am {{(line.pickupOn + 'T00:00:00Z') | date:appointmentFormat:'UTC'}} von 08:00 bis 17:00 Uhr</p>
                   } @else if (order.status !== 'CANCELLED' && order.status !== 'REJECTED') {
-                    <p>Die Abholung findet nach der letzten Anschlussleihe statt.</p>
+                    <p>Die Rückgabe findet nach der letzten Anschlussleihe statt.</p>
                   }
                   @if (line.deliveryOn || line.pickupOn) {
-                    <p class="rental-presence-note">Zu den genannten Terminen muss jemand am Lieferort anwesend sein.</p>
+                    <p class="rental-presence-note">Zu den genannten Terminen muss der Kunde persönlich in der Galerie erscheinen.</p>
                   }
                 </div>
               }
+              @if (staff() && line.handoverReportable) {
+                <vag-order-inspection [type]="line.type === 'RENTING' ? 'rental-pickup' : 'sale-pickup'"
+                  [groupId]="'handover-' + order.id + '-' + line.artworkId" [pending]="pending()"
+                  (confirmed)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'handover', inspection: $event})" />
+              } @else if (staff() && line.handedOverAt) {
+                <p class="inspection-complete">{{line.type === 'RENTING' ? 'Rental Pickup' : 'Sale Pickup'}} bestätigt am {{line.handedOverAt | date:'dd.MM.yyyy, HH:mm'}} Uhr.</p>
+              }
               @if (employee() && line.pickupReportable) {
-                <button type="button" [disabled]="pending()" (click)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'pickup'})">
-                  Abholung nach Prüfung melden
-                </button>
+                <vag-order-inspection type="rental-return" [groupId]="'return-' + order.id + '-' + line.artworkId" [pending]="pending()"
+                  (confirmed)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'pickup', inspection: $event})" />
               }
               @if (!staff() && line.continuationAvailable) {
                 <button class="continue-rental" type="button" [disabled]="pending()" (click)="continueRental.emit(line.artworkId)">
@@ -88,9 +97,23 @@ import {inclusiveRentalDays} from './rental-dates';
                 </button>
               }
               @if (staff() && line.pickupReportedAt) {
-                <p>Abholung nach Prüfung gemeldet.</p>
+                <p>Rückgabe nach Prüfung gemeldet.</p>
+                @if (line.returnCondition; as condition) {
+                  <p class="inspection-complete">Rental Return bestätigt am {{line.pickupReportedAt | date:'dd.MM.yyyy, HH:mm'}} Uhr · {{conditionLabels[condition]}}</p>
+                  @if (line.returnNotes) { <p class="inspection-notes">Bemerkungen: {{line.returnNotes}}</p> }
+                  @if (line.damageReviewedAt) {
+                    <p>Schadensfall durch Admin geprüft.</p>
+                  }
+                }
                 @if (line.refundInitiatedAt) {
                   <p>Kautionsüberweisung veranlasst.</p>
+                } @else if (hasOpenDamage(line)) {
+                  <p class="damage-case">Klärungsfall: Schaden gemeldet.
+                    @if (line.depositAmount != null && !line.depositCreditedOn) { Die Kaution ist bis zur Admin-Prüfung gesperrt. }
+                  </p>
+                  @if (admin()) {
+                    <button type="button" [disabled]="pending()" (click)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'damage-review'})">Schadensfall als geprüft markieren</button>
+                  }
                 } @else if (admin() && line.depositAmount != null && !line.depositCreditedOn) {
                   <p>Kaution {{line.depositAmount | currency:'EUR'}}. Führe die Überweisung im Onlinebanking aus.</p>
                   <button type="button" [disabled]="pending()" (click)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'deposit-transfer'})">
@@ -109,12 +132,9 @@ import {inclusiveRentalDays} from './rental-dates';
             @if (order.status === 'PAID') {
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'ACCEPT'})">Annehmen</button>
             }
-            @if (order.status === 'PAID' || order.status === 'PROCESSION') {
+            @if ((order.status === 'PAID' || order.status === 'PROCESSION') && !hasHandover(order)) {
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'REJECT'})">Ablehnen</button>
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'CANCEL'})">Stornieren</button>
-            }
-            @if (order.status === 'PROCESSION' && !onlyContinuations(order)) {
-              <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'SHIP'})">Versendet</button>
             }
             @if (order.status === 'SHIPPED' || (order.status === 'PROCESSION' && onlyContinuations(order))) {
               <button [disabled]="pending() || awaitingPickup(order)" (click)="update.emit({id: order.id, action:'COMPLETE'})">Abschließen</button>
@@ -168,9 +188,15 @@ import {inclusiveRentalDays} from './rental-dates';
     .rental-with-prices .rental-appointments p { margin-block: .1rem; }
     .rental-with-prices .rental-appointments .rental-presence-note { margin-block-start: .85rem; }
     .continue-rental { margin-block-start: 1.3rem; padding-inline: 1rem; }
+    .order-customer, .inspection-notes { overflow-wrap: anywhere; }
+    .inspection-notes { white-space: pre-wrap; }
+    .inspection-complete { color: #4a6543; font-weight: 600; }
+    .damage-case { color: #8d343f; font-weight: 600; }
   `
 })
 export class OrderHistoryComponent {
+  protected readonly conditionLabels = returnConditionLabels;
+  protected readonly hasOpenDamage = hasOpenDamage;
   readonly orders = input.required<OrderView[]>();
   readonly pending = input(false);
   readonly staff = input(false);
@@ -195,6 +221,10 @@ export class OrderHistoryComponent {
     return order.items.length > 0 && order.items.every(line => line.rentalContinuation);
   }
 
+  protected hasHandover(order: OrderView): boolean {
+    return order.items.some(line => !!line.handedOverAt);
+  }
+
   protected awaitingPickup(order: OrderView): boolean {
     return order.items.some(line => line.pickupOn && !line.pickupReportedAt);
   }
@@ -203,7 +233,7 @@ export class OrderHistoryComponent {
     PENDING: 'Offen',
     PAID: 'Testzahlung genehmigt',
     PROCESSION: 'Angenommen',
-    SHIPPED: 'Versendet',
+    SHIPPED: 'Abgeholt',
     COMPLETED: 'Abgeschlossen',
     REJECTED: 'Abgelehnt',
     CANCELLED: 'Storniert'

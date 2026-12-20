@@ -1,12 +1,17 @@
 export type OrderType = 'BUYING' | 'RENTING';
 export type TestOutcome = 'APPROVED' | 'DECLINED' | 'CANCELLED';
 export type StaffAction = 'ACCEPT' | 'REJECT' | 'CANCEL' | 'SHIP' | 'COMPLETE';
-export type RentalAction = 'pickup' | 'deposit-transfer';
-export interface RentalUpdate {
-  id: number;
-  artworkId: number;
-  action: RentalAction;
+export type InspectionCheck = 'IDENTITY' | 'ORDER' | 'PAYMENT' | 'DEPOSIT' | 'ARTWORK' | 'CONDITION' | 'RELEASE' | 'COMPARISON' | 'DOCUMENTATION';
+export type ReturnCondition = 'NO_DAMAGE' | 'MINOR_DAMAGE' | 'MAJOR_DAMAGE';
+export type InspectionType = 'rental-pickup' | 'rental-return' | 'sale-pickup';
+export interface InspectionConfirmation {
+  checks: InspectionCheck[];
+  condition?: ReturnCondition;
+  notes?: string;
 }
+export type RentalUpdate =
+  | {id: number; artworkId: number; action: 'pickup' | 'handover'; inspection: InspectionConfirmation}
+  | {id: number; artworkId: number; action: 'deposit-transfer' | 'damage-review'};
 
 export interface DepositNotice {
   orderId: number;
@@ -33,6 +38,19 @@ export interface CartLine {
   pickupReportedAt?: string | null;
   refundInitiatedAt?: string | null;
   continuationAvailable?: boolean;
+  handoverReportable?: boolean;
+  handedOverAt?: string | null;
+  returnCondition?: ReturnCondition | null;
+  returnNotes?: string | null;
+  damageReviewedAt?: string | null;
+}
+
+export const returnConditionLabels: Record<ReturnCondition, string> = {
+  NO_DAMAGE: 'No Damage', MINOR_DAMAGE: 'Minor Damage', MAJOR_DAMAGE: 'Major Damage'
+};
+
+export function hasOpenDamage(line: CartLine): boolean {
+  return !!line.returnCondition && line.returnCondition !== 'NO_DAMAGE' && !line.damageReviewedAt;
 }
 
 export interface RentalQuote {
@@ -53,6 +71,8 @@ export interface OrderView {
   paymentStatus: 'SIMULATED';
   total: number;
   items: CartLine[];
+  customerFirstname?: string | null;
+  customerLastname?: string | null;
 }
 
 export interface CheckoutResult {

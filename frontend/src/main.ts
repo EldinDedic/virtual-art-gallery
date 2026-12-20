@@ -1048,9 +1048,10 @@ class App {
  }
 
  updateRental(change: RentalUpdate): void {
-   const base = change.action === 'pickup' ? '/api/staff/orders/' : '/api/admin/orders/';
-   this.saveOrderChange(this.http.post<OrderView>(base + change.id + '/items/' + change.artworkId + '/' + change.action, {}),
-     'Die Änderung für dieses Mietwerk konnte nicht gespeichert werden. Lade die Bestellübersicht erneut.');
+   const base = 'inspection' in change ? '/api/staff/orders/' : '/api/admin/orders/';
+   const body = 'inspection' in change ? change.inspection : {};
+   this.saveOrderChange(this.http.post<OrderView>(base + change.id + '/items/' + change.artworkId + '/' + change.action, body),
+     'Die Änderung für dieses Kunstwerk konnte nicht gespeichert werden. Lade die Bestellübersicht erneut.');
  }
 
  private saveOrderChange(request: Observable<OrderView>, errorText: string): void {

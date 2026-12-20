@@ -2,6 +2,7 @@ package at.spengergasse.VAG_Diplomarbeit.dto.order;
 
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
+import at.spengergasse.VAG_Diplomarbeit.domain.ReturnCondition;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
@@ -14,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public final class OrderDtos {
@@ -21,6 +23,12 @@ public final class OrderDtos {
 
     public enum TestOutcome { APPROVED, DECLINED, CANCELLED }
     public enum StaffAction { ACCEPT, REJECT, CANCEL, SHIP, COMPLETE }
+    public enum InspectionCheck { IDENTITY, ORDER, PAYMENT, DEPOSIT, ARTWORK, CONDITION, RELEASE, COMPARISON, DOCUMENTATION }
+
+    public record HandoverRequest(@NotEmpty @Size(max = 9) Set<@NotNull InspectionCheck> checks) {}
+
+    public record ReturnRequest(@NotEmpty @Size(max = 9) Set<@NotNull InspectionCheck> checks,
+                                @NotNull ReturnCondition condition, @Size(max = 1000) String notes) {}
 
     public record Item(
             @NotNull @Positive Long artworkId,
@@ -64,7 +72,12 @@ public final class OrderDtos {
             boolean pickupReportable,
             Instant pickupReportedAt,
             Instant refundInitiatedAt,
-            boolean continuationAvailable) {}
+            boolean continuationAvailable,
+            boolean handoverReportable,
+            Instant handedOverAt,
+            ReturnCondition returnCondition,
+            String returnNotes,
+            Instant damageReviewedAt) {}
 
     public record OrderView(
             long id,
@@ -73,7 +86,9 @@ public final class OrderDtos {
             OrderStatus status,
             String paymentStatus,
             BigDecimal total,
-            List<LineView> items) {}
+            List<LineView> items,
+            String customerFirstname,
+            String customerLastname) {}
 
     public record CheckoutResult(TestOutcome outcome, OrderView order) {}
 }

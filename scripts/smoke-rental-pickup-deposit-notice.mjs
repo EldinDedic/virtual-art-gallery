@@ -8,7 +8,7 @@ assert.equal(app.protocol, 'http:');
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 
 const line = {
-  artworkId: 7, title: 'Testwerk für Abholung', type: 'RENTING', amount: 150,
+  artworkId: 7, title: 'Testwerk für Rückgabe', type: 'RENTING', amount: 150,
   rentFrom: '2026-12-11', rentThrough: '2026-12-13', deliveryOn: '2026-12-10', pickupOn: '2026-12-14',
   depositCharged: true, depositAmount: 125, pickupReportable: true
 };
@@ -26,7 +26,8 @@ const customerOrders = [order, ...[singleDay, multipleDays, continuation, legacy
   ...order, id: order.id + 1 + index, total: item.amount, items: [item]
 }))].reverse();
 const otherCustomerOrders = customerOrders.slice(3, 5).map(item => ({...item, id: item.id + 10, customerId: 23}));
-const staffOrders = [order, ...[40, 39, 38].map(id => ({...order, id, total: purchase.amount, items: [purchase]}))];
+const staffOrders = [order, ...[40, 39, 38].map(id => ({...order, id,
+  status: id === 40 ? 'PROCESSION' : order.status, total: purchase.amount, items: [{...purchase, handoverReportable: id === 40}]}))];
 const actions = [];
 const expiry = '2026-12-18T12:00:00Z';
 const browser = await chromium.launch({channel: 'msedge', headless: true});
@@ -47,13 +48,23 @@ try {
         await route.fulfill({json: orders});
       } else if (pathname.endsWith('/pickup') && request.method() === 'POST') {
         assert.equal(role, 'EMPLOYEE');
+        assert.deepEqual(request.postDataJSON(), {checks: ['ORDER', 'ARTWORK', 'CONDITION', 'COMPARISON', 'DOCUMENTATION'],
+          condition: 'MAJOR_DAMAGE', notes: 'Rahmen beschädigt'});
         actions.push(pathname);
         line.pickupReportedAt = '2026-12-14T13:00:00Z';
         line.pickupReportable = false;
+        line.returnCondition = 'MAJOR_DAMAGE';
+        line.returnNotes = 'Rahmen beschädigt';
+        await route.fulfill({json: order});
+      } else if (pathname.endsWith('/damage-review') && request.method() === 'POST') {
+        assert.equal(role, 'ADMIN');
+        actions.push(pathname);
+        line.damageReviewedAt = '2026-12-15T11:00:00Z';
         await route.fulfill({json: order});
       } else if (pathname.endsWith('/deposit-transfer') && request.method() === 'POST') {
         assert.equal(role, 'ADMIN');
         assert.ok(line.pickupReportedAt);
+        assert.ok(line.damageReviewedAt);
         actions.push(pathname);
         line.refundInitiatedAt = '2026-12-15T12:00:00Z';
         await route.fulfill({json: order});
@@ -79,10 +90,10 @@ try {
   assert.deepEqual(await orderHeadings(recentHistory).allTextContents(), ['Bestellung #47', 'Bestellung #46', 'Bestellung #45']);
   await card(54).waitFor();
   assert.deepEqual(await orderHeadings(history).allTextContents(), ['Bestellung #54', 'Bestellung #53']);
-  assert.equal(await card(54).getByText('Lieferung am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
-  assert.equal(await card(54).getByText('Abholung am Do, 17.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
-  assert.equal(await card(54).getByText(/muss jemand am Lieferort anwesend sein/).isVisible(), true);
-  assert.equal(await history.getByRole('button', {name: /Abholung.*melden|Überweisung.*markieren/}).count(), 0);
+  assert.equal(await card(54).getByText('Abholung am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await card(54).getByText('Rückgabe am Do, 17.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await card(54).getByText(/muss der Kunde persönlich in der Galerie erscheinen/).isVisible(), true);
+  assert.equal(await history.getByRole('button', {name: /Rückgabe.*melden|Überweisung.*markieren/}).count(), 0);
 
   const priceRows = order => order.locator('.rental-price-row').evaluateAll(rows => rows.map(row =>
     Array.from(row.querySelectorAll('dt, dd span'), cell => cell.textContent.trim())));
@@ -177,12 +188,26 @@ try {
   assert.equal(await history.getByText(/Zum jeweiligen Termin muss jemand am Lieferort anwesend sein/).isVisible(), true);
 
   const employee = await visit('EMPLOYEE', 'staff-orders');
-  await employee.getByText('Abholung am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
+  await employee.getByText('Rückgabe am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
   assert.equal(await orderHeadings(employee).count(), 4);
-  await employee.getByRole('button', {name: 'Abholung nach Prüfung melden', exact: true}).click();
-  await employee.getByText('Abholung nach Prüfung gemeldet.', {exact: true}).waitFor();
+  const inspection = employee.getByRole('region', {name: 'Rental Return', exact: true});
+  const confirmReturn = inspection.getByRole('button', {name: 'Confirm Rental Return'});
+  await confirmReturn.waitFor();
+  assert.equal(await confirmReturn.isDisabled(), true);
+  for (const check of await inspection.getByRole('checkbox').all()) await check.check();
+  assert.equal(await confirmReturn.isDisabled(), true);
+  await inspection.getByRole('radio', {name: 'Major Damage'}).check();
+  await inspection.getByLabel('Bemerkungen (optional)').fill('Rahmen beschädigt');
+  await confirmReturn.click();
+  await employee.getByText('Rückgabe nach Prüfung gemeldet.', {exact: true}).waitFor();
   assert.equal(await employee.getByRole('button', {name: /Überweisung.*markieren/}).count(), 0);
   const admin = await visit('ADMIN', 'staff-orders');
+  await orderCard(admin, 42).getByText('Rückgabe nach Prüfung gemeldet.', {exact: true}).waitFor();
+  assert.equal(await orderCard(admin, 40).getByRole('button', {name: 'Confirm Sale Pickup', exact: true}).isVisible(), true);
+  assert.match(await orderCard(admin, 42).locator('.order-summary').innerText(), /Abgeholt/);
+  await admin.getByText('Rahmen beschädigt', {exact: false}).waitFor();
+  assert.equal(await admin.getByRole('button', {name: /Überweisung.*markieren/}).count(), 0);
+  await admin.getByRole('button', {name: 'Schadensfall als geprüft markieren'}).click();
   await admin.getByText(/Führe die Überweisung im Onlinebanking aus/).waitFor();
   await admin.getByRole('button', {name: 'Überweisung als veranlasst markieren', exact: true}).click();
   await admin.getByText('Kautionsüberweisung veranlasst.', {exact: true}).waitFor();
@@ -190,11 +215,11 @@ try {
   const checkout = await visit('CUSTOMER', 'checkout');
   const notice = checkout.getByText('Die Überweisung der Kaution wurde veranlasst und wird innerhalb der nächsten drei Tage auf deinem Bankkonto wirksam.');
   await notice.waitFor();
-  assert.match(await checkout.locator('vag-deposit-notices').innerText(), /Testwerk für Abholung.*125,00/);
+  assert.match(await checkout.locator('vag-deposit-notices').innerText(), /Testwerk für Rückgabe.*125,00/);
   await checkout.clock.fastForward(31_000);
   await notice.waitFor({state: 'detached'});
-  assert.deepEqual(actions, ['/api/staff/orders/42/items/7/pickup', '/api/admin/orders/42/items/7/deposit-transfer']);
-  console.log('Edge: neueste Kundenbestellungen, Mietpreise, Layout, Termine, Abholung, Kautionsmeldung und Hinweisablauf geprüft.');
+  assert.deepEqual(actions, ['/api/staff/orders/42/items/7/pickup', '/api/admin/orders/42/items/7/damage-review', '/api/admin/orders/42/items/7/deposit-transfer']);
+  console.log('Edge: neueste Kundenbestellungen, Mietpreise, Abholung und Rückgabe, Kautionsmeldung und Hinweisablauf geprüft.');
 } finally {
   await browser.close();
 }

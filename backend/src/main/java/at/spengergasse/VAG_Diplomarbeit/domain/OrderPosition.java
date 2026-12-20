@@ -51,6 +51,19 @@ public class OrderPosition {
     @Column(name = "pickup_reported_at")
     private Instant pickupReportedAt;
 
+    @Column(name = "handed_over_at")
+    private Instant handedOverAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "return_condition", length = 20)
+    private ReturnCondition returnCondition;
+
+    @Column(name = "return_notes", length = 1000)
+    private String returnNotes;
+
+    @Column(name = "damage_reviewed_at")
+    private Instant damageReviewedAt;
+
     @ManyToOne
     @JoinColumn (name ="order_id")
     private OrderEntity orderEntity;
