@@ -1,0 +1,56 @@
+<div class="dashboard-date">
+  <p>{{(today() + 'T00:00:00Z') | date:'EEEE, d. MMMM yyyy':'UTC'}}</p>
+  <button type="button" class="refresh" [disabled]="state() === 'loading'" (click)="refresh()">Aktualisieren</button>
+</div>
+
+@if (state() === 'loading') {
+  <p class="dashboard-message" role="status">Aufgaben werden geladen …</p>
+} @else if (state() === 'error') {
+  <p class="dashboard-message" role="alert">Die Aufgaben konnten nicht geladen werden. Versuche es erneut.</p>
+} @else {
+  <section class="next-handover" aria-labelledby="next-handover-heading">
+    <div>
+      <h2 id="next-handover-heading">Nächste Übergabe</h2>
+      @if (work().next; as task) {
+        <p class="next-date">{{(task.date + 'T00:00:00Z') | date:'EEEE, dd.MM.yyyy':'UTC'}} · 08:00–17:00 Uhr</p>
+        <p class="next-title">{{task.title}}</p>
+        <p class="task-reference">Bestellung #{{task.orderId}} · Kunde #{{task.customerId}} · {{task.detail}}</p>
+      } @else {
+        <p class="next-title">Keine weitere Abholung mit Termin geplant.</p>
+      }
+    </div>
+    @if (work().next; as task) {
+      <a class="task-link next-link" routerLink="/staff-orders" [queryParams]="{order: task.orderId}">Übergabe starten</a>
+    }
+  </section>
+
+  <div class="task-grid">
+    @for (section of sections(); track section.key) {
+      <section class="task-card" [class]="section.key" [attr.aria-labelledby]="section.key + '-heading'">
+        <header class="task-card-header">
+          <h2 [id]="section.key + '-heading'">{{section.title}}</h2>
+          <span class="task-count" [attr.aria-label]="section.tasks.length + ' offene Aufgaben'">{{section.tasks.length}}</span>
+        </header>
+        @if (section.tasks.length === 0) {
+          <p class="empty">{{section.empty}}</p>
+        } @else {
+          <ul class="task-list">
+            @for (task of section.tasks; track task.key) {
+              <li class="task-row">
+                <div class="task-info">
+                  <p class="task-title">{{task.title}}</p>
+                  <p class="task-reference">Bestellung #{{task.orderId}} · Kunde #{{task.customerId}}</p>
+                  @if (task.date) {
+                    <p class="task-date" [class.overdue]="task.date < today()">{{(task.date + 'T00:00:00Z') | date:'dd.MM.yyyy':'UTC'}} · 08:00–17:00 Uhr</p>
+                  }
+                  <p class="task-detail" [class.overdue]="section.key === 'cases' || (task.date && task.date < today())">{{task.detail}}</p>
+                </div>
+                <a class="task-link" routerLink="/staff-orders" [queryParams]="{order: task.orderId}">{{section.action}}</a>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
+  </div>
+}

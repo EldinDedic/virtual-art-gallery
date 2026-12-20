@@ -10,6 +10,7 @@ import {catchError, EMPTY, exhaustMap, filter, finalize, interval, Observable, t
 import {CheckoutComponent} from './orders/checkout.component';
 import {DepositNoticesComponent} from './orders/deposit-notices.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
+import {EmployeeDashboardComponent} from './orders/employee-dashboard.component';
 import {NewsComponent} from './news/news.component';
 import {mainNavigationPages, MainNavigationComponent, type NavigationRole} from './navigation/main-navigation.component';
 import {RevealNavigationDirective} from './navigation/reveal-navigation.directive';
@@ -96,7 +97,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CustomerProfileOverviewComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CustomerProfileOverviewComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,EmployeeDashboardComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
  <ng-template #statisticsStatus>
@@ -137,6 +138,7 @@ template:`
        alt="Metallglobus mit Kontinenten aus Draht in einer beleuchteten Kunstgalerie">
 } @else if (page === 'dashboard') {
   @if (staff) {
+    @if (navigationRole === 'employee') { <vag-employee-dashboard /> }
     <div class="entry-actions">
       <a routerLink="/artworks">Kunstwerke verwalten</a>
       <a routerLink="/staff-orders">Bestellungen öffnen</a>
@@ -316,8 +318,14 @@ template:`
   }
 }
 @else if(page==='orders'||page==='staff-orders'){
+  @if (focusedStaffOrderId !== null) {
+    <div class="entry-actions">
+      <a routerLink="/dashboard">Zurück zum Dashboard</a>
+      <a routerLink="/staff-orders">Alle Bestellungen</a>
+    </div>
+  }
   <vag-order-history [orders]="orders" [pending]="checkoutPending || rentalPending" [staff]="page==='staff-orders'"
-    [employee]="page==='staff-orders' && employee" [admin]="page==='staff-orders' && admin"
+    [employee]="page==='staff-orders' && employee" [admin]="page==='staff-orders' && admin" [focusedOrderId]="focusedStaffOrderId"
     (update)="updateOrder($event)" (rentalUpdate)="updateRental($event)" (continueRental)="continueRental($event)" />
 }
 @else {
@@ -694,6 +702,9 @@ class App {
  guestSelection = readGuestSelection();
  restoringCart = false;
  orders: OrderView[] = [];
+ get focusedStaffOrderId(): string | null {
+   return this.page === 'staff-orders' ? this.route.snapshot.queryParamMap.get('order') : null;
+ }
  checkoutPending = false;
  checkoutResult: CheckoutResult | null = null;
  rentalPending = false;

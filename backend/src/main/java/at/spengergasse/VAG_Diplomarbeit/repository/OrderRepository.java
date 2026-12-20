@@ -1,6 +1,8 @@
 package at.spengergasse.VAG_Diplomarbeit.repository;
 
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderEntity;
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,8 +10,10 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
@@ -25,6 +29,18 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
             order by o.orderId desc
             """)
     List<OrderEntity> findWithPendingDepositTransfers();
+
+    @Query("""
+            select o from OrderEntity o
+            where o.orderStatus in :openStatuses or (o.orderStatus = :completedStatus and exists (
+                select p.orderPositionId from OrderPosition p
+                where p.orderEntity = o and p.orderTyp = :rentalType
+                  and p.pickupReportedAt is null and p.rentEndTime < :today
+            ))
+            order by o.orderId desc
+            """)
+    List<OrderEntity> findWithOutstandingWork(Set<OrderStatus> openStatuses, OrderStatus completedStatus,
+                                              OrderTyp rentalType, LocalDate today);
 
     boolean existsByCustomerId(long customerId);
 

@@ -298,7 +298,16 @@ public class OrderService {
         var visible = new LinkedHashMap<Long, OrderEntity>();
         orders.findWithPendingDepositTransfers().forEach(order -> visible.put(order.getOrderId(), order));
         orders.findAllByOrderByOrderIdDesc(RECENT_ORDERS).forEach(order -> visible.putIfAbsent(order.getOrderId(), order));
-        return visible.values().stream().map(this::view).toList();
+        var result = new ArrayList<>(visible.values().stream().map(this::view).toList());
+        var openStatuses = Set.of(OrderStatus.PENDING, OrderStatus.PAID, OrderStatus.PROCESSION, OrderStatus.SHIPPED);
+        orders.findWithOutstandingWork(openStatuses, OrderStatus.COMPLETED, OrderTyp.RENTING,
+                        LocalDate.now(businessClock)).stream()
+                .filter(order -> !visible.containsKey(order.getOrderId()))
+                .map(this::view)
+                .filter(order -> order.status() != OrderStatus.COMPLETED
+                        || order.items().stream().anyMatch(LineView::pickupReportable))
+                .forEach(result::add);
+        return result;
     }
 
     @Transactional(readOnly = true)

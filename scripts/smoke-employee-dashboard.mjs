@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require(process.env.VAG_PLAYWRIGHT_PATH ?? 'playwright');
+const app = new URL(process.argv[2] ?? 'http://127.0.0.1:2026');
+assert.equal(app.protocol, 'http:');
+assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
+
+const today = '2026-12-14';
+const yesterday = '2026-12-11';
+const tomorrow = '2026-12-15';
+const rental = (artworkId, title, fields = {}) => ({
+  artworkId, title, type: 'RENTING', rentFrom: today, rentThrough: tomorrow, amount: 45,
+  deliveryOn: null, pickupOn: null, pickupReportable: false, ...fields
+});
+const purchase = {artworkId: 5, title: 'Kauf ohne Termin', type: 'BUYING', amount: 125};
+const order = (id, status, ...items) => ({id, customerId: id + 100, date: yesterday,
+  status, paymentStatus: 'SIMULATED', total: items.reduce((sum, item) => sum + item.amount, 0), items});
+let orders = [
+  order(101, 'PROCESSION', rental(1, 'Erste Leihe', {deliveryOn: today}), rental(2, 'Zweite Leihe', {deliveryOn: today})),
+  order(102, 'PAID', rental(3, 'Heute noch annehmen', {deliveryOn: today})),
+  order(103, 'PROCESSION', rental(4, 'Abholung verpasst', {deliveryOn: yesterday})),
+  order(104, 'PROCESSION', rental(14, 'Abholung morgen', {deliveryOn: tomorrow})),
+  order(105, 'PROCESSION', purchase),
+  order(106, 'PROCESSION', rental(6, 'Anschlussrückgabe', {rentalContinuation: true, pickupOn: today, pickupReportable: true})),
+  order(107, 'PAID', rental(7, 'Anschlussannahme', {rentalContinuation: true})),
+  order(108, 'SHIPPED', rental(8, 'Verspätete Rückgabe', {pickupOn: yesterday, pickupReportable: true})),
+  order(109, 'SHIPPED', rental(9, 'Bereits zurückgegeben', {pickupOn: yesterday, pickupReportedAt: '2026-12-11T12:00:00Z'})),
+  order(110, 'SHIPPED', rental(10, 'Rückgabe morgen', {pickupOn: tomorrow})),
+  order(111, 'CANCELLED', rental(11, 'Storniertes Werk', {deliveryOn: today})),
+  order(112, 'PENDING', purchase),
+  order(113, 'COMPLETED', rental(13, 'Frühere offene Rückgabe', {pickupOn: today, pickupReportable: true})),
+  order(114, 'COMPLETED', purchase),
+  order(115, 'PAID', rental(15, 'Miettermin fehlt')),
+  order(116, 'SHIPPED', purchase)
+];
+
+const browser = await chromium.launch({channel: 'msedge', headless: true});
+const pageErrors = [];
+let fail = false;
+let staffReads = 0;
+const writes = [];
+
+try {
+  async function visit(role, viewport = {width: 1440, height: 900}) {
+    const page = await browser.newPage({viewport, locale: 'de-AT', timezoneId: 'America/New_York'});
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.clock.setFixedTime(new Date('2026-12-13T23:30:00Z'));
+    if (role) await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-session'));
+    await page.route('**/api/**', async route => {
+      const request = route.request();
+      const {pathname} = new URL(request.url());
+      if (pathname === '/api/me') return route.fulfill({json: {username: 'Testkonto', roles: [{authority: `ROLE_${role}`}]}});
+      if (pathname === '/api/staff/orders') {
+        assert.equal(role, 'EMPLOYEE');
+        staffReads++;
+        return fail ? route.fulfill({status: 500}) : route.fulfill({json: orders});
+      }
+      if (request.method() === 'PATCH' && pathname === '/api/staff/orders/101') {
+        assert.deepEqual(request.postDataJSON(), {action: 'SHIP'});
+        writes.push(pathname);
+        orders[0] = {...orders[0], status: 'SHIPPED'};
+        return route.fulfill({json: orders[0]});
+      }
+      if (request.method() === 'POST' && pathname === '/api/staff/orders/108/items/8/pickup') {
+        writes.push(pathname);
+        const index = orders.findIndex(item => item.id === 108);
+        const current = orders[index];
+        orders[index] = {...current, items: current.items.map(item => ({...item, pickupReportable: false,
+          pickupReportedAt: '2026-12-14T08:30:00Z'}))};
+        return route.fulfill({json: orders[index]});
+      }
+      assert.equal(request.method(), 'GET');
+      return route.fulfill({json: []});
+    });
+    await page.goto(new URL('/#/dashboard', app).href);
+    return page;
+  }
+
+  const page = await visit('EMPLOYEE');
+  const dashboard = page.locator('vag-employee-dashboard');
+  const next = dashboard.getByRole('region', {name: 'Nächste Übergabe'});
+  const section = name => dashboard.getByRole('region', {name, exact: true});
+  const checkCount = async (name, count) => {
+    const card = section(name);
+    await card.locator(`.task-count[aria-label="${count} offene Aufgaben"]`).waitFor();
+    assert.equal(await card.locator('.task-row').count(), count);
+  };
+  await next.getByText('Bestellung #101', {exact: false}).waitFor();
+  await dashboard.getByText('Montag, 14. Dezember 2026', {exact: true}).waitFor();
+  await checkCount('Heute zur Abholung', 2);
+  await checkCount('Offene Übergaben', 7);
+  await checkCount('Leihen mit Rückgabe', 3);
+  await checkCount('Klärungsfälle', 3);
+  assert.equal(await section('Heute zur Abholung').getByText('Erste Leihe (Leihe) · Zweite Leihe (Leihe)', {exact: true}).count(), 1);
+  await section('Offene Übergaben').getByText('Kauf ohne Termin (Kauf)', {exact: true}).waitFor();
+  await section('Offene Übergaben').getByText('Anschlussannahme (Leihe)', {exact: true}).waitFor();
+  await section('Leihen mit Rückgabe').getByText('Verspätete Rückgabe (Leihe)', {exact: true}).waitFor();
+  await section('Klärungsfälle').getByText('Abholtermin verstrichen', {exact: true}).waitFor();
+  assert.deepEqual(writes, []);
+  for (const width of [1440, 900, 390, 320]) {
+    await page.setViewportSize({width, height: 900});
+    assert(await dashboard.evaluate(el => el.scrollWidth <= el.clientWidth), `Dashboard overflow at ${width}px`);
+  }
+  await page.setViewportSize({width: 1440, height: 900});
+  assert(await section('Offene Übergaben').locator('.task-list').evaluate(el => el.scrollHeight > el.clientHeight));
+  assert(await section('Leihen mit Rückgabe').getByRole('heading').evaluate(el => el.getBoundingClientRect().top < window.innerHeight));
+  if (process.env.VAG_DASHBOARD_SCREENSHOT) {
+    await page.screenshot({path: process.env.VAG_DASHBOARD_SCREENSHOT, fullPage: true});
+  }
+
+  await next.getByRole('link', {name: 'Übergabe starten'}).click();
+  await page.waitForURL('**/#/staff-orders?order=101');
+  await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
+  assert.equal(await page.locator('article.order').count(), 1);
+  assert.deepEqual(writes, []);
+  await page.reload();
+  await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
+  assert.equal(await page.locator('article.order').count(), 1);
+  await page.getByRole('button', {name: /^(Abholung bestätigen|Versendet)$/}).click();
+  await page.getByRole('button', {name: 'Abschließen', exact: true}).waitFor();
+  await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();
+  await next.getByText('Bestellung #102', {exact: false}).waitFor();
+  await checkCount('Heute zur Abholung', 1);
+  await checkCount('Offene Übergaben', 6);
+
+  const returnRow = section('Leihen mit Rückgabe').locator('.task-row').filter({hasText: 'Verspätete Rückgabe'});
+  await returnRow.getByRole('link', {name: 'Rückgabe bearbeiten'}).click();
+  await page.getByRole('heading', {name: 'Bestellung #108', exact: true}).waitFor();
+  await page.getByRole('button', {name: /^(Rückgabe|Abholung) nach Prüfung melden$/}).click();
+  await page.getByText(/^(Rückgabe|Abholung) nach Prüfung gemeldet\.$/).waitFor();
+  await page.getByRole('link', {name: 'Alle Bestellungen', exact: true}).click();
+  await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
+  assert.equal(await page.locator('article.order').count(), orders.length);
+  await page.getByRole('link', {name: 'Dashboard', exact: true}).click();
+  await checkCount('Leihen mit Rückgabe', 2);
+  await section('Klärungsfälle').locator('.task-row').filter({hasText: 'Miettermin fehlt'}).getByRole('link', {name: 'Fall prüfen'}).click();
+  await page.getByRole('heading', {name: 'Bestellung #115', exact: true}).waitFor();
+  assert.deepEqual(writes, ['/api/staff/orders/101', '/api/staff/orders/108/items/8/pickup']);
+  await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();
+  await next.getByText('Bestellung #102', {exact: false}).waitFor();
+
+  fail = true;
+  await dashboard.getByRole('button', {name: 'Aktualisieren'}).click();
+  await dashboard.getByRole('alert').waitFor();
+  assert.equal(await dashboard.locator('.task-card').count(), 0);
+  fail = false;
+  orders = [];
+  await dashboard.getByRole('button', {name: 'Aktualisieren'}).click();
+  await next.getByText('Keine weitere Abholung mit Termin geplant.').waitFor();
+  for (const name of ['Heute zur Abholung', 'Offene Übergaben', 'Leihen mit Rückgabe', 'Klärungsfälle']) await checkCount(name, 0);
+  await page.goto(new URL('/#/staff-orders?order=9999', app).href);
+  await page.getByText('Die ausgewählte Bestellung ist nicht verfügbar.').waitFor();
+  await page.close();
+
+  const readsBeforeRoles = staffReads;
+  const admin = await visit('ADMIN');
+  await admin.getByRole('link', {name: 'Kunstwerke verwalten', exact: true}).waitFor();
+  assert.equal(await admin.locator('vag-employee-dashboard').count(), 0);
+  await admin.close();
+  const customer = await visit('CUSTOMER');
+  await customer.waitForURL('**/#/artworks');
+  assert.equal(await customer.locator('vag-employee-dashboard').count(), 0);
+  await customer.close();
+  const guest = await visit(null);
+  await guest.waitForURL('**/#/login');
+  assert.equal(await guest.locator('vag-employee-dashboard').count(), 0);
+  await guest.close();
+  assert.equal(staffReads, readsBeforeRoles);
+  assert.deepEqual(pageErrors, []);
+  console.log('Employee dashboard: task counts, Vienna date, direct order navigation, updates, retry, roles and responsive layout passed.');
+} finally {
+  await browser.close();
+}

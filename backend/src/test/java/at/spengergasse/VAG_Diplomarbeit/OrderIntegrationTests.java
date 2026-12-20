@@ -2,6 +2,8 @@ package at.spengergasse.VAG_Diplomarbeit;
 
 import at.spengergasse.VAG_Diplomarbeit.domain.Artwork;
 import at.spengergasse.VAG_Diplomarbeit.domain.AvailabilityStatus;
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderEntity;
+import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
 import at.spengergasse.VAG_Diplomarbeit.domain.authentication.Customer;
 import at.spengergasse.VAG_Diplomarbeit.domain.authentication.Role;
 import at.spengergasse.VAG_Diplomarbeit.domain.authentication.User;
@@ -25,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -482,6 +485,31 @@ class OrderIntegrationTests {
         mvc.perform(patch("/api/staff/orders/" + id).with(user("staff").roles("EMPLOYEE"))
                         .contentType(MediaType.APPLICATION_JSON).content(action))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSION"));
+    }
+
+    @Test
+    void staffListIncludesOutstandingWorkBeyondTheRecentFiftyOrders() throws Exception {
+        var today = NOW.atZone(VIENNA).toLocalDate();
+        var purchaseArtwork = artworks.save(Artwork.builder().title("Werk zur Abholung")
+                .availabilityStatus(AvailabilityStatus.BUYING).price(125).build());
+        long openPurchase = approvedPurchase("owner", purchaseArtwork.getId());
+        var tuesday = next(DayOfWeek.TUESDAY);
+        long legacyReturn = paidOrderId(rent("owner", tuesday, tuesday, 140));
+        var customer = entityManager.find(OrderEntity.class, openPurchase).getCustomer();
+        for (int i = 0; i < 51; i++) {
+            entityManager.persist(OrderEntity.builder().customer(customer).dateOfOrder(today)
+                    .orderStatus(OrderStatus.COMPLETED).totalAmount(BigDecimal.ZERO).orderPositionList(List.of()).build());
+        }
+        entityManager.flush();
+        sql.update("update shopping_order set orderstatus = 'CM' where orderid = ?", legacyReturn);
+        sql.update("update orderposition set rentstarttime = ?, rentendtime = ? where order_id = ?",
+                today.minusDays(2), today.minusDays(1), legacyReturn);
+        entityManager.clear();
+
+        mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(52))
+                .andExpect(jsonPath("$[?(@.id == " + openPurchase + ")].status").value(contains("PAID")))
+                .andExpect(jsonPath("$[?(@.id == " + legacyReturn + ")].items[0].pickupReportable").value(contains(true)));
     }
 
     @Test

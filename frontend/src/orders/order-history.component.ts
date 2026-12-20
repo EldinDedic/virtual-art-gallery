@@ -7,7 +7,9 @@ import {inclusiveRentalDays} from './rental-dates';
   selector: 'vag-order-history',
   imports: [CurrencyPipe, DatePipe, DecimalPipe],
   template: `
-    @if (!orders().length) { <p>{{pending() ? 'Bestellungen werden geladen …' : 'Keine Bestellungen vorhanden.'}}</p> }
+    @if (!visibleOrders().length) {
+      <p>{{pending() ? 'Bestellungen werden geladen …' : focusedOrderId() !== null ? 'Die ausgewählte Bestellung ist nicht verfügbar.' : 'Keine Bestellungen vorhanden.'}}</p>
+    }
     @for (order of visibleOrders(); track order.id) {
       <article class="order">
         <h2>Bestellung #{{order.id}}</h2>
@@ -174,11 +176,16 @@ export class OrderHistoryComponent {
   readonly staff = input(false);
   readonly employee = input(false);
   readonly admin = input(false);
+  readonly focusedOrderId = input<string | null>(null);
   readonly update = output<{id: number; action: StaffAction}>();
   readonly rentalUpdate = output<RentalUpdate>();
   readonly continueRental = output<number>();
 
-  protected readonly visibleOrders = computed(() => this.staff() ? this.orders() : this.orders().slice(0, 3));
+  protected readonly visibleOrders = computed(() => {
+    if (!this.staff()) return this.orders().slice(0, 3);
+    const id = this.focusedOrderId();
+    return id === null ? this.orders() : this.orders().filter(order => String(order.id) === id);
+  });
 
   protected rentalDayCount(line: CartLine): number | null {
     return line.rentFrom && line.rentThrough ? inclusiveRentalDays(line.rentFrom, line.rentThrough) : null;
@@ -193,6 +200,7 @@ export class OrderHistoryComponent {
   }
 
   private readonly labels: Record<string, string> = {
+    PENDING: 'Offen',
     PAID: 'Testzahlung genehmigt',
     PROCESSION: 'Angenommen',
     SHIPPED: 'Versendet',
