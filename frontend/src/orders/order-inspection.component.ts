@@ -89,9 +89,10 @@ const inspections: Record<InspectionType, {title: string; checks: Checkpoint[]}>
   styles: `
     :host { display: block; max-width: 38rem; margin-block: 1rem; }
     .inspection { border: 1px solid #dedbe4; border-radius: .75rem; background: #fdfcfe; padding: 1rem; }
-    h3 { margin: 0 0 .8rem; font-size: 1rem; color: #473853; }
+    h3 { margin: 0 0 .8rem; font-size: var(--inspection-heading-size, 1rem); color: #473853; }
     .scan-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
     button { font: inherit; max-width: 100%; }
+    .scan-actions button { min-height: var(--inspection-scan-height, auto); }
     .simulate { background: white; border: 1px solid #aa9bc3; color: #473853; }
     .reset { padding: .4rem 0; margin-bottom: .6rem; text-decoration: underline; background: none; color: #614d86; }
     .verified { color: #385b37; font-weight: 600; }

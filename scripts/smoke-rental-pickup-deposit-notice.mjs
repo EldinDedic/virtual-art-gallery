@@ -194,7 +194,7 @@ try {
   assert.equal(await history.getByText(/Zum jeweiligen Termin muss jemand am Lieferort anwesend sein/).isVisible(), true);
 
   const employee = await visit('EMPLOYEE', 'staff-orders');
-  await employee.getByText('Rückgabe am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
+  await employee.getByText('Rückgabe am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
   assert.equal(await orderHeadings(employee).count(), 2);
   const inspection = employee.getByRole('region', {name: 'Rental Return', exact: true});
   await inspection.getByRole('button', {name: 'Simulate QR Scan'}).click();

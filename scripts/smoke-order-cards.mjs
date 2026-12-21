@@ -83,7 +83,8 @@ try {
   assert.equal(await cards.count(), 2);
   await customer.close();
 
-  const staffLine = {...rental, simulationAllowed: true};
+  const thumbnailUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="192" height="270"><rect width="192" height="270" fill="#c6a889"/></svg>');
+  const staffLine = {...rental, thumbnailUrl, simulationAllowed: true};
   let staffOrder = {...order, total: 300, items: [staffLine]};
   const employee = await open('EMPLOYEE', 'staff-orders', (path, req) => {
     if (path === '/api/staff/orders') return staffOrder.status === 'COMPLETED' ? [] : [staffOrder];
@@ -107,6 +108,26 @@ try {
   const button = name => employee.getByRole('button', {name, exact:true});
   const simulate = button('Simulate QR Scan');
   await simulate.waitFor();
+  const employeeCard = employee.locator('.employee-card').first();
+  assert.equal(await employeeCard.locator('.rental-price-row').count(), 4);
+  assert.match(await employeeCard.locator('.rental-prices').innerText(), /300,00/);
+  assert.equal(await employeeCard.getByRole('img', {name:'Cordoba'}).count(), 1);
+  await employeeCard.locator('.work-preview').evaluate(image => image.decode());
+  for (const width of [1280, 840, 390, 320]) {
+    await employee.setViewportSize({width,height:900});
+    const layout = await employeeCard.evaluate(card => {
+      const box = selector => card.querySelector(selector).getBoundingClientRect();
+      const info = box('.line-information'), image = box('.work-preview'), scan = box('vag-order-inspection');
+      return {right: image.left >= info.right, below: image.top >= info.bottom,
+        scanBelow: scan.top >= Math.max(info.bottom, image.bottom),
+        scanWidth: Math.abs(scan.width - box('li').width) < 1,
+        imageRatio: image.width / image.height,
+        fits: document.documentElement.scrollWidth <= innerWidth};
+    });
+    assert(layout.fits && layout.scanBelow && layout.scanWidth && Math.abs(layout.imageRatio - 192/270) < .02
+      && (width >= 840 ? layout.right : layout.below), JSON.stringify({width,layout}));
+  }
+  await employee.setViewportSize({width:1000,height:900});
   assert.equal(await employee.getByRole('button', {name:/^(Annehmen|Ablehnen|Stornieren)$/}).count(), 0);
   assert(await button('QR-Code scannen').isEnabled());
   assert.equal(await simulate.evaluate(b => getComputedStyle(b).backgroundColor), 'rgb(233, 233, 235)');
