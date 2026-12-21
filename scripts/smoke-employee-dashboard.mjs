@@ -150,7 +150,12 @@ try {
     for (const check of await inspection.getByRole('checkbox').all()) await check.check();
     assert.equal(await button.isEnabled(), true);
     await button.click();
-    await page.waitForFunction(count => document.querySelectorAll('vag-order-inspection').length === count, remaining - 1);
+    // Abgeholte Werke wechseln zur eigenen Rückgabe mit neuen, noch leeren Prüfpunkten.
+    await page.getByRole('region', {name:'Rental Pickup', exact:true}).nth(remaining - 1).waitFor({state:'detached'});
+    const returns = page.getByRole('region', {name:'Rental Return', exact:true});
+    assert.equal(await returns.count(), 3 - remaining);
+    assert.equal(await returns.getByRole('checkbox').count(), 0);
+    assert.equal(await returns.getByRole('button', {name:'Simulate QR Scan'}).count(), 3 - remaining);
   }
   await page.locator('.order-summary').filter({hasText: 'Abgeholt'}).waitFor();
   await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();

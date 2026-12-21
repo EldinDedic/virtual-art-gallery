@@ -38,7 +38,13 @@ async function visit(role, path) {
 try {
   const customer = await visit('CUSTOMER', 'orders');
   await customer.waitForFunction(() => document.querySelector('vag-order-qr canvas')?.width > 300);
-  const image = await customer.locator('vag-order-qr canvas').evaluate(canvas => canvas.toDataURL());
+  const image = await customer.locator('vag-order-qr canvas').evaluate(canvas => {
+    const visible = document.createElement('canvas');
+    visible.width = canvas.clientWidth;
+    visible.height = canvas.clientHeight;
+    visible.getContext('2d').drawImage(canvas, 0, 0, visible.width, visible.height);
+    return visible.toDataURL();
+  });
   assert.equal(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const staff = await visit('EMPLOYEE', 'staff-orders');
   const scan = staff.getByRole('button', {name: 'QR-Code scannen'});

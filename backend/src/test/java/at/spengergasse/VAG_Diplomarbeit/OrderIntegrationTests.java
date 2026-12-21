@@ -373,7 +373,7 @@ class OrderIntegrationTests {
         var transfer = "/api/admin/orders/" + continuation + "/items/" + artworkId + "/deposit-transfer";
         mvc.perform(post(pickup).with(user("staff").roles("EMPLOYEE"))
                         .contentType(MediaType.APPLICATION_JSON).content(withProof(RETURN_CHECKS, "invalid"))).andExpect(status().isConflict())
-                .andExpect(status().reason("Für dieses Werk kann die Rückgabe noch nicht gemeldet werden."));
+                .andExpect(status().reason("QR-Code bitte erneut scannen."));
         mvc.perform(post(transfer).with(user("admin").roles("ADMIN"))).andExpect(status().isConflict())
                 .andExpect(status().reason("Für dieses Werk liegt keine gemeldete Rückgabe mit offener Kaution vor."));
 
@@ -707,6 +707,37 @@ class OrderIntegrationTests {
     }
 
     @Test
+    void localPresentationAllowsEarlyPickupAndReturnWithSeparateChecks() throws Exception {
+        var friday = next(DayOfWeek.FRIDAY);
+        long id = paidOrderId(rent("owner", friday, friday.plusDays(2), 170));
+        String base = "/api/staff/orders/" + id + "/items/" + artworkId;
+        String code = ownCode("RENTAL_PICKUP");
+        mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
+                .andExpect(jsonPath("$[0].items[0].handoverReportable").value(false))
+                .andExpect(jsonPath("$[0].items[0].simulationAllowed").value(true));
+        mvc.perform(post(base + "/scan").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(scanBody("RENTAL_PICKUP", "wrong")))
+                .andExpect(status().isConflict());
+        var result = mvc.perform(post(base + "/scan").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(scanBody("RENTAL_PICKUP", code)))
+                .andExpect(status().isOk()).andReturn();
+        String proof = JsonPath.read(result.getResponse().getContentAsString(), "$.proof");
+        mvc.perform(post(base + "/handover").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(withProof(RENTAL_CHECKS, proof)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SHIPPED"));
+        assertThat(ownCode("RENTAL_RETURN")).isNotEqualTo(code);
+        mvc.perform(post(base + "/pickup").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(withProof(RETURN_CHECKS, proof)))
+                .andExpect(status().isConflict());
+        String body = simulated(base + "/pickup", "RENTAL_RETURN", RETURN_CHECKS);
+        mvc.perform(post(base + "/pickup").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+        mvc.perform(post(base + "/pickup").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+    }
+
+    @Test
     void scanAndProofAreBoundToEmployeeArtworkPurposeAndActiveOrder() throws Exception {
         long id = approvedPurchase("owner", artworkId);
         String base = "/api/staff/orders/" + id + "/items/" + artworkId;
@@ -716,6 +747,15 @@ class OrderIntegrationTests {
         String body = "{\"purpose\":\"SALE_PICKUP\",\"token\":\"" + token + "\"}";
         mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
                 .andExpect(jsonPath("$[0].items[0].qrToken").doesNotExist());
+        mvc.perform(post(base + "/simulate").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.firstname").value("Demo"))
+                .andExpect(jsonPath("$.proof").isNotEmpty());
+        mvc.perform(post(base + "/simulate").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body.replace("SALE_PICKUP", "RENTAL_RETURN")))
+                .andExpect(status().isConflict());
+        mvc.perform(post(base + "/scan").with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
         for (String role : List.of("CUSTOMER", "ADMIN")) {
             for (String path : List.of("/scan", "/simulate", "/handover")) {
                 mvc.perform(post(base + path).with(user("other").roles(role)).contentType(MediaType.APPLICATION_JSON)
@@ -748,6 +788,8 @@ class OrderIntegrationTests {
         mvc.perform(post(path).with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
                 .content(withProof(SALE_CHECKS, proof))).andExpect(status().isConflict());
         mvc.perform(post(base + "/scan").with(user("staff").roles("EMPLOYEE"))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+        mvc.perform(post(base + "/simulate").with(user("staff").roles("EMPLOYEE"))
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
         mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
                 .andExpect(jsonPath("$.length()").value(0));

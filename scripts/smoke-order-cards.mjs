@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const {chromium} = createRequire(import.meta.url)(process.env.VAG_PLAYWRIGHT_PATH ?? 'playwright');
+const app = new URL(process.argv[2] ?? 'http://localhost:2026');
+assert.equal(app.protocol, 'http:');
+assert(['localhost', '127.0.0.1'].includes(app.hostname));
+const browser = await chromium.launch({channel: 'msedge', headless: true});
+const order = {id: 14, customerId: 7, status: 'PAID', total: 420, date: '2026-12-21', paymentStatus: 'SIMULATED'};
+const purchase = {artworkId: 11, title: 'Winterlicht', type: 'BUYING', amount: 120};
+const rental = {artworkId: 12, title: 'Cordoba', type: 'RENTING', amount: 300, depositAmount: 175,
+  depositCharged: true, rentFrom: '2026-12-23', rentThrough: '2026-12-27',
+  deliveryOn: '2026-12-22', pickupOn: '2026-12-28', continuationAvailable: true};
+const qr = (qrPurpose, letter) => ({qrPurpose, qrToken: 'VAG1.' + letter.repeat(43)});
+const items = [{...rental, ...qr('RENTAL_PICKUP', 'A')}, {...purchase, ...qr('SALE_PICKUP', 'B')}];
+const errors = [];
+async function open(role, route, handle) {
+  const page = await browser.newPage({locale: 'de-AT', viewport: {width: 1000, height: 900}});
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-session'));
+  await page.route('**/api/**', async r => {
+    const path = new URL(r.request().url()).pathname;
+    const json = path === '/api/me' ? {username: 'Test', roles: [{authority: 'ROLE_' + role}]} :
+      handle(path, r.request()) ?? [];
+    await r.fulfill({json});
+  });
+  await page.goto(new URL('/#/' + route, app).href);
+  return page;
+}
+
+try {
+  let current = {...order, items};
+  const customer = await open('CUSTOMER', 'artworks', (path, req) => {
+    if (path === '/api/public/artworks') return [{...purchase, price:120, availabilityStatus:'BUYING'}];
+    if (path === '/api/orders/checkout') {
+      assert.equal(req.postDataJSON().expectedTotal, 120);
+      return {outcome:'APPROVED', order:{...order, id:13, total:120, items:[items[1]]}};
+    }
+    if (path === '/api/orders') return [current];
+  });
+  await customer.getByRole('button', {name:'Kaufen', exact:true}).click();
+  await customer.getByRole('link', {name:'Warenkorb (1)', exact:true}).click();
+  await customer.getByRole('button', {name:'Testzahlung ausführen'}).click();
+  await customer.getByRole('heading', {name:'Meine Bestellungen'}).waitFor();
+  await customer.locator('.checkout-result .customer-card canvas').waitFor();
+  await customer.getByRole('button', {name:'Zur Bestellungshistorie'}).click();
+  const cards = customer.locator('.customer-card');
+  await cards.nth(1).waitFor();
+  await customer.waitForFunction(() => [...document.querySelectorAll('vag-order-qr canvas')].every(c => c.width > 300));
+  assert.equal(await cards.count(), 2);
+  assert.equal(await customer.locator('.order-total').count(), 1);
+  assert.match(await customer.locator('.order-total').innerText(), /420,00/);
+  const pictures = await customer.locator('canvas').evaluateAll(cs => cs.map(c => c.toDataURL()));
+  assert.equal(new Set(pictures).size, 2);
+  for (const [i, line] of items.entries()) {
+    const card = cards.nth(i);
+    assert.equal(await card.getByRole('img', {name: 'QR-Code für die Abholung für ' + line.title}).count(), 1);
+    assert.equal(await card.locator('.continue-rental').count(), i === 0 ? 1 : 0);
+  }
+  for (const width of [1280, 800, 390, 320]) {
+    await customer.setViewportSize({width, height: 900});
+    const layout = await cards.first().evaluate(card => {
+      const box = s => card.querySelector(s).getBoundingClientRect();
+      return {right: box('canvas').left > box('.order-details').right,
+        below: box('canvas').top > box('.order-details').bottom,
+        aligned: Math.abs(box('canvas').left - box('.continue-rental').left) < 1,
+        fits: document.documentElement.scrollWidth <= innerWidth};
+    });
+    assert(layout.fits && layout.aligned && (width >= 800 ? layout.right : layout.below), JSON.stringify({width,layout}));
+  }
+  current = {...order, status:'SHIPPED', items:[{...rental,...qr('RENTAL_RETURN', 'C')}, purchase]};
+  await customer.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await customer.getByRole('img', {name:'QR-Code für die Rückgabe für Cordoba'}).waitFor();
+  assert.equal(await customer.locator('vag-order-qr').count(), 1);
+  await customer.waitForFunction(old => {
+    const canvas = document.querySelector('vag-order-qr canvas');
+    return canvas.width > 300 && canvas.toDataURL() !== old;
+  }, pictures[0]);
+  current = {...order, status:'COMPLETED', items:[{...rental, continuationAvailable:false},purchase]};
+  await customer.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await customer.locator('vag-order-qr').waitFor({state:'detached'});
+  assert.equal(await cards.count(), 2);
+  await customer.close();
+
+  const staffLine = {...rental, simulationAllowed: true};
+  let staffOrder = {...order, total: 300, items: [staffLine]};
+  const employee = await open('EMPLOYEE', 'staff-orders', (path, req) => {
+    if (path === '/api/staff/orders') return staffOrder.status === 'COMPLETED' ? [] : [staffOrder];
+    if (path === '/api/staff/orders/14') {
+      assert.equal(req.postDataJSON().action, 'ACCEPT');
+      return staffOrder = {...staffOrder, status:'PROCESSION', items:[{...staffLine, handoverReportable:true}]};
+    }
+    const base = '/api/staff/orders/14/items/12/';
+    if (path === base + 'simulate') {
+      const purpose = req.postDataJSON().purpose;
+      assert.equal(purpose, staffOrder.status === 'SHIPPED' ? 'RENTAL_RETURN' : 'RENTAL_PICKUP');
+      return {proof: purpose, customerId: 7, firstname:'Demo', lastname:'Test', birthdate:'1990-05-15',
+        orderId:14, title:rental.title, total:300, paymentStatus:'SIMULATED'};
+    }
+    if (path === base + 'handover') {
+      assert.equal(req.postDataJSON().proof, 'RENTAL_PICKUP');
+      return staffOrder = {...staffOrder, status:'SHIPPED', items:[{...staffLine, handedOverAt:order.date, pickupReportable:false}]};
+    }
+    if (path === base + 'pickup') {
+      assert.equal(req.postDataJSON().proof, 'RENTAL_RETURN');
+      return staffOrder = {...staffOrder, status:'COMPLETED'};
+    }
+  });
+  const button = name => employee.getByRole('button', {name, exact:true});
+  const simulate = button('Simulate QR Scan');
+  await simulate.waitFor();
+  assert(await button('QR-Code scannen').isEnabled());
+  assert.equal(await simulate.evaluate(b => getComputedStyle(b).backgroundColor), 'rgb(233, 233, 235)');
+  await employee.getByText('Der Scan ist ab dem Abholtermin möglich.').waitFor();
+  await simulate.click();
+  await employee.getByText('Kundenprofil').waitFor();
+  for (const check of await employee.getByRole('checkbox').all()) await check.check();
+  assert(await button('Confirm Rental Pickup').isEnabled());
+  await button('Erneut scannen').click();
+  for (const [name, count] of [['Rental Pickup',7], ['Rental Return',6]]) {
+    await simulate.waitFor();
+    assert.equal(await employee.getByRole('checkbox').count(), 0);
+    assert.equal(await employee.getByText('Kundenprofil').count(), 0);
+    await simulate.click();
+    await employee.getByText('Kundenprofil').waitFor();
+    const confirm = button('Confirm ' + name);
+    assert(await confirm.isDisabled());
+    const checks = await employee.getByRole('checkbox').all();
+    assert.equal(checks.length, count);
+    for (const check of checks) await check.check();
+    if (name === 'Rental Return') {
+      assert(await confirm.isDisabled());
+      await employee.getByRole('radio', {name: 'No Damage'}).check();
+    }
+    await confirm.click();
+  }
+  await employee.getByText('Keine offenen Vorgänge.').waitFor();
+  await employee.close();
+
+  // Die ursprüngliche Abholung und die spätere Rückgabe gehören zu verschiedenen Bestellungen.
+  const original = {...order, status:'PROCESSION', items:[{...staffLine, pickupOn:null}]};
+  const extension = {...order, id:15, items:[{...staffLine, rentalContinuation:true, deliveryOn:null, simulationAllowed:false}]};
+  const extended = await open('EMPLOYEE', 'staff-orders', (path, req) => {
+    if (path === '/api/staff/orders') return [extension, original];
+    if (path.endsWith('/simulate')) {
+      assert.equal(req.postDataJSON().purpose, 'RENTAL_PICKUP');
+      return {proof:'fixture', customerId:7, firstname:'Demo', lastname:'Test', orderId:14,
+        title:rental.title, total:300, paymentStatus:'SIMULATED'};
+    }
+    if (path.endsWith('/handover')) {
+      original.status = 'SHIPPED';
+      original.items[0].handedOverAt = order.date;
+      extension.items[0].simulationAllowed = true;
+      return original;
+    }
+  });
+  const pickup = extended.getByRole('region', {name:'Rental Pickup'});
+  const nextReturn = extended.getByRole('region', {name:'Rental Return'});
+  await pickup.waitFor();
+  assert.equal(await nextReturn.locator('.simulate').count(), 0);
+  await pickup.locator('.simulate').click();
+  await pickup.getByText('Kundenprofil').waitFor();
+  for (const check of await pickup.getByRole('checkbox').all()) await check.check();
+  await pickup.getByRole('button', {name:'Confirm Rental Pickup'}).click();
+  await nextReturn.locator('.simulate:enabled').waitFor();
+  assert.equal(await nextReturn.getByRole('checkbox').count(), 0);
+  assert.deepEqual(errors, []);
+  console.log('Edge: Einzelkarten bei 320–1280 px, vorzeitige Simulation, Profil, neue Prüfung bei Rückgabe und Abschluss geprüft.');
+} finally {
+  await browser.close();
+}

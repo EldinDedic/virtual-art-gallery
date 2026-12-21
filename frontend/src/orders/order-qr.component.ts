@@ -5,7 +5,6 @@ import {QrPurpose} from './order.model';
   selector: 'vag-order-qr',
   template: `
     <figure>
-      <canvas #code role="img" [attr.aria-label]="label() + ' für ' + title()"></canvas>
       <figcaption>
         <strong>{{label()}}</strong>
         <span>{{title()}}</span>
@@ -15,13 +14,15 @@ import {QrPurpose} from './order.model';
           <span>Bitte zusammen mit einem Lichtbildausweis vorzeigen.</span>
         }
       </figcaption>
+      <canvas #code role="img" [attr.aria-label]="label() + ' für ' + title()" [hidden]="failed()"></canvas>
     </figure>
   `,
   styles: `
-    figure { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; width: fit-content; max-width: 100%;
-      background: #f8f6fb; border: 1px solid #e3deea; border-radius: .75rem; padding: .8rem; margin: 1rem 0; }
-    canvas { width: 205px; max-width: 100%; height: auto; aspect-ratio: 1; background: white; }
-    figcaption { flex: 1 1 11rem; display: grid; gap: .4rem; max-width: 16rem; overflow-wrap: anywhere; line-height: 1.4; }
+    figure { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; }
+    figcaption { display: grid; gap: .35rem; padding: .35rem .45rem; color: #29262b;
+      background: #f8f6fb; overflow-wrap: anywhere; line-height: 1.4; font-size: .9375rem; }
+    /* qrcode setzt die Pixeldimensionen zusätzlich als Inline-Stil. */
+    canvas { width: 100% !important; height: auto !important; aspect-ratio: 1; background: white; }
     strong { color: #473853; font-size: 1rem; }
   `
 })

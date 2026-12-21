@@ -5,6 +5,14 @@ import {inclusiveRentalDays} from './rental-dates';
 import {OrderQrComponent} from './order-qr.component';
 import {OrderInspectionComponent} from './order-inspection.component';
 
+interface OrderCard {
+  key: string;
+  order: OrderView;
+  lines: CartLine[];
+  customerLine: CartLine | null;
+  showTotal: boolean;
+}
+
 const tasks = {
   'rental-pickup': 'Leihe – Abholung',
   'rental-return': 'Leihe – Rückgabe',
@@ -35,18 +43,23 @@ function openTask(order: OrderView, line: CartLine): Task | null {
     }
     @if (completedOrder() && focusedOrderId() !== null) {
       <p role="status">Bestellung #{{completedOrder()}} ist abgeschlossen.</p>
+    } @else if (transferredToExtension()) {
+      <p role="status">Abholung bestätigt. Die Rückgabe findest du bei der Anschlussleihe unter „Alle offenen Vorgänge“.</p>
     } @else if (!visibleOrders().length) {
       <p>{{pending() ? 'Bestellungen werden geladen …' : focusedOrderId() !== null ? 'Die ausgewählte Bestellung ist nicht verfügbar.' : employee() ? 'Keine offenen Vorgänge.' : 'Keine Bestellungen vorhanden.'}}</p>
     }
-    @for (order of visibleOrders(); track order.id) {
-      <article class="order">
+    @for (card of cards(); track card.key) {
+      @let order = card.order;
+      @let code = card.customerLine;
+      <article class="order" [class.customer-card]="!staff()" [class.with-code]="code?.qrToken && code?.qrPurpose">
+        <div class="order-details">
         <h2>Bestellung #{{order.id}}</h2>
         <p class="order-summary">{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
         @if (admin()) {
           <p class="order-customer"><strong>Kunde:</strong> {{order.customerFirstname || '—'}} {{order.customerLastname || '—'}} · Kundennummer {{order.customerId}}</p>
         }
         <ul>
-          @for (line of order.items; track line.artworkId) {
+          @for (line of card.lines; track line.artworkId) {
             @let showRentalPrices = !staff() && line.type === 'RENTING';
             <li [class.rental-with-prices]="showRentalPrices">
               @if (employee()) {
@@ -87,7 +100,7 @@ function openTask(order: OrderView, line: CartLine): Task | null {
                   <p class="rental-deposit-note">Kaution in der Demo gutgeschrieben.</p>
                 }
               } @else {
-                {{line.title}} · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}
+                <span [class.rental-title]="!staff()">{{line.title}}</span> · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}
                 @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
                 @if (line.depositCharged && line.depositAmount != null) {
                   <span> · Kaution {{line.depositAmount | currency:'EUR'}}</span>
@@ -110,27 +123,24 @@ function openTask(order: OrderView, line: CartLine): Task | null {
                   }
                 </div>
               }
-              @if (!staff() && line.qrToken && line.qrPurpose) {
-                <vag-order-qr [title]="line.title" [token]="line.qrToken" [purpose]="line.qrPurpose" />
-              }
               @if (staff() && line.thumbnailUrl) {
                 <img class="work-preview" [src]="line.thumbnailUrl" [alt]="line.title" loading="lazy">
               }
-              @if (employee() && line.handoverReportable) {
-                <vag-order-inspection [type]="line.type === 'RENTING' ? 'rental-pickup' : 'sale-pickup'"
-                  [orderId]="order.id" [artworkId]="line.artworkId" [simulationAllowed]="!!line.simulationAllowed" [pending]="pending()"
-                  (confirmed)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'handover', inspection: $event})" />
-              } @else if (staff() && line.handedOverAt) {
+              @if (staff() && line.handedOverAt) {
                 <p class="inspection-complete">{{line.type === 'RENTING' ? 'Rental Pickup' : 'Sale Pickup'}} bestätigt am {{line.handedOverAt | date:'dd.MM.yyyy, HH:mm'}} Uhr.</p>
               }
-              @if (employee() && line.pickupReportable) {
-                <vag-order-inspection type="rental-return" [orderId]="order.id" [artworkId]="line.artworkId" [simulationAllowed]="!!line.simulationAllowed" [pending]="pending()"
-                  (confirmed)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'pickup', inspection: $event})" />
-              }
-              @if (!staff() && line.continuationAvailable) {
-                <button class="continue-rental" type="button" [disabled]="pending()" (click)="continueRental.emit(line.artworkId)">
-                  Anschlussleihe buchen
-                </button>
+              @if (employee()) {
+                @if (openTask(order, line); as task) {
+                  @let returning = task === 'rental-return';
+                  @let ready = returning ? line.pickupReportable : line.handoverReportable;
+                  <vag-order-inspection [type]="task" [orderId]="order.id" [artworkId]="line.artworkId"
+                    [simulationAllowed]="!!line.simulationAllowed" [pending]="pending()" [ready]="!!ready"
+                    (confirmed)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action: returning ? 'pickup' : 'handover', inspection: $event})" />
+                  @if (!ready) {
+                    <p class="scan-hint">{{order.status === 'PENDING' ? 'Die Zahlung steht noch aus.' :
+                      returning ? 'Der Scan ist ab dem Rückgabetermin möglich.' : 'Der Scan ist ab dem Abholtermin möglich.'}}</p>
+                  }
+                }
               }
               @if (staff() && line.pickupReportedAt) {
                 <p>Rückgabe nach Prüfung gemeldet.</p>
@@ -160,12 +170,23 @@ function openTask(order: OrderView, line: CartLine): Task | null {
             </li>
           }
         </ul>
-        @if (staff() || order.items.length !== 1 || order.items[0]?.type !== 'RENTING') {
-          <strong>{{employee() ? 'Bestellung gesamt · ' : ''}}{{order.total | currency:'EUR'}}</strong>
+        </div>
+        @if (code && ((code.qrToken && code.qrPurpose) || code.continuationAvailable)) {
+          <div class="order-code">
+            @if (code.qrToken && code.qrPurpose) {
+              <vag-order-qr [title]="code.title" [token]="code.qrToken" [purpose]="code.qrPurpose" />
+            }
+            @if (code.continuationAvailable) {
+              <button class="continue-rental" type="button" [disabled]="pending()" (click)="continueRental.emit(code.artworkId)">
+                Anschlussleihe buchen
+              </button>
+            }
+          </div>
         }
         @if (staff()) {
+          <strong>{{employee() ? 'Bestellung gesamt · ' : ''}}{{order.total | currency:'EUR'}}</strong>
           @if (employee() && order.status === 'PAID') {
-            <p>Bitte zuerst die Bestellung annehmen. Der Scanner ist ab dem jeweiligen Termin verfügbar.</p>
+            <p>Bitte zuerst die Bestellung annehmen.</p>
           }
           <div class="actions">
             @if (order.status === 'PAID') {
@@ -178,6 +199,9 @@ function openTask(order: OrderView, line: CartLine): Task | null {
           </div>
         }
       </article>
+      @if (card.showTotal) {
+        <p class="order-total"><strong>Bestellung #{{order.id}} gesamt · {{order.total | currency:'EUR'}}</strong></p>
+      }
     }
   `,
   styles: `
@@ -186,10 +210,23 @@ function openTask(order: OrderView, line: CartLine): Task | null {
     .task-filter button[aria-pressed="true"], .task-filter button:hover { background: #d0c3e4; color: #29262b; }
     .task-label { display: block; margin-bottom: .35rem; color: #614d86; }
     .order { padding: 1rem; margin: 1rem 0; border: 1px solid #dedee2; border-radius: .75rem; }
-    .order:has(.rental-with-prices) { padding-block-start: .55rem; }
-    .order:has(.rental-with-prices) > h2 { margin-block: 0 1rem; }
-    .order:has(.rental-with-prices) > .order-summary { margin-block: 0; }
-    .order:has(.rental-with-prices) > ul { margin-block-start: 1.55rem; }
+    :host { display: block; container-type: inline-size; }
+    .customer-card, .order-total { max-width: 46.25rem; margin-inline: auto; overflow-wrap: anywhere; }
+    .order.customer-card { padding-block-start: .55rem; }
+    .customer-card h2 { margin-block: 0 1rem; }
+    .customer-card .order-summary { margin-block: 0; }
+    .customer-card ul { margin-block: 1.55rem 0; }
+    .order-total { text-align: end; margin-bottom: 2rem; }
+    .order-details { min-width: 0; }
+    .customer-card .rental-presence-note { max-width: 25rem; }
+    .scan-hint { color: #625e67; }
+    .order-code { display: grid; grid-template-columns: minmax(0, 1fr); width: min(100%, 12.5rem); margin: 1.3rem auto 0; align-content: start; }
+    .order-code .continue-rental { width: 100%; margin: 0; min-height: 2.9rem; padding-inline: .5rem; font-size: .9375rem; }
+    vag-order-qr + .continue-rental { margin-top: .6rem; }
+    @container (min-width: 39rem) {
+      .with-code { display: grid; grid-template-columns: minmax(0, 1fr) 12.5rem; gap: 1.5rem; }
+      .with-code .order-code { margin-top: .5rem; }
+    }
     li { margin-block: .65rem; }
     .rental-title { font-weight: 700; }
     .rental-appointments p { margin-block: .25rem; }
@@ -227,7 +264,6 @@ function openTask(order: OrderView, line: CartLine): Task | null {
     .rental-with-prices .rental-deposit-note { margin-block: 0 .75rem; }
     .rental-with-prices .rental-appointments p { margin-block: .1rem; }
     .rental-with-prices .rental-appointments .rental-presence-note { margin-block-start: .85rem; }
-    .continue-rental { margin-block-start: 1.3rem; padding-inline: 1rem; }
     .work-preview { display: block; width: auto; height: auto; max-width: min(100%, 16rem); max-height: 11rem;
       margin-top: .8rem; object-fit: contain; border-radius: .4rem; }
     @media (max-width: 520px) { .order ul { padding-inline-start: .7rem; } .order { padding: .8rem; } }
@@ -269,6 +305,21 @@ export class OrderHistoryComponent {
       })}))
       .filter(order => order.items.length > 0);
   });
+
+  protected readonly transferredToExtension = computed(() => this.employee() && !this.visibleOrders().length
+    && this.orders().some(order => String(order.id) === this.focusedOrderId()
+      && order.items.some(line => line.type === 'RENTING' && line.handedOverAt && !line.pickupOn)));
+
+  // Kunden sehen eine Karte pro Werk. Für das Team bleibt die Bestellung als Einheit bearbeitbar.
+  protected readonly cards = computed(() => this.visibleOrders().flatMap<OrderCard>(order => {
+    if (this.staff() || !order.items.length) {
+      return [{key: String(order.id), order, lines: order.items, customerLine: null, showTotal: false}];
+    }
+    return order.items.map((line, index) => ({
+      key: order.id + '-' + line.artworkId, order, lines: [line], customerLine: line,
+      showTotal: order.items.length > 1 && index === order.items.length - 1
+    }));
+  }));
 
   protected rentalDayCount(line: CartLine): number | null {
     return line.rentFrom && line.rentThrough ? inclusiveRentalDays(line.rentFrom, line.rentThrough) : null;

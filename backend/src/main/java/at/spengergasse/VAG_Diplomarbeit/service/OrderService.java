@@ -389,18 +389,23 @@ public class OrderService {
         return line.getOrderTyp() == OrderTyp.RENTING ? QrPurpose.RENTAL_PICKUP : QrPurpose.SALE_PICKUP;
     }
 
-    private String actionableCode(OrderPosition line, QrPurpose purpose) {
+    private boolean reportable(OrderPosition line, QrPurpose purpose) {
         if (purpose == QrPurpose.RENTAL_RETURN) {
-            if (line.getOrderTyp() != OrderTyp.RENTING || !pickupReportable(line, pickupDay(line))) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Werk kann die Rückgabe noch nicht gemeldet werden.");
-            }
-            return qr.token(rentalOrigin(line), purpose);
+            return line.getOrderTyp() == OrderTyp.RENTING && pickupReportable(line, pickupDay(line));
         }
         var delivery = line.getRentStartTime() == null ? null : RentalLogistics.deliveryDay(line.getRentStartTime());
-        if (purpose != handoverPurpose(line) || !handoverReportable(line, delivery)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Werk kann die Abholung nicht bestätigt werden.");
+        return purpose == handoverPurpose(line) && handoverReportable(line, delivery);
+    }
+
+    private String actionableCode(OrderPosition line, QrPurpose purpose) {
+        // Die lokale Vorführung erlaubt nur den tatsächlich ausgestellten Code vorzeitig.
+        if (!reportable(line, purpose) && !(qr.simulationAllowed() && purpose != null
+                && purpose == customerPurpose(line, pickupDay(line)))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, purpose == QrPurpose.RENTAL_RETURN
+                    ? "Für dieses Werk kann die Rückgabe noch nicht gemeldet werden."
+                    : "Für dieses Werk kann die Abholung nicht bestätigt werden.");
         }
-        return qr.token(line, purpose);
+        return qr.token(purpose == QrPurpose.RENTAL_RETURN ? rentalOrigin(line) : line, purpose);
     }
 
     @Transactional
@@ -417,6 +422,8 @@ public class OrderService {
 
     private void advanceOrder(OrderEntity order) {
         if (order.getOrderStatus() == OrderStatus.COMPLETED) return;
+        // Bei einer direkten Vorführung gilt die erste bestätigte Position auch als Annahme.
+        if (order.getOrderStatus() == OrderStatus.PAID) order.setOrderStatus(OrderStatus.PROCESSION);
         if (order.getOrderStatus() != OrderStatus.SHIPPED && order.getOrderPositionList().stream()
                 .anyMatch(item -> !item.isRentalContinuation() && item.getHandedOverAt() == null)) return;
         boolean outstanding = order.getOrderPositionList().stream()
@@ -580,7 +587,8 @@ public class OrderService {
                             && !line.getArtwork().isSold() && offers(line.getArtwork(), AvailabilityStatus.RENTING)
                             && OrderStatus.UNRETURNED_RENTAL_STATUSES.contains(order.getOrderStatus())
                             && isContinuationStart(line.getRentEndTime().plusDays(1), LocalDate.now(businessClock));
-                    var purpose = staff ? null : customerPurpose(line, pickup);
+                    var activePurpose = customerPurpose(line, pickup);
+                    var purpose = staff ? null : activePurpose;
                     var token = purpose == null ? null : qr.token(purpose == QrPurpose.RENTAL_RETURN ? rentalOrigin(line) : line, purpose);
                     return new LineView(line.getArtwork().getId(), line.getArtworkTitle(), line.getOrderTyp(),
                             line.getRentStartTime(), line.getRentEndTime(), line.getAmount(),
@@ -590,7 +598,8 @@ public class OrderService {
                             deposit == null ? null : deposit.getRefundInitiatedAt(), continuationAvailable,
                             audience == Audience.EMPLOYEE && handoverReportable(line, delivery), staff ? line.getHandedOverAt() : null,
                             staff ? line.getReturnCondition() : null, staff ? line.getReturnNotes() : null,
-                            staff ? line.getDamageReviewedAt() : null, purpose, token, audience == Audience.EMPLOYEE && qr.simulationAllowed(),
+                            staff ? line.getDamageReviewedAt() : null, purpose, token,
+                            audience == Audience.EMPLOYEE && activePurpose != null && qr.simulationAllowed(),
                             staff ? thumbnail(line.getArtwork()) : null);
                 })
                 .toList();

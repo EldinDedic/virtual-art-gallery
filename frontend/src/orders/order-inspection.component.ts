@@ -2,7 +2,7 @@ import {CurrencyPipe, DatePipe} from '@angular/common';
 import {HttpClient} from '@angular/common/http';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {QrCameraComponent} from './qr-camera.component';
-import {Component, computed, DestroyRef, inject, input, output, signal} from '@angular/core';
+import {Component, computed, DestroyRef, inject, input, output, signal, SimpleChanges} from '@angular/core';
 import {InspectionCheck, InspectionConfirmation, InspectionType, QrPurpose, ScanResult, ReturnCondition, returnConditionLabels} from './order.model';
 
 interface Checkpoint { key: InspectionCheck; label: string; }
@@ -29,15 +29,19 @@ const inspections: Record<InspectionType, {title: string; checks: Checkpoint[]}>
   selector: 'vag-order-inspection',
   imports: [QrCameraComponent, DatePipe, CurrencyPipe],
   template: `
-    <section class="inspection" [attr.aria-label]="inspection().title">
+    <section class="inspection" [class.early]="!ready()" [attr.aria-label]="inspection().title">
       <h3>{{inspection().title}}</h3>
       @if (verified(); as info) {
         <p class="verified" role="status">{{simulated() ? 'QR-Scan erfolgreich simuliert' : 'QR-Code gültig'}}</p>
+        <h4>Kundenprofil</h4>
         <dl>
           <dt>Kundennummer</dt><dd>{{info.customerId}}</dd>
           <dt>Vorname</dt><dd>{{info.firstname}}</dd>
           <dt>Nachname</dt><dd>{{info.lastname}}</dd>
           <dt>Geburtsdatum</dt><dd>{{info.birthdate ? (info.birthdate | date:'dd.MM.yyyy') : 'Nicht hinterlegt'}}</dd>
+        </dl>
+        <h4>Bestelldaten</h4>
+        <dl>
           <dt>Bestellung</dt><dd>#{{info.orderId}}</dd>
           <dt>Kunstwerk</dt><dd>{{info.title}}</dd>
           <dt>Gesamtbetrag</dt><dd>{{info.total | currency:'EUR'}}</dd>
@@ -72,7 +76,7 @@ const inspections: Record<InspectionType, {title: string; checks: Checkpoint[]}>
         <vag-qr-camera (scanned)="scan($event)" (cancelled)="camera.set(false)" />
       } @else {
         <div class="scan-actions">
-          <button type="button" [disabled]="pending() || checking()" (click)="camera.set(true)">QR-Code scannen</button>
+          <button type="button" [disabled]="!canScan() || pending() || checking()" (click)="camera.set(true)">QR-Code scannen</button>
           @if (simulationAllowed()) {
             <button type="button" class="simulate" [disabled]="pending() || checking()" (click)="scan(null)">Simulate QR Scan</button>
           }
@@ -102,7 +106,14 @@ const inspections: Record<InspectionType, {title: string; checks: Checkpoint[]}>
     }
     fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
     legend { margin-bottom: .5rem; font-weight: 600; }
-    .inspection-legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    h4, .inspection-legend { color: #473853; font-size: 1rem; }
+    h4 { border-top: 1px solid #e3dfe7; margin: 0; padding-top: 1rem; }
+    .scan-actions button:disabled { cursor: default; opacity: .65; }
+    .early .scan-actions button, .early .confirm-inspection {
+      background: #e9e9eb; color: #616167; border: 1px solid #d5d5da;
+    }
+    .early button:enabled { cursor: pointer; }
+    .early button:enabled:focus-visible { outline: 2px solid #75669f; outline-offset: 3px; }
     .inspection-check { display: flex; align-items: flex-start; gap: .65rem; padding: .5rem 0; cursor: pointer; }
     .inspection-check input { flex: 0 0 auto; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #75669f; cursor: pointer; }
     .condition { border-top: 1px solid #e3dfe7; margin-top: .75rem; padding-top: .75rem; }
@@ -117,6 +128,7 @@ export class OrderInspectionComponent {
   readonly orderId = input.required<number>();
   readonly artworkId = input.required<number>();
   readonly simulationAllowed = input(false);
+  readonly ready = input.required<boolean>();
   protected readonly groupId = computed(() => this.type() + '-' + this.orderId() + '-' + this.artworkId());
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
@@ -137,12 +149,21 @@ export class OrderInspectionComponent {
   protected readonly notes = signal('');
   protected readonly conditions = Object.keys(returnConditionLabels) as ReturnCondition[];
   protected readonly conditionLabels = returnConditionLabels;
-  protected readonly canConfirm = computed(() => !!this.verified() && !this.pending()
+  protected readonly canScan = computed(() => this.ready() || this.simulationAllowed());
+  protected readonly canConfirm = computed(() => this.canScan() && !!this.verified()?.proof && !this.pending()
     && this.inspection().checks.every(check => this.checked().has(check.key))
     && (this.type() !== 'rental-return' || this.returnCondition() !== null));
 
   constructor() {
     this.destroyRef.onDestroy(() => window.clearTimeout(this.expiry));
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    // Die Rückgabe desselben Werks erfordert einen neuen Scan und leere Prüfpunkte.
+    if (changes['type'] || changes['ready']) {
+      this.camera.set(false);
+      this.reset();
+    }
   }
 
   protected reset(): void {
@@ -156,7 +177,7 @@ export class OrderInspectionComponent {
 
   protected scan(token: string | null): void {
     this.camera.set(false);
-    if (this.checking() || (token === null && !this.simulationAllowed())) return;
+    if (this.checking() || this.pending() || (token === null ? !this.simulationAllowed() : !this.canScan())) return;
     this.reset();
     if (token !== null && !/^VAG1\.[A-Za-z0-9_-]{43}$/.test(token)) {
       this.error.set('Kein gültiger VAG-Code. Bitte den QR-Code aus der Bestellung scannen.');

@@ -5,23 +5,18 @@ import {useGalleryImageFallback} from '../gallery/gallery-image-source';
 import {CartItem, CartRentalPeriod} from './cart';
 import {CheckoutResult, TestOutcome} from './order.model';
 import {rentalDays} from './rental-dates';
-import {OrderQrComponent} from './order-qr.component';
+import {OrderHistoryComponent} from './order-history.component';
 import {RentalPeriodComponent} from './rental-period.component';
 
 @Component({
   selector: 'vag-checkout',
-  imports: [CurrencyPipe, DatePipe, ReactiveFormsModule, RentalPeriodComponent, OrderQrComponent],
+  imports: [CurrencyPipe, DatePipe, ReactiveFormsModule, RentalPeriodComponent, OrderHistoryComponent],
   template: `
     @if (result(); as payment) {
       <section class="checkout-result" aria-live="polite">
         @if (payment.order; as order) {
           <h2>Testzahlung bestätigt</h2>
-          <p>Bestellung #{{order.id}} über {{order.total | currency:'EUR'}} wurde gespeichert.</p>
-          @for (line of order.items; track line.artworkId) {
-            @if (line.qrToken && line.qrPurpose) {
-              <vag-order-qr [title]="line.title" [token]="line.qrToken" [purpose]="line.qrPurpose" />
-            }
-          }
+          <vag-order-history [orders]="[order]" [pending]="pending()" (continueRental)="continueRental.emit($event)" />
           <button type="button" (click)="history.emit()">Zur Bestellungshistorie</button>
         } @else if (payment.outcome === 'DECLINED') {
           <p>Die Testzahlung wurde abgelehnt. Du kannst einen anderen Testfall wählen.</p>
@@ -140,7 +135,7 @@ import {RentalPeriodComponent} from './rental-period.component';
   styles: `
     :host { display: block; }
     .checkout-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; }
-    .checkout-layout section, .checkout-result {
+    .checkout-layout section, .checkout-result:not(:has(vag-order-history)) {
       border: 1px solid #d9dfe2; border-radius: .75rem; padding: 1.5rem; background: white;
     }
     .checkout-summary { background: #eef4f2 !important; }
@@ -204,6 +199,7 @@ import {RentalPeriodComponent} from './rental-period.component';
       --button-hover-background: var(--button-background);
     }
     .checkout-result { margin-bottom: 1rem; }
+    .checkout-result:has(vag-order-history) { max-width: 46.25rem; margin-inline: auto; }
     @media (max-width: 700px) { .checkout-layout { grid-template-columns: 1fr; } }
     @media (max-width: 520px) {
       .checkout-rental-range time, .checkout-rental-range time:first-of-type, .checkout-appointment-hours { margin-inline: 0; }
@@ -221,6 +217,7 @@ export class CheckoutComponent {
   readonly editRental = output<number>();
   readonly submit = output<TestOutcome>();
   readonly history = output<void>();
+  readonly continueRental = output<number>();
   protected readonly useImageFallback = useGalleryImageFallback;
   protected readonly rentalDays = rentalDays;
   protected readonly rentalDateFormat = 'ccc, d. MMM y';

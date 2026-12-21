@@ -6,7 +6,7 @@ import localeDeAt from '@angular/common/locales/de-AT';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, provideRouter, Router, RouterLink, RouterOutlet, withHashLocation} from '@angular/router';
 import {FormsModule} from '@angular/forms';
-import {catchError, EMPTY, exhaustMap, filter, finalize, interval, Observable, tap} from 'rxjs';
+import {catchError, EMPTY, exhaustMap, filter, finalize, fromEvent, interval, merge, Observable, tap} from 'rxjs';
 import {CheckoutComponent} from './orders/checkout.component';
 import {DepositNoticesComponent} from './orders/deposit-notices.component';
 import {OrderHistoryComponent} from './orders/order-history.component';
@@ -119,7 +119,7 @@ template:`
 </header>
 <main>
 @if (page !== 'home') {
-<h1>{{page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (profileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?(navigationRole==='employee'?'Abholungen & Rückgaben':'Bestellungen verwalten'):page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='reset'?(employeeInvitation?'Mitarbeiterkonto aktivieren':'Passwort festlegen'):page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
+<h1>{{page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (profileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'&&!checkoutResult?.order?'Warenkorb und Checkout':(page==='orders'||page==='checkout')?'Meine Bestellungen':page==='staff-orders'?(navigationRole==='employee'?'Abholungen & Rückgaben':'Bestellungen verwalten'):page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='reset'?(employeeInvitation?'Mitarbeiterkonto aktivieren':'Passwort festlegen'):page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile' && user && !ownProfileOverview">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
 }
 @if (page === 'home') {
@@ -319,7 +319,7 @@ template:`
     }
     <vag-checkout [lines]="cart" [pending]="checkoutPending || rentalPending" [result]="checkoutResult"
       (removeLine)="removeFromCart($event)" (setRental)="setCartRentalPeriod($event)" (editRental)="editCartRentalPeriod($event)"
-      (submit)="checkout($event)" (history)="loadOrders(false)" />
+      (submit)="checkout($event)" (history)="loadOrders(false)" (continueRental)="continueRental($event)" />
   }
 }
 @else if(page==='orders'||page==='staff-orders'){
@@ -987,6 +987,7 @@ class App {
 
  continueRental(artworkId: number): void {
    if (!this.customer || this.checkoutPending || this.rentalPending) return;
+   const origin = this.page;
    const items = this.cart.filter(line => line.artworkId !== artworkId);
    if (items.length >= CART_LIMIT) {
      this.error = 'Der Warenkorb ist voll. Entferne zuerst ein Werk.';
@@ -1000,7 +1001,7 @@ class App {
        if (this.user !== customer) return;
        this.rentalPending = false;
        const artwork = artworks.find(entry => entry.artworkId === artworkId);
-       if (this.page !== 'orders') return;
+       if (this.page !== origin) return;
        if (!artwork || artwork.bookingStatus !== 'RENTED') {
          this.error = 'Für dieses Werk ist derzeit keine Anschlussleihe möglich.';
          return;
@@ -1011,7 +1012,7 @@ class App {
      error: () => {
        if (this.user !== customer) return;
        this.rentalPending = false;
-       if (this.page === 'orders') this.error = 'Die Anschlussleihe konnte nicht vorbereitet werden.';
+       if (this.page === origin) this.error = 'Die Anschlussleihe konnte nicht vorbereitet werden.';
      }
    });
  }
@@ -1091,19 +1092,24 @@ class App {
    request.subscribe({
      next: order => {
        if (sessionStorage.getItem('vag-token') !== token) return;
-       if (this.employee && !this.admin && ['COMPLETED', 'CANCELLED', 'REJECTED', 'REFUNDED'].includes(order.status)) {
+       const employeeView = this.employee && !this.admin;
+       const closed = ['COMPLETED', 'CANCELLED', 'REJECTED', 'REFUNDED'].includes(order.status);
+       if (employeeView && closed) {
          this.orders = this.orders.filter(previous => previous.id !== order.id);
          if (order.status === 'COMPLETED' && this.focusedStaffOrderId !== null) this.completedOrder = order.id;
          else this.message = 'Bestellung #' + order.id + ' wurde aus den offenen Bestellungen entfernt.';
-         // A return can also close predecessor orders of a rental extension.
+       } else {
+         this.orders = this.orders.map(previous => previous.id === order.id ? order : previous);
+       }
+       // Eine Abholung kann die Rückgabe einer Anschlussleihe freigeben, eine Rückgabe frühere Bestellungen schließen.
+       if (employeeView && (closed
+           || order.items.some(line => line.type === 'RENTING' && line.handedOverAt && !line.pickupOn))) {
          this.http.get<OrderView[]>('/api/staff/orders').subscribe({
            next: orders => {
              if (sessionStorage.getItem('vag-token') === token && this.page === 'staff-orders') this.orders = orders;
            },
            error: () => this.error = 'Bitte aktualisiere die Bestellübersicht.'
          });
-       } else {
-         this.orders = this.orders.map(previous => previous.id === order.id ? order : previous);
        }
        this.checkoutPending = false;
      },
@@ -1224,7 +1230,7 @@ class App {
    }, {signal:events.signal});
    window.addEventListener('pointerdown', () => this.recordActivity(), {passive:true, signal:events.signal});
    window.addEventListener('keydown', () => this.recordActivity(), {signal:events.signal});
-   interval(15_000).pipe(
+   merge(interval(15_000), fromEvent(document, 'visibilitychange')).pipe(
      filter(() => !document.hidden && !this.checkoutPending && this.customer && (
        (this.page === 'orders' && this.orders.some(order => order.items.some(line => line.qrToken))) ||
        (this.page === 'checkout' && !!this.checkoutResult?.order?.items.some(line => line.qrToken)))),
