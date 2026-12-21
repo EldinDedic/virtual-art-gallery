@@ -182,13 +182,13 @@ try {
     await visit(page, 'artworks');
     const roleNav = page.getByRole('navigation');
     await roleNav.getByRole('link', {name: readyLink, exact: true}).waitFor();
-    if (role === 'CUSTOMER') await page.locator('.navbar-account').waitFor();
+    await page.locator('.navbar-account').waitFor();
     const name = roleNav.locator('.navbar-username');
     await name.waitFor();
     assert.equal(await name.textContent(), sessionUsername);
     assert.equal(await name.getAttribute('title'), sessionUsername);
     const icon = role === 'CUSTOMER' ? roleNav.getByRole('link', {name: 'Favoriten', exact: true})
-      : roleNav.locator('.navbar-account-indicator');
+      : roleNav.locator('.navbar-account summary');
     for (const width of [1440, 952, 800, 320]) {
       await page.setViewportSize({width, height: 360});
       const nameBox = await name.boundingBox();
@@ -252,6 +252,23 @@ try {
         await assertButtonColors(artist.getByRole('button', {name: 'Löschen', exact: true}), deleteBackground, deleteHover);
       }
     }
+    const accountMenu = roleNav.locator('.navbar-account');
+    const accountTrigger = accountMenu.locator('summary');
+    await accountTrigger.click();
+    await accountMenu.getByRole('button', {name: 'Abmelden', exact: true}).waitFor();
+    assert.equal(await accountMenu.getByRole('link', {name: 'Mein Profil', exact: true}).count(), role === 'CUSTOMER' ? 1 : 0);
+    assert.equal(await accountMenu.getByRole('link', {name: 'Meine Bestellungen', exact: true}).count(), role === 'CUSTOMER' ? 1 : 0);
+    await accountTrigger.press('Escape');
+    assert.equal(await accountMenu.evaluate(menu => menu.open), false);
+    await accountTrigger.click();
+    const signOutRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/api/logout'
+      && request.method() === 'POST');
+    await accountMenu.getByRole('button', {name: 'Abmelden', exact: true}).click();
+    await signOutRequest;
+    await page.waitForURL('**/#/artworks');
+    await roleNav.getByRole('link', {name: 'Anmelden', exact: true}).waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('vag-token')), null);
+    assert.equal(await roleNav.locator('.navbar-username').count(), 0);
     await page.close();
   }
 

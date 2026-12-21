@@ -39,28 +39,26 @@
           <span class="navbar-cart-count" aria-hidden="true">{{cartCount()}}</span>
         }
       </a>
-      @if (role() === 'customer') {
-        <details #accountMenu class="navbar-account"
-                 (keydown.escape)="closeAccountOnEscape($event, accountMenu, accountTrigger)">
-          <summary #accountTrigger class="navbar-icon-action" aria-label="Konto">
-            <img class="navbar-icon" src="/assets/navigation/vag-account-icon.svg" alt="" width="18" height="18">
-          </summary>
-          <div class="navbar-account-links">
+    }
+    @if (role() !== 'visitor') {
+      <details #accountMenu class="navbar-account"
+               (keydown.escape)="closeAccountOnEscape($event, accountMenu, accountTrigger)">
+        <summary #accountTrigger class="navbar-icon-action" aria-label="Konto">
+          <img class="navbar-icon" src="/assets/navigation/vag-account-icon.svg" alt="" width="18" height="18">
+        </summary>
+        <div class="navbar-account-links">
+          @if (role() === 'customer') {
             <a routerLink="/profile" (click)="accountMenu.open = false">Mein Profil</a>
             <a routerLink="/orders" (click)="accountMenu.open = false">Meine Bestellungen</a>
-            <button type="button" (click)="accountMenu.open = false; signOut.emit('artworks')">Abmelden</button>
-          </div>
-        </details>
-      } @else {
-        <a class="navbar-icon-action" routerLink="/login" aria-label="Anmelden" title="Anmelden"
-           [attr.aria-current]="page() === 'login' ? 'page' : null">
-          <img class="navbar-icon" src="/assets/navigation/vag-account-icon.svg" alt="" width="18" height="18">
-        </a>
-      }
+          }
+          <button type="button" (click)="accountMenu.open = false; signOut.emit('artworks')">Abmelden</button>
+        </div>
+      </details>
     } @else {
-      <span class="navbar-account-indicator">
+      <a class="navbar-icon-action" routerLink="/login" aria-label="Anmelden" title="Anmelden"
+         [attr.aria-current]="page() === 'login' ? 'page' : null">
         <img class="navbar-icon" src="/assets/navigation/vag-account-icon.svg" alt="" width="18" height="18">
-      </span>
+      </a>
     }
   </div>
 </nav>

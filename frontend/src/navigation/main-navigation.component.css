@@ -60,9 +60,9 @@
   white-space: nowrap;
 }
 
-.navbar-username + :is(.navbar-favorites, .navbar-account-indicator) { margin-inline-start: .5rem; }
+.navbar-username + :is(.navbar-favorites, .navbar-account) { margin-inline-start: .5rem; }
 
-.navbar-icon-action, .navbar-account-indicator {
+.navbar-icon-action {
   display: grid;
   place-items: center;
   inline-size: 2rem;
