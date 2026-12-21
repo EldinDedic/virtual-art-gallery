@@ -212,7 +212,7 @@ try {
     }
     if (role === 'ADMIN') {
       await page.goto(new URL('/#/staff-orders', app).href);
-      await assertButtonColors(page.getByRole('button', {name: 'Annehmen', exact: true}), buttonBackground, standardHover);
+      await assertButtonColors(page.getByRole('button', {name: 'Stornieren', exact: true}), buttonBackground, standardHover);
       await page.goto(new URL('/#/staff-news', app).href);
       await assertButtonColors(page.getByRole('button', {name: 'Meldung erstellen', exact: true}), buttonBackground, standardHover);
       await assertButtonColors(page.getByRole('button', {name: 'Löschen', exact: true}), deleteBackground, deleteHover);

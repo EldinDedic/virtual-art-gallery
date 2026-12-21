@@ -108,7 +108,7 @@ try {
   const button = name => employee.getByRole('button', {name, exact:true});
   const simulate = button('Simulate QR Scan');
   await simulate.waitFor();
-  const employeeCard = employee.locator('.employee-card').first();
+  const employeeCard = employee.locator('.staff-card').first();
   assert.equal(await employeeCard.locator('.rental-price-row').count(), 4);
   assert.match(await employeeCard.locator('.rental-prices').innerText(), /300,00/);
   assert.equal(await employeeCard.getByRole('img', {name:'Cordoba'}).count(), 1);
@@ -156,9 +156,33 @@ try {
   }
   await employee.getByText('Keine offenen Vorgänge.').waitFor();
   await employee.close();
-  const admin = await open('ADMIN', 'staff-orders', path => path === '/api/staff/orders' ? [{...order,items:[purchase]}] : []);
-  await admin.getByRole('button', {name:'Ablehnen'}).waitFor();
+  const pickupTime = '2026-12-22T09:30:00Z';
+  const returnTime = '2026-12-28T15:22:00Z';
+  const saleTime = '2026-12-21T11:42:00Z';
+  const completed = {...order, id:16, status:'COMPLETED', customerFirstname:'Demo', customerLastname:'Kunde',
+    items:[{...staffLine, handedOverAt:pickupTime, pickupReportedAt:returnTime, returnCondition:'NO_DAMAGE'},
+      {...purchase, thumbnailUrl, handedOverAt:saleTime}]};
+  const admin = await open('ADMIN', 'staff-orders', path => path === '/api/staff/orders' ? [{...order,items:[purchase]}, completed] : []);
+  await admin.getByRole('button', {name:'Stornieren'}).waitFor();
+  assert.equal(await admin.getByRole('button', {name:/^(Annehmen|Ablehnen)$/}).count(), 0);
   assert.equal(await admin.getByRole('button', {name:'Stornieren'}).count(), 1);
+  const completedCard = admin.locator('.staff-card').filter({has:admin.getByRole('heading', {name:'Bestellung #16',exact:true})});
+  await completedCard.waitFor();
+  assert.match(await completedCard.locator('.order-customer').innerText(), /Demo Kunde/);
+  assert.equal(await completedCard.locator('.rental-price-row').count(), 4);
+  assert.equal(await completedCard.locator('.work-preview').count(), 2);
+  assert.equal(await completedCard.getByText('Abholung am Di, 22.12.2026 von 08:00 bis 17:00 Uhr').count(), 1);
+  assert.equal(await completedCard.getByText('Rückgabe am Mo, 28.12.2026 von 08:00 bis 17:00 Uhr').count(), 1);
+  for (const [timestamp, label] of [[pickupTime,'Rental Pickup'],[returnTime,'Rental Return'],[saleTime,'Sale Pickup']]) {
+    const time = completedCard.locator('time[datetime="' + timestamp + '"]');
+    assert.equal(await time.count(), 1);
+    assert.match(await time.locator('..').innerText(), new RegExp(label + ' bestätigt am'));
+  }
+  assert.equal(await admin.locator('vag-order-inspection').count(), 0);
+  for (const width of [840, 390, 320]) {
+    await admin.setViewportSize({width,height:900});
+    assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Admin overflow at ' + width);
+  }
   await admin.close();
 
   // Die ursprüngliche Abholung und die spätere Rückgabe gehören zu verschiedenen Bestellungen.

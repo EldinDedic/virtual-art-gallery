@@ -367,7 +367,6 @@ class OrderIntegrationTests {
                         .with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
                         .content(scanBody("RENTAL_PICKUP", pickupCode)))
                 .andExpect(status().isConflict());
-        changeStatus(first, "ACCEPT").andExpect(status().isOk());
         changeStatus(first, "SHIP").andExpect(status().isConflict());
         var today = NOW.atZone(VIENNA).toLocalDate();
         var handover = "/api/staff/orders/" + first + "/items/" + artworkId + "/handover";
@@ -535,9 +534,14 @@ class OrderIntegrationTests {
         mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("PAID"))
                 .andExpect(jsonPath("$[0].items[0].handoverReportable").value(true));
+        for (String decision : List.of("ACCEPT", "REJECT")) {
+            mvc.perform(patch("/api/staff/orders/" + id).with(user("admin").roles("ADMIN"))
+                            .contentType(MediaType.APPLICATION_JSON).content(action.replace("ACCEPT", decision)))
+                    .andExpect(status().isConflict());
+        }
         mvc.perform(patch("/api/staff/orders/" + id).with(user("admin").roles("ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON).content(action.replace("ACCEPT", "REJECT")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+                        .contentType(MediaType.APPLICATION_JSON).content(action.replace("ACCEPT", "CANCEL")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
     }
 
     @Test
@@ -788,7 +792,6 @@ class OrderIntegrationTests {
                         .content(body)).andExpect(status().isForbidden());
             }
         }
-        changeStatus(id, "ACCEPT").andExpect(status().isOk());
         for (String invalid : List.of(body.replace(token, "wrong"), body.replace("SALE_PICKUP", "RENTAL_PICKUP"))) {
             mvc.perform(post(base + "/scan").with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
                     .content(invalid)).andExpect(status().isConflict());

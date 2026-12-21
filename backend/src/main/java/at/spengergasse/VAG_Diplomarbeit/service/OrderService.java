@@ -331,40 +331,32 @@ public class OrderService {
 
     @Transactional
     public OrderView updateStatus(long id, StaffAction action, boolean admin) {
+        if (!admin) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        // Die erfolgreiche Zahlung genügt als Annahme. Nur eine Stornierung bleibt manuell möglich.
+        if (action != StaffAction.CANCEL) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Statuswechsel ist nicht möglich.");
+        }
         var order = lockOrder(id);
         var current = order.getOrderStatus();
-        var target = switch (action) {
-            case ACCEPT -> OrderStatus.PROCESSION;
-            case REJECT -> OrderStatus.REJECTED;
-            case CANCEL -> OrderStatus.CANCELLED;
-            case SHIP -> OrderStatus.SHIPPED;
-            case COMPLETE -> OrderStatus.COMPLETED;
-        };
         if (!OPEN.contains(current)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Bestellung bereits beendet.");
         }
-        if (current == target && action == StaffAction.ACCEPT) return view(order, admin ? Audience.ADMIN : Audience.EMPLOYEE);
-
-        boolean allowed = switch (action) {
-            case ACCEPT -> current == OrderStatus.PAID;
-            case REJECT, CANCEL -> (current == OrderStatus.PAID || current == OrderStatus.PROCESSION)
-                    && order.getOrderPositionList().stream().noneMatch(line -> line.getHandedOverAt() != null
-                            || line.getPickupReportedAt() != null || (line.getOrderTyp() == OrderTyp.RENTING && hasFollowingRental(line)));
-            case SHIP, COMPLETE -> false; // Only the inspected item actions can advance fulfilment.
-        };
+        boolean allowed = (current == OrderStatus.PAID || current == OrderStatus.PROCESSION)
+                && order.getOrderPositionList().stream().noneMatch(line -> line.getHandedOverAt() != null
+                        || line.getPickupReportedAt() != null || (line.getOrderTyp() == OrderTyp.RENTING && hasFollowingRental(line)));
         if (!allowed) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Statuswechsel ist nicht möglich.");
         }
-        if (action == StaffAction.CANCEL || action == StaffAction.REJECT) {
-            order.getOrderPositionList().stream()
-                    .sorted(Comparator.comparingLong(line -> line.getArtwork().getId()))
-                    .forEach(line -> {
-                        var artwork = lockArtwork(line.getArtwork().getId());
-                        if (line.getOrderTyp() == OrderTyp.BUYING) artwork.setSold(false);
-                    });
-        }
-        order.setOrderStatus(target);
-        return view(order, admin ? Audience.ADMIN : Audience.EMPLOYEE);
+        order.getOrderPositionList().stream()
+                .sorted(Comparator.comparingLong(line -> line.getArtwork().getId()))
+                .forEach(line -> {
+                    var artwork = lockArtwork(line.getArtwork().getId());
+                    if (line.getOrderTyp() == OrderTyp.BUYING) artwork.setSold(false);
+                });
+        order.setOrderStatus(OrderStatus.CANCELLED);
+        return view(order, Audience.ADMIN);
     }
 
     @Transactional

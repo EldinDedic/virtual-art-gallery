@@ -1,6 +1,6 @@
 export type OrderType = 'BUYING' | 'RENTING';
 export type TestOutcome = 'APPROVED' | 'DECLINED' | 'CANCELLED';
-export type StaffAction = 'ACCEPT' | 'REJECT' | 'CANCEL' | 'SHIP' | 'COMPLETE';
+export type StaffAction = 'CANCEL';
 export type InspectionCheck = 'IDENTITY' | 'ORDER' | 'PAYMENT' | 'DEPOSIT' | 'ARTWORK' | 'CONDITION' | 'RELEASE' | 'COMPARISON' | 'DOCUMENTATION';
 export type ReturnCondition = 'NO_DAMAGE' | 'MINOR_DAMAGE' | 'MAJOR_DAMAGE';
 export type InspectionType = 'rental-pickup' | 'rental-return' | 'sale-pickup';

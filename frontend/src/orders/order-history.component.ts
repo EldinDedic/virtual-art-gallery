@@ -51,7 +51,7 @@ function openTask(order: OrderView, line: CartLine): Task | null {
     @for (card of cards(); track card.key) {
       @let order = card.order;
       @let code = card.customerLine;
-      <article class="order" [class.customer-card]="!staff()" [class.employee-card]="employee()" [class.with-code]="code?.qrToken && code?.qrPurpose">
+      <article class="order" [class.customer-card]="!staff()" [class.staff-card]="staff()" [class.with-code]="code?.qrToken && code?.qrPurpose">
         <div class="order-details">
         <h2>Bestellung #{{order.id}}</h2>
         <p class="order-summary">{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
@@ -60,10 +60,10 @@ function openTask(order: OrderView, line: CartLine): Task | null {
         }
         <ul>
           @for (line of card.lines; track line.artworkId) {
-            @let showRentalPrices = (!staff() || employee()) && line.type === 'RENTING';
-            <li [class.rental-with-prices]="showRentalPrices" [class.with-preview]="employee() && !!line.thumbnailUrl">
+            @let showRentalPrices = line.type === 'RENTING';
+            <li [class.rental-with-prices]="showRentalPrices" [class.with-preview]="staff() && !!line.thumbnailUrl">
               <div class="line-information">
-              @if (employee()) {
+              @if (employee() || (admin() && ['PAID', 'PROCESSION', 'SHIPPED', 'PENDING'].includes(order.status))) {
                 @if (openTask(order, line); as task) { <strong class="task-label">{{tasks[task]}}</strong> }
               }
               @if (showRentalPrices) {
@@ -101,7 +101,7 @@ function openTask(order: OrderView, line: CartLine): Task | null {
                   <p class="rental-deposit-note">Kaution in der Demo gutgeschrieben.</p>
                 }
               } @else {
-                <span [class.rental-title]="!staff() || employee()">{{line.title}}</span> · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}
+                <span class="rental-title">{{line.title}}</span> · {{line.type === 'RENTING' ? 'Leihe' : 'Kauf'}} · {{line.amount | currency:'EUR'}}
                 @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
                 @if (line.depositCharged && line.depositAmount != null) {
                   <span> · Kaution {{line.depositAmount | currency:'EUR'}}</span>
@@ -129,7 +129,10 @@ function openTask(order: OrderView, line: CartLine): Task | null {
                 <img class="work-preview" [src]="line.thumbnailUrl" [alt]="line.title" loading="lazy">
               }
               @if (staff() && line.handedOverAt) {
-                <p class="inspection-complete">{{line.type === 'RENTING' ? 'Rental Pickup' : 'Sale Pickup'}} bestätigt am {{line.handedOverAt | date:'dd.MM.yyyy, HH:mm'}} Uhr.</p>
+                <p class="inspection-complete">
+                  {{line.type === 'RENTING' ? 'Rental Pickup' : 'Sale Pickup'}} bestätigt am
+                  <time [attr.datetime]="line.handedOverAt">{{line.handedOverAt | date:'dd.MM.yyyy, HH:mm'}} Uhr</time>.
+                </p>
               }
               @if (employee()) {
                 @if (openTask(order, line); as task) {
@@ -146,8 +149,12 @@ function openTask(order: OrderView, line: CartLine): Task | null {
               }
               @if (staff() && line.pickupReportedAt) {
                 <p>Rückgabe nach Prüfung gemeldet.</p>
-                @if (line.returnCondition; as condition) {
-                  <p class="inspection-complete">Rental Return bestätigt am {{line.pickupReportedAt | date:'dd.MM.yyyy, HH:mm'}} Uhr · {{conditionLabels[condition]}}</p>
+                <p class="inspection-complete">
+                  Rental Return bestätigt am
+                  <time [attr.datetime]="line.pickupReportedAt">{{line.pickupReportedAt | date:'dd.MM.yyyy, HH:mm'}} Uhr</time>
+                  @if (line.returnCondition; as condition) { <span> · {{conditionLabels[condition]}}</span> }
+                </p>
+                @if (line.returnCondition) {
                   @if (line.returnNotes) { <p class="inspection-notes">Bemerkungen: {{line.returnNotes}}</p> }
                   @if (line.damageReviewedAt) {
                     <p>Schadensfall durch Admin geprüft.</p>
@@ -190,11 +197,7 @@ function openTask(order: OrderView, line: CartLine): Task | null {
         }
         @if (admin()) {
           <div class="actions">
-            @if (order.status === 'PAID') {
-              <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'ACCEPT'})">Annehmen</button>
-            }
             @if ((order.status === 'PAID' || order.status === 'PROCESSION') && !hasHandover(order)) {
-              <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'REJECT'})">Ablehnen</button>
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'CANCEL'})">Stornieren</button>
             }
           </div>
@@ -220,36 +223,36 @@ function openTask(order: OrderView, line: CartLine): Task | null {
     .order-total { text-align: end; margin-bottom: 2rem; }
     .order-details { min-width: 0; }
     .line-information { display: contents; }
-    .employee-card { max-width: 51rem; margin-inline: auto; padding: 1.5rem; font-size: 1rem; overflow-wrap: anywhere; }
-    .employee-card h2 { margin: 0 0 1rem; font-size: 1.5rem; }
-    .employee-card .order-summary { margin: 0; }
-    .employee-card ul { list-style: none; margin: 1.75rem 0 0; padding-inline: 2.8rem 2.6rem; }
-    .employee-card li { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; margin: 0; }
-    .employee-card li + li { border-top: 1px solid #e3dfe7; margin-top: 1.5rem; padding-top: 1.5rem; }
-    .employee-card .line-information { display: block; min-width: 0; position: relative; }
-    .employee-card .line-information::before { content: '•'; position: absolute; inset-inline-start: -1.25rem; }
-    .employee-card .task-label { display: inline; margin-bottom: 0; }
-    .employee-card .task-label::after { content: " · "; }
-    .employee-card .rental-title { font-weight: 700; }
-    .employee-card .rental-prices { inline-size: 16rem; font-size: .9375rem; margin-block-end: 2rem; }
-    .employee-card .rental-appointments { line-height: 1.45; }
-    .employee-card .rental-appointments .rental-presence-note { margin-block-start: .2rem; }
-    .employee-card .rental-appointments p:has(strong) + p:not(:has(strong)):not(.rental-presence-note) { margin-top: 1.7rem; }
-    .employee-card .work-preview { width: auto; height: auto; max-width: min(100%, 12rem); max-height: 17rem;
+    .staff-card { max-width: 51rem; margin-inline: auto; padding: 1.5rem; font-size: 1rem; overflow-wrap: anywhere; }
+    .staff-card h2 { margin: 0 0 1rem; font-size: 1.5rem; }
+    .staff-card .order-summary { margin: 0; }
+    .staff-card ul { list-style: none; margin: 1.75rem 0 0; padding-inline: 2.8rem 2.6rem; }
+    .staff-card li { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; margin: 0; }
+    .staff-card li + li { border-top: 1px solid #e3dfe7; margin-top: 1.5rem; padding-top: 1.5rem; }
+    .staff-card .line-information { display: block; min-width: 0; position: relative; }
+    .staff-card .line-information::before { content: '•'; position: absolute; inset-inline-start: -1.25rem; }
+    .staff-card .task-label { display: inline; margin-bottom: 0; }
+    .staff-card .task-label::after { content: " · "; }
+    .staff-card .rental-title { font-weight: 700; }
+    .staff-card .rental-prices { inline-size: 16rem; font-size: .9375rem; margin-block-end: 2rem; }
+    .staff-card .rental-appointments { line-height: 1.45; }
+    .staff-card .rental-appointments .rental-presence-note { margin-block-start: .2rem; }
+    .staff-card .rental-appointments p:has(strong) + p:not(:has(strong)):not(.rental-presence-note) { margin-top: 1.7rem; }
+    .staff-card .work-preview { width: auto; height: auto; max-width: min(100%, 12rem); max-height: 17rem;
       margin: .75rem auto 0; transition: none; }
-    .employee-card .work-preview:hover { transform: none; }
-    .employee-card li > :not(.line-information):not(.work-preview) { grid-column: 1 / -1; }
-    .employee-card vag-order-inspection { max-width: none; margin-block: 1.2rem 0; --inspection-heading-size: 1.125rem; --inspection-scan-height: 3rem; }
-    .employee-card .scan-hint { margin: 1rem 0 0; }
+    .staff-card .work-preview:hover { transform: none; }
+    .staff-card li > :not(.line-information):not(.work-preview) { grid-column: 1 / -1; }
+    .staff-card vag-order-inspection { max-width: none; margin-block: 1.2rem 0; --inspection-heading-size: 1.125rem; --inspection-scan-height: 3rem; }
+    .staff-card .scan-hint { margin: 1rem 0 0; }
     @container (min-width: 45rem) {
-      .employee-card li.with-preview { grid-template-columns: minmax(0, 1fr) 12rem; column-gap: 1.5rem; }
-      .employee-card .work-preview { margin: 0; justify-self: center; }
-      .employee-card li.with-preview:first-child .work-preview { margin-top: -3rem; }
-      .employee-card:has(li.with-preview:first-child) .order-summary { max-width: calc(100% - 15.5rem); }
+      .staff-card li.with-preview { grid-template-columns: minmax(0, 1fr) 12rem; column-gap: 1.5rem; }
+      .staff-card .work-preview { margin: 0; justify-self: center; }
+      .staff-card li.with-preview:first-child .work-preview { margin-top: -3rem; }
+      .staff-card:has(li.with-preview:first-child) .order-summary { max-width: calc(100% - 15.5rem); }
     }
     @container (max-width: 36rem) {
-      .employee-card { padding: .8rem; }
-      .employee-card ul { padding-inline: 1.25rem .25rem; }
+      .staff-card { padding: .8rem; }
+      .staff-card ul { padding-inline: 1.25rem .25rem; }
     }
     .customer-card .rental-presence-note { max-width: 25rem; }
     .scan-hint { color: #625e67; }
