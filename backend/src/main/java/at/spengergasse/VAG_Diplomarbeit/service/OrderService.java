@@ -590,7 +590,17 @@ public class OrderService {
                             && isContinuationStart(line.getRentEndTime().plusDays(1), LocalDate.now(businessClock));
                     var activePurpose = customerPurpose(line, pickup);
                     var purpose = staff ? null : activePurpose;
-                    var token = purpose == null ? null : qr.token(purpose == QrPurpose.RENTAL_RETURN ? rentalOrigin(line) : line, purpose);
+                    // Vor der Abholung zeigt auch die Anschlussleihe den Code der ursprünglichen Position.
+                    if (!staff && purpose == null && line.isRentalContinuation()
+                            && OrderStatus.UNRETURNED_RENTAL_STATUSES.contains(order.getOrderStatus())
+                            && line.getPickupReportedAt() == null) {
+                        var origin = rentalOrigin(line);
+                        if (customerPurpose(origin, null) == QrPurpose.RENTAL_PICKUP) {
+                            purpose = QrPurpose.RENTAL_PICKUP;
+                        }
+                    }
+                    var token = purpose == null ? null : qr.token(
+                            line.isRentalContinuation() ? rentalOrigin(line) : line, purpose);
                     return new LineView(line.getArtwork().getId(), line.getArtworkTitle(), line.getOrderTyp(),
                             line.getRentStartTime(), line.getRentEndTime(), line.getAmount(),
                             deposit == null ? null : deposit.getAmount(), line.isDepositCharged(),

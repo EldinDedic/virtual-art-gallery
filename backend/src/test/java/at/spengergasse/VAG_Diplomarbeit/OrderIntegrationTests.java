@@ -351,9 +351,22 @@ class OrderIntegrationTests {
         var sunday = friday.plusDays(2);
         var monday = sunday.plusDays(1);
         long first = paidOrderId(rent("owner", friday, sunday, 170));
+        String pickupCode = ownCode("RENTAL_PICKUP");
         long continuation = paidOrderId(rent("owner", monday, monday, 15)
                 .andExpect(jsonPath("$.order.items[0].deliveryOn").doesNotExist())
-                .andExpect(jsonPath("$.order.items[0].pickupOn").value(monday.plusDays(1).toString())));
+                .andExpect(jsonPath("$.order.items[0].pickupOn").value(monday.plusDays(1).toString()))
+                .andExpect(jsonPath("$.order.items[0].qrPurpose").value("RENTAL_PICKUP"))
+                .andExpect(jsonPath("$.order.items[0].qrToken").value(pickupCode)));
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].items[0].qrToken").value(pickupCode))
+                .andExpect(jsonPath("$[1].items[0].qrToken").value(pickupCode));
+        mvc.perform(get("/api/orders").with(user("other").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(post("/api/staff/orders/" + continuation + "/items/" + artworkId + "/scan")
+                        .with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
+                        .content(scanBody("RENTAL_PICKUP", pickupCode)))
+                .andExpect(status().isConflict());
         changeStatus(first, "ACCEPT").andExpect(status().isOk());
         changeStatus(first, "SHIP").andExpect(status().isConflict());
         var today = NOW.atZone(VIENNA).toLocalDate();
@@ -366,6 +379,11 @@ class OrderIntegrationTests {
         mvc.perform(post(handover).with(user("staff").roles("EMPLOYEE"))
                         .contentType(MediaType.APPLICATION_JSON).content(simulated(handover, "RENTAL_PICKUP", RENTAL_CHECKS))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SHIPPED"));
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].items[0].qrPurpose").value("RENTAL_RETURN"))
+                .andExpect(jsonPath("$[0].items[0].qrToken").value(org.hamcrest.Matchers.not(pickupCode)))
+                .andExpect(jsonPath("$[1].items[0].qrToken").doesNotExist());
         changeStatus(continuation, "SHIP").andExpect(status().isConflict());
         changeStatus(continuation, "COMPLETE").andExpect(status().isConflict());
         var pickup = "/api/staff/orders/" + continuation + "/items/" + artworkId + "/pickup";
