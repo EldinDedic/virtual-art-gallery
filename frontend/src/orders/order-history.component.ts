@@ -26,7 +26,7 @@ function openTask(order: OrderView, line: CartLine): Task | null {
   if (line.type === 'BUYING') return collected ? null : 'sale-pickup';
   if (!collected && !line.rentalContinuation) return 'rental-pickup';
   // Only the last period of a continuous rental needs a return.
-  return line.pickupOn || (line.rentalContinuation && order.status === 'PAID') ? 'rental-return' : null;
+  return line.pickupOn ? 'rental-return' : null;
 }
 
 @Component({
@@ -185,9 +185,8 @@ function openTask(order: OrderView, line: CartLine): Task | null {
         }
         @if (staff()) {
           <strong>{{employee() ? 'Bestellung gesamt · ' : ''}}{{order.total | currency:'EUR'}}</strong>
-          @if (employee() && order.status === 'PAID') {
-            <p>Bitte zuerst die Bestellung annehmen.</p>
-          }
+        }
+        @if (admin()) {
           <div class="actions">
             @if (order.status === 'PAID') {
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'ACCEPT'})">Annehmen</button>

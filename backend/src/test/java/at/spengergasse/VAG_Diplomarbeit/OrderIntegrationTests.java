@@ -366,7 +366,6 @@ class OrderIntegrationTests {
         mvc.perform(post(handover).with(user("staff").roles("EMPLOYEE"))
                         .contentType(MediaType.APPLICATION_JSON).content(simulated(handover, "RENTAL_PICKUP", RENTAL_CHECKS))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SHIPPED"));
-        changeStatus(continuation, "ACCEPT").andExpect(status().isOk());
         changeStatus(continuation, "SHIP").andExpect(status().isConflict());
         changeStatus(continuation, "COMPLETE").andExpect(status().isConflict());
         var pickup = "/api/staff/orders/" + continuation + "/items/" + artworkId + "/pickup";
@@ -444,7 +443,7 @@ class OrderIntegrationTests {
     }
 
     private ResultActions changeStatus(long orderId, String action) throws Exception {
-        return mvc.perform(patch("/api/staff/orders/" + orderId).with(user("staff").roles("EMPLOYEE"))
+        return mvc.perform(patch("/api/staff/orders/" + orderId).with(user("admin").roles("ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"action\":\"" + action + "\"}"));
     }
 
@@ -498,7 +497,7 @@ class OrderIntegrationTests {
     }
 
     @Test
-    void onlyStaffMayReadAndUpdateAllOrders() throws Exception {
+    void paymentEnablesHandoverButOnlyAdminCanChangeOrderStatus() throws Exception {
         var first = mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
                         .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 125)))
                 .andExpect(status().isOk()).andReturn();
@@ -510,9 +509,17 @@ class OrderIntegrationTests {
         mvc.perform(patch("/api/staff/orders/" + id).with(user("owner").roles("CUSTOMER"))
                         .contentType(MediaType.APPLICATION_JSON).content(action))
                 .andExpect(status().isForbidden());
-        mvc.perform(patch("/api/staff/orders/" + id).with(user("staff").roles("EMPLOYEE"))
-                        .contentType(MediaType.APPLICATION_JSON).content(action))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSION"));
+        for (String decision : List.of("ACCEPT", "REJECT", "CANCEL")) {
+            mvc.perform(patch("/api/staff/orders/" + id).with(user("staff").roles("EMPLOYEE"))
+                            .contentType(MediaType.APPLICATION_JSON).content(action.replace("ACCEPT", decision)))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("PAID"))
+                .andExpect(jsonPath("$[0].items[0].handoverReportable").value(true));
+        mvc.perform(patch("/api/staff/orders/" + id).with(user("admin").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(action.replace("ACCEPT", "REJECT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
     }
 
     @Test
@@ -527,9 +534,10 @@ class OrderIntegrationTests {
                          "items":[{"artworkId":%d,"type":"BUYING"},
                                   {"artworkId":%d,"type":"RENTING","rentFrom":"%s","rentThrough":"%s"}]}
                         """.formatted(UUID.randomUUID(), saleArtwork.getId(), artworkId, friday, sunday))));
-        changeStatus(id, "ACCEPT").andExpect(status().isOk())
-                .andExpect(jsonPath("$.customerFirstname").doesNotExist())
-                .andExpect(jsonPath("$.customerLastname").doesNotExist());
+        mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].customerFirstname").doesNotExist())
+                .andExpect(jsonPath("$[0].customerLastname").doesNotExist());
         mvc.perform(get("/api/staff/orders").with(user("admin").roles("ADMIN")))
                 .andExpect(jsonPath("$[0].customerFirstname").value("Demo"))
                 .andExpect(jsonPath("$[0].customerLastname").value("Kunde"));

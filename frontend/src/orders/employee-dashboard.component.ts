@@ -52,7 +52,7 @@ function dashboardTasks(orders: OrderView[], today: string) {
         lines.push(line);
         groups.set(date, lines);
       }
-      const detail = order.status === 'PAID' ? 'Annahme ausstehend' : 'Angenommen · Abholung offen';
+      const detail = 'Bezahlt · Abholung offen';
       for (const [date, lines] of groups) {
         handovers.push(taskFor(order, lines, date, date ? detail : `${detail} · Ohne Abholtermin`));
         if (date && date < today) {
@@ -66,8 +66,6 @@ function dashboardTasks(orders: OrderView[], today: string) {
       }
       if (!order.items.length) {
         cases.push(taskFor(order, [], null, 'Keine Werkposition vorhanden'));
-      } else if (!groups.size && order.status === 'PAID') {
-        handovers.push(taskFor(order, order.items, null, 'Anschlussleihe · Annahme ausstehend'));
       }
     }
     for (const line of order.items) {
@@ -109,7 +107,7 @@ export class EmployeeDashboardComponent {
     {key: 'today', title: 'Heute zur Abholung', action: 'Übergabe starten', tasks: this.work().today,
       empty: 'Heute sind keine Abholungen offen.'},
     {key: 'handovers', title: 'Offene Übergaben', action: 'Bestellung öffnen', tasks: this.work().handovers,
-      empty: 'Es stehen keine Annahmen oder Übergaben aus.'},
+      empty: 'Es stehen keine Übergaben aus.'},
     {key: 'returns', title: 'Leihen mit Rückgabe', action: 'Rückgabe bearbeiten', tasks: this.work().returns,
       empty: 'Es sind keine Rückgaben fällig.'},
     {key: 'cases', title: 'Klärungsfälle', action: 'Fall prüfen', tasks: this.work().cases,

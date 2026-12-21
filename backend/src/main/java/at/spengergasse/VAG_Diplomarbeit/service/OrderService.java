@@ -422,7 +422,7 @@ public class OrderService {
 
     private void advanceOrder(OrderEntity order) {
         if (order.getOrderStatus() == OrderStatus.COMPLETED) return;
-        // Bei einer direkten Vorführung gilt die erste bestätigte Position auch als Annahme.
+        // Nach der ersten Teilübergabe ist die bezahlte Bestellung in Bearbeitung.
         if (order.getOrderStatus() == OrderStatus.PAID) order.setOrderStatus(OrderStatus.PROCESSION);
         if (order.getOrderStatus() != OrderStatus.SHIPPED && order.getOrderPositionList().stream()
                 .anyMatch(item -> !item.isRentalContinuation() && item.getHandedOverAt() == null)) return;
@@ -542,7 +542,7 @@ public class OrderService {
 
     private boolean pickupReportable(OrderPosition line, LocalDate pickupOn) {
         var status = line.getOrderEntity().getOrderStatus();
-        return (status == OrderStatus.SHIPPED || status == OrderStatus.PROCESSION)
+        return OrderStatus.UNRETURNED_RENTAL_STATUSES.contains(status)
                 && pickupOn != null && !LocalDate.now(businessClock).isBefore(pickupOn)
                 && line.getPickupReportedAt() == null && collected(rentalOrigin(line));
     }
@@ -555,7 +555,8 @@ public class OrderService {
     }
 
     private boolean handoverReportable(OrderPosition line, LocalDate delivery) {
-        return line.getOrderEntity().getOrderStatus() == OrderStatus.PROCESSION
+        var status = line.getOrderEntity().getOrderStatus();
+        return (status == OrderStatus.PAID || status == OrderStatus.PROCESSION)
                 && !line.isRentalContinuation() && line.getHandedOverAt() == null
                 && (line.getOrderTyp() == OrderTyp.BUYING
                     || (delivery != null && !LocalDate.now(businessClock).isBefore(delivery)));

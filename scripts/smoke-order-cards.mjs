@@ -87,10 +87,7 @@ try {
   let staffOrder = {...order, total: 300, items: [staffLine]};
   const employee = await open('EMPLOYEE', 'staff-orders', (path, req) => {
     if (path === '/api/staff/orders') return staffOrder.status === 'COMPLETED' ? [] : [staffOrder];
-    if (path === '/api/staff/orders/14') {
-      assert.equal(req.postDataJSON().action, 'ACCEPT');
-      return staffOrder = {...staffOrder, status:'PROCESSION', items:[{...staffLine, handoverReportable:true}]};
-    }
+    assert.notEqual(req.method(), 'PATCH');
     const base = '/api/staff/orders/14/items/12/';
     if (path === base + 'simulate') {
       const purpose = req.postDataJSON().purpose;
@@ -110,6 +107,7 @@ try {
   const button = name => employee.getByRole('button', {name, exact:true});
   const simulate = button('Simulate QR Scan');
   await simulate.waitFor();
+  assert.equal(await employee.getByRole('button', {name:/^(Annehmen|Ablehnen|Stornieren)$/}).count(), 0);
   assert(await button('QR-Code scannen').isEnabled());
   assert.equal(await simulate.evaluate(b => getComputedStyle(b).backgroundColor), 'rgb(233, 233, 235)');
   await employee.getByText('Der Scan ist ab dem Abholtermin möglich.').waitFor();
@@ -137,6 +135,10 @@ try {
   }
   await employee.getByText('Keine offenen Vorgänge.').waitFor();
   await employee.close();
+  const admin = await open('ADMIN', 'staff-orders', path => path === '/api/staff/orders' ? [{...order,items:[purchase]}] : []);
+  await admin.getByRole('button', {name:'Ablehnen'}).waitFor();
+  assert.equal(await admin.getByRole('button', {name:'Stornieren'}).count(), 1);
+  await admin.close();
 
   // Die ursprüngliche Abholung und die spätere Rückgabe gehören zu verschiedenen Bestellungen.
   const original = {...order, status:'PROCESSION', items:[{...staffLine, pickupOn:null}]};

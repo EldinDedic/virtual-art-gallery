@@ -17,16 +17,16 @@ const rental = (artworkId, title, fields = {}) => ({
 const purchase = {artworkId: 5, title: 'Kauf ohne Termin', type: 'BUYING', amount: 125};
 const order = (id, status, ...items) => ({id, customerId: id + 100, customerFirstname: 'Max', customerLastname: 'Mustermann', date: yesterday,
   status, paymentStatus: 'SIMULATED', total: items.reduce((sum, item) => sum + item.amount, 0),
-  items: items.map(item => ({...item, simulationAllowed: true, handoverReportable: status === 'PROCESSION' && !item.rentalContinuation
+  items: items.map(item => ({...item, simulationAllowed: true, handoverReportable: ['PAID', 'PROCESSION'].includes(status) && !item.rentalContinuation
     && (item.type === 'BUYING' || (item.deliveryOn && item.deliveryOn <= today))}))});
 let orders = [
   order(101, 'PROCESSION', rental(1, 'Erste Leihe', {deliveryOn: today, pickupOn: tomorrow}), rental(2, 'Zweite Leihe', {deliveryOn: today, pickupOn: tomorrow})),
-  order(102, 'PAID', rental(3, 'Heute noch annehmen', {deliveryOn: today})),
+  order(102, 'PAID', rental(3, 'Heute abholen', {deliveryOn: today})),
   order(103, 'PROCESSION', rental(4, 'Abholung verpasst', {deliveryOn: yesterday})),
   order(104, 'PROCESSION', rental(14, 'Abholung morgen', {deliveryOn: tomorrow})),
   order(105, 'PROCESSION', purchase),
   order(106, 'PROCESSION', rental(6, 'Anschlussrückgabe', {rentalContinuation: true, pickupOn: today, pickupReportable: true})),
-  order(107, 'PAID', rental(7, 'Anschlussannahme', {rentalContinuation: true})),
+  order(107, 'PAID', rental(7, 'Anschlussleihe', {rentalContinuation: true, pickupOn: tomorrow})),
   order(108, 'SHIPPED', rental(8, 'Verspätete Rückgabe', {pickupOn: yesterday, pickupReportable: true})),
   order(109, 'SHIPPED', rental(9, 'Bereits zurückgegeben', {pickupOn: yesterday, pickupReportedAt: '2026-12-11T12:00:00Z'})),
   order(110, 'SHIPPED', rental(10, 'Rückgabe morgen', {pickupOn: tomorrow})),
@@ -109,12 +109,13 @@ try {
   await next.getByText('Bestellung #101', {exact: false}).waitFor();
   await dashboard.getByText('Montag, 14. Dezember 2026', {exact: true}).waitFor();
   await checkCount('Heute zur Abholung', 2);
-  await checkCount('Offene Übergaben', 7);
+  await checkCount('Offene Übergaben', 6);
   await checkCount('Leihen mit Rückgabe', 3);
   await checkCount('Klärungsfälle', 3);
   assert.equal(await section('Heute zur Abholung').getByText('Erste Leihe (Leihe) · Zweite Leihe (Leihe)', {exact: true}).count(), 1);
   await section('Offene Übergaben').getByText('Kauf ohne Termin (Kauf)', {exact: true}).waitFor();
-  await section('Offene Übergaben').getByText('Anschlussannahme (Leihe)', {exact: true}).waitFor();
+  assert.equal(await section('Offene Übergaben').getByText('Anschlussleihe (Leihe)', {exact:true}).count(), 0);
+  assert.equal(await dashboard.getByText(/Annahme ausstehend/).count(), 0);
   await section('Leihen mit Rückgabe').getByText('Verspätete Rückgabe (Leihe)', {exact: true}).waitFor();
   await section('Klärungsfälle').getByText('Abholtermin verstrichen', {exact: true}).waitFor();
   assert.deepEqual(writes, []);
@@ -161,7 +162,7 @@ try {
   await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();
   await next.getByText('Bestellung #102', {exact: false}).waitFor();
   await checkCount('Heute zur Abholung', 1);
-  await checkCount('Offene Übergaben', 6);
+  await checkCount('Offene Übergaben', 5);
 
   const returnRow = section('Leihen mit Rückgabe').locator('.task-row').filter({hasText: 'Verspätete Rückgabe'});
   await returnRow.getByRole('link', {name: 'Rückgabe bearbeiten'}).click();
@@ -181,6 +182,8 @@ try {
   await page.getByRole('link', {name: 'Alle offenen Vorgänge', exact: true}).click();
   await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
   assert.equal(await page.locator('article.order').count(), open().length - 2);
+  assert.equal(await page.getByRole('button', {name:/^(Annehmen|Ablehnen|Stornieren)$/}).count(), 0);
+  assert.equal(await page.getByText(/zuerst die Bestellung annehmen/).count(), 0);
   const filters = page.getByRole('group', {name: 'Offene Vorgänge filtern'});
   await filters.getByRole('button', {name: 'Kauf – Abholung'}).click();
   await page.getByRole('heading', {name: 'Bestellung #105'}).waitFor();
@@ -206,7 +209,7 @@ try {
   await confirmSale.click();
   await page.getByText('Bestellung #105 ist abgeschlossen.').waitFor();
   await page.getByRole('link', {name: 'Zurück zum Dashboard'}).click();
-  await checkCount('Offene Übergaben', 5);
+  await checkCount('Offene Übergaben', 4);
   await section('Klärungsfälle').locator('.task-row').filter({hasText: 'Miettermin fehlt'}).getByRole('link', {name: 'Fall prüfen'}).click();
   await page.getByRole('heading', {name: 'Bestellung #115', exact: true}).waitFor();
   assert.deepEqual(writes, ['/api/staff/orders/101/items/1/handover', '/api/staff/orders/101/items/2/handover',

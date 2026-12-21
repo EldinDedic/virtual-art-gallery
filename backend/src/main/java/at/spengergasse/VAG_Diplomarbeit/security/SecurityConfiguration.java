@@ -60,6 +60,7 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/customer/artwork-interactions",
                                 "/api/customer/artwork-interactions/**").access(customerOnly)
                         .requestMatchers("/api/admin/artworks/*/details").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/staff/orders/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/staff/orders/*/items/*/*").hasRole("EMPLOYEE")
                         .requestMatchers("/api/staff/**", "/api/admin/artists", "/api/admin/artists/**",
                                 "/api/admin/artworks", "/api/admin/artworks/**", "/api/admin/newsletters",
