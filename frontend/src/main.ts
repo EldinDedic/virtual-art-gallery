@@ -1516,9 +1516,10 @@ class App {
      });
  }
 
- get profileOverviewRole(): 'Customer' | 'Employee' | null {
+ get profileOverviewRole(): 'Customer' | 'Employee' | 'Admin' | null {
    if (this.navigationRole === 'customer') return 'Customer';
    if (this.navigationRole === 'employee') return 'Employee';
+   if (this.navigationRole === 'admin') return 'Admin';
    return null;
  }
 

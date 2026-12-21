@@ -7,12 +7,15 @@ const app = new URL(process.argv[2] ?? 'http://127.0.0.1:2026');
 assert.equal(app.protocol, 'http:');
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 const role = process.argv[3] ?? 'CUSTOMER';
-assert.ok(['CUSTOMER', 'EMPLOYEE'].includes(role));
+assert.ok(['CUSTOMER', 'EMPLOYEE', 'ADMIN'].includes(role));
 const customer = role === 'CUSTOMER';
+const admin = role === 'ADMIN';
+const roleLabel = customer ? 'Customer' : admin ? 'Admin' : 'Employee';
 
 let profile = {
-  username: `fixture-${role.toLowerCase()}`, registrationNumber: customer ? 'C-FIXTURE' : 'E-FIXTURE',
-  firstname: 'Max', lastname: 'Mustermann', email: 'profile.for.narrow.screens@example.test', phoneNumber: '+43 660 1234567',
+  username: `fixture-${role.toLowerCase()}`, registrationNumber: `${role[0]}-FIXTURE`,
+  email: 'profile.for.narrow.screens@example.test',
+  ...(!admin ? {firstname: 'Max', lastname: 'Mustermann', phoneNumber: '+43 660 1234567'} : {}),
   ...(customer ? {birthdate: '1990-05-15', street: 'Musterstraße', houseNumber: '12', zipCode: 1010,
     city: 'Wien', country: 'Österreich'} : {})
 };
@@ -53,7 +56,7 @@ try {
         await route.fulfill({status: 409});
       } else {
         await delayedSave;
-        profile = {...profile, ...submitted, firstname: submitted.firstname.trim()};
+        profile = {...profile, ...submitted, ...(!admin ? {firstname: submitted.firstname.trim()} : {})};
         await route.fulfill({json: profile});
       }
     } else if (pathname === '/api/profile/password') {
@@ -95,7 +98,13 @@ try {
     await page.getByRole('heading', {name: 'Profildaten ändern', exact: true}).waitFor();
     assert.equal(await overview.count(), 0);
     assert.equal(await field('E-Mail').inputValue(), profile.email);
-    assert.equal(await field('Vorname').inputValue(), profile.firstname);
+    if (admin) {
+      assert.equal(await field('Vorname').count(), 0);
+      assert.equal(await field('Nachname').count(), 0);
+      assert.equal(await field('Telefon').count(), 0);
+    } else {
+      assert.equal(await field('Vorname').inputValue(), profile.firstname);
+    }
     if (customer) {
       assert.equal(await field('Geburtsdatum').inputValue(), profile.birthdate);
       assert.equal(await field('Straße').inputValue(), profile.street);
@@ -118,11 +127,15 @@ try {
   await expectOverview();
   assert.equal(await overview.getByText(profile.registrationNumber, {exact: true}).isVisible(), true);
   assert.equal(await overview.getByText(profile.username, {exact: true}).isVisible(), true);
-  assert.equal(await overview.getByText(customer ? 'Customer' : 'Employee', {exact: true}).isVisible(), true);
-  assert.equal(await value('Vorname').textContent(), 'Max');
-  assert.equal(await value('Nachname').textContent(), 'Mustermann');
+  assert.equal(await overview.getByText(roleLabel, {exact: true}).isVisible(), true);
   assert.equal(await value('E-Mail-Adresse').textContent(), originalEmail);
-  assert.equal(await value('Telefonnummer').textContent(), '+43 660 1234567');
+  if (admin) {
+    for (const label of ['Vorname', 'Nachname', 'Telefonnummer']) assert.equal(await value(label).count(), 0);
+  } else {
+    assert.equal(await value('Vorname').textContent(), 'Max');
+    assert.equal(await value('Nachname').textContent(), 'Mustermann');
+    assert.equal(await value('Telefonnummer').textContent(), '+43 660 1234567');
+  }
   if (customer) {
     assert.equal(await value('Geburtsdatum').textContent(), '15.05.1990');
     assert.equal(await value('Straße und Hausnummer').textContent(), 'Musterstraße 12');
@@ -160,34 +173,38 @@ try {
   await page.setViewportSize({width: 1000, height: 900});
 
   await openEditor();
-  await field('Vorname').fill('Nicht speichern');
+  const primaryField = admin ? 'E-Mail' : 'Vorname';
+  const primaryLabel = admin ? 'E-Mail-Adresse' : 'Vorname';
+  const editedEmail = 'updated-admin@example.test';
+  const savedPrimary = admin ? editedEmail : 'Erika';
+  await field(primaryField).fill(admin ? 'unsaved@example.test' : 'Nicht speichern');
   await cancel.click();
   await expectOverview();
-  assert.equal(await value('Vorname').textContent(), 'Max');
+  assert.equal(await value(primaryLabel).textContent(), admin ? originalEmail : 'Max');
   assert.equal(writes.length, 0);
   assert.equal(profileReads, 1);
 
   await openEditor();
-  await field('Vorname').clear();
+  await field(primaryField).clear();
   assert.equal(await save.isDisabled(), true);
-  await field('Vorname').fill('  Erika  ');
+  if (!admin) await field('Vorname').fill('  Erika  ');
   await field('E-Mail').fill('taken@example.test');
   await save.click();
   await area.getByRole('alert').filter({hasText: 'bereits vergeben'}).waitFor();
-  assert.equal(await field('Vorname').inputValue(), '  Erika  ');
+  assert.equal(await field(primaryField).inputValue(), admin ? 'taken@example.test' : '  Erika  ');
   assert.equal(await overview.count(), 0);
 
-  await field('E-Mail').fill(originalEmail);
-  await field(customer ? 'Ort' : 'Telefon').fill(customer ? 'Graz' : '+43 660 7654321');
+  await field('E-Mail').fill(admin ? editedEmail : originalEmail);
+  if (!admin) await field(customer ? 'Ort' : 'Telefon').fill(customer ? 'Graz' : '+43 660 7654321');
   await save.click();
   await page.waitForFunction(() => document.querySelector('main form button[type="button"]')?.disabled);
-  assert.equal(await field('Vorname').isDisabled(), true);
+  assert.equal(await field(primaryField).isDisabled(), true);
   assert.equal(await cancel.isDisabled(), true);
   assert.equal(await overview.count(), 0);
   releaseSave();
   await expectOverview();
-  assert.equal(await value('Vorname').textContent(), 'Erika');
-  assert.equal(await value(customer ? 'Ort' : 'Telefonnummer').textContent(), customer ? 'Graz' : '+43 660 7654321');
+  assert.equal(await value(primaryLabel).textContent(), savedPrimary);
+  if (!admin) assert.equal(await value(customer ? 'Ort' : 'Telefonnummer').textContent(), customer ? 'Graz' : '+43 660 7654321');
   assert.equal(await area.getByRole('status').textContent(), 'Änderungen gespeichert.');
   assert.equal(writes.length, 2);
   assert.equal(profileReads, 1);
@@ -195,11 +212,11 @@ try {
   assert.equal(writes.at(-1).registrationNumber, profile.registrationNumber);
 
   await openEditor();
-  await field('Vorname').fill('Ungespeichert');
+  await field(primaryField).fill(admin ? 'unsaved@example.test' : 'Ungespeichert');
   await page.goto(new URL('/#/artworks', app).href);
   await openFromMenu();
   await expectOverview();
-  assert.equal(await value('Vorname').textContent(), 'Erika');
+  assert.equal(await value(primaryLabel).textContent(), savedPrimary);
   assert.equal(writes.length, 2);
   assert.equal(profileReads, 2);
 
@@ -212,7 +229,7 @@ try {
   assert.equal(passwordWrites.length, 0);
   assert.equal(profileReads, 3);
 
-  profile = {...profile, phoneNumber: null, ...(customer ? {street: null, houseNumber: null, zipCode: null} : {})};
+  if (!admin) profile = {...profile, phoneNumber: null, ...(customer ? {street: null, houseNumber: null, zipCode: null} : {})};
   failNextRead = true;
   await page.goto(new URL('/#/artworks', app).href);
   await openFromMenu();
@@ -221,7 +238,8 @@ try {
   assert.equal(await form.count(), 0);
   await area.getByRole('button', {name: 'Erneut laden'}).click();
   await expectOverview();
-  assert.equal(await value('Telefonnummer').textContent(), '—');
+  if (admin) assert.equal(await value('Telefonnummer').count(), 0);
+  else assert.equal(await value('Telefonnummer').textContent(), '—');
   if (customer) {
     assert.equal(await value('Straße und Hausnummer').textContent(), '—');
     assert.equal(await value('Postleitzahl').textContent(), '—');

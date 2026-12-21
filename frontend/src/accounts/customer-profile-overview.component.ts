@@ -36,8 +36,10 @@ export interface AccountProfile {
       <section aria-labelledby="personal-profile-heading">
         <h2 id="personal-profile-heading">Persönliche Daten</h2>
         <dl>
-          <div><dt>Vorname</dt><dd>{{data.firstname || '—'}}</dd></div>
-          <div><dt>Nachname</dt><dd>{{data.lastname || '—'}}</dd></div>
+          @if (role() !== 'Admin') {
+            <div><dt>Vorname</dt><dd>{{data.firstname || '—'}}</dd></div>
+            <div><dt>Nachname</dt><dd>{{data.lastname || '—'}}</dd></div>
+          }
           @if (role() === 'Customer') {
             <div>
               <dt>Geburtsdatum</dt>
@@ -45,7 +47,9 @@ export interface AccountProfile {
             </div>
           }
           <div><dt>E-Mail-Adresse</dt><dd>{{data.email || '—'}}</dd></div>
-          <div><dt>Telefonnummer</dt><dd>{{data.phoneNumber || '—'}}</dd></div>
+          @if (role() !== 'Admin') {
+            <div><dt>Telefonnummer</dt><dd>{{data.phoneNumber || '—'}}</dd></div>
+          }
         </dl>
       </section>
 
@@ -95,7 +99,7 @@ export interface AccountProfile {
 })
 export class CustomerProfileOverviewComponent {
   readonly profile = input.required<AccountProfile>();
-  readonly role = input.required<'Customer' | 'Employee'>();
+  readonly role = input.required<'Customer' | 'Employee' | 'Admin'>();
   readonly saving = input(false);
   readonly editRequested = output<void>();
   readonly passwordRequested = output<void>();
