@@ -112,9 +112,11 @@ try {
         back.boundingBox(), dialog.getByRole('button', {name: 'Schließen', exact: true}).boundingBox(), dialog.boundingBox()
       ]);
       assert.ok(button.x >= book.x && close.x + close.width <= book.x + book.width + 1);
-      assert.ok(Math.abs(close.x - (button.x + button.width) - 10) <= 1);
+      assert.ok(Math.abs(close.x - (button.x + button.width) - 10 * close.width / 44) <= 1);
       assert.ok(Math.abs(button.y - close.y) <= 1);
-      if (width >= 768) {
+      assert.ok(Math.abs(book.width / book.height - 1336 / 928) < .01);
+      assert.ok(book.x >= 0 && book.y >= 0 && book.x + book.width <= width + 1);
+      {
         assert.ok(button.x >= book.x + book.width / 2);
         const layout = await dialog.evaluate(element => {
           const selectors = ['.book-toolbar', 'vag-artwork-image-viewer', '.book-detail-panel', '.book-close-action'];

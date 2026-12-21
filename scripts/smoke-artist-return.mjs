@@ -111,9 +111,11 @@ try {
         showWorks.boundingBox(), back.boundingBox(), close.boundingBox(), artistBook.boundingBox()
       ]);
       assert.ok(right.x >= book.x && cross.x + cross.width <= book.x + book.width + 1);
-      assert.ok(Math.abs(cross.x - right.x - right.width - 10) <= 1, 'Rückkehr unmittelbar links vom Kreuz');
+      assert.ok(Math.abs(cross.x - right.x - right.width - 10 * cross.width / 44) <= 1, 'Rückkehr unmittelbar links vom Kreuz');
       assert.ok(Math.abs(right.y - cross.y) <= 1);
-      if (page.viewportSize().width >= 768) {
+      assert.ok(Math.abs(book.width / book.height - 1336 / 928) < .01);
+      assert.ok(book.x >= 0 && book.y >= 0 && book.x + book.width <= page.viewportSize().width + 1);
+      {
         const fold = book.x + book.width / 2;
         assert.ok(left.x + left.width <= fold, 'Kunstwerke ansehen auf der linken Seite');
         assert.ok(right.x >= fold, 'Rückkehr auf der rechten Seite');
@@ -134,8 +136,6 @@ try {
           return {withReturn, withoutReturn};
         });
         assert.deepEqual(geometry.withReturn, geometry.withoutReturn, 'Vorhandenes Buchlayout bleibt erhalten');
-      } else {
-        assert.ok(left.y >= cross.y + cross.height);
       }
     }
 

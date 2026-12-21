@@ -273,26 +273,35 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
 .book-detail {
   display: flex;
   flex-direction: column;
-  align-self: start;
   gap: .75rem;
-  max-inline-size: 42rem;
   max-block-size: 100%;
-  padding: clamp(.75rem, 4vw, 1.5rem);
   overflow: hidden;
-  border: .3rem solid #672d35;
   border-radius: .65rem;
-  background: linear-gradient(100deg, #efe2cb, #faf2e5 12%, #f6ecdc 88%, #e9d8bd);
   box-shadow: 0 1rem 3rem #160c10a3;
   color: #342622;
+  --book-side-padding: clamp(1.35rem, 4dvh, 3rem);
+  --book-top-padding: clamp(2.25rem, 5.25dvh, 3rem);
+  --book-close-inset: clamp(1rem, 3dvh, 2rem);
+  position: relative;
+  align-self: center;
+  max-inline-size: min(73rem, 132dvh);
+  aspect-ratio: 1336 / 928;
+  padding: var(--book-top-padding) var(--book-side-padding) clamp(1.5rem, 5dvh, 3.25rem);
+  border: 0;
+  background:
+    url('/assets/vag/artwork-detail-book.webp') center / 100% 100% no-repeat,
+    linear-gradient(90deg, #efe2cb, #faf2e5 46%, #d9c4a5 50%, #faf2e5 54%, #efe2cb)
+      center / calc(100% - 2rem) calc(100% - 2rem) no-repeat #672d35;
 }
 .book-close-actions {
-  align-self: flex-end;
-  flex: none;
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
   gap: .625rem;
   max-inline-size: 100%;
+  position: absolute;
+  inset-block-start: var(--book-close-inset);
+  inset-inline-end: calc(var(--book-side-padding) + clamp(.8rem, 2.8vw, 2.25rem));
 }
 .book-close-action {
   flex: none;
@@ -310,13 +319,15 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   display: grid;
   min-block-size: 0;
   container-type: inline-size;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: #a08372 #eddfcb;
-  scrollbar-width: thin;
-  scrollbar-gutter: stable;
+  --book-page-inset: 6.25cqw;
+  --book-fold-inset: 5.75cqw;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(2.75rem, auto) minmax(0, 1fr) 2.75rem;
+  column-gap: 0;
+  row-gap: clamp(.4rem, 1.5dvh, 1rem);
+  overflow: visible;
+  scrollbar-gutter: auto;
 }
 .book-toolbar {
   display: flex;
@@ -349,9 +360,17 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
 }
 .book-detail-panel {
   min-inline-size: 0;
+  grid-column: 2;
+  grid-row: 2;
+  margin-inline-start: var(--book-fold-inset);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #a08372 transparent;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding: clamp(.4rem, 1.8dvh, 1rem) calc(.75rem + var(--book-page-inset)) .25rem 0;
 }
 .book-detail .book-detail-panel:focus-visible { outline-offset: -2px; }
-.artist-portrait { block-size: 42dvh; }
 .artist-portrait img {
   display: block;
   inline-size: 100%;
@@ -365,71 +384,43 @@ html:has(.book-detail) { overflow: hidden; scrollbar-gutter: stable; background-
   overflow-wrap: anywhere;
   font: 600 clamp(1.25rem, 3vw, 1.85rem)/1.15 Georgia, serif;
 }
-@media (min-width: 48rem) and (min-height: 34rem) {
+.artwork-detail .detail-body {
+  --artwork-frame-width: calc(50cqw - var(--book-page-inset) - var(--book-fold-inset));
+}
+.book-toolbar, .artwork-detail vag-artwork-image-viewer, .artist-portrait {
+  grid-column: 1;
+  margin-inline: var(--book-page-inset) var(--book-fold-inset);
+}
+.book-toolbar {
+  grid-row: 1;
+  position: relative;
+  inset-block-start: calc(var(--book-close-inset) - var(--book-top-padding));
+  inset-inline-start: -2.25cqw;
+}
+.artwork-detail vag-artwork-image-viewer {
+  grid-row: 2 / -1;
+  grid-template-rows: subgrid;
+  row-gap: inherit;
+}
+.artist-portrait {
+  grid-row: 2;
+  block-size: auto;
+}
+/* Keep the spread intact below its minimum readable layout width.
+   atan2/tan turns the ratio of two CSS lengths into a unitless zoom. */
+@media (max-width: 49rem), (max-height: 35rem) {
   .book-detail {
-    --book-side-padding: clamp(1.35rem, 4dvh, 3rem);
-    --book-top-padding: clamp(2.25rem, 5.25dvh, 3rem);
-    --book-close-inset: clamp(1rem, 3dvh, 2rem);
-    position: relative;
-    align-self: center;
-    max-inline-size: min(73rem, 132dvh);
-    aspect-ratio: 1336 / 928;
-    padding: var(--book-top-padding) var(--book-side-padding) clamp(1.5rem, 5dvh, 3.25rem);
-    border: 0;
-    background:
-      url('/assets/vag/artwork-detail-book.webp') center / 100% 100% no-repeat,
-      linear-gradient(90deg, #efe2cb, #faf2e5 46%, #d9c4a5 50%, #faf2e5 54%, #efe2cb)
-        center / calc(100% - 2rem) calc(100% - 2rem) no-repeat #672d35;
+    --book-side-padding: 1.35rem;
+    --book-top-padding: 2.25rem;
+    --book-close-inset: 1rem;
+    inline-size: 46rem;
+    max-inline-size: none;
+    max-block-size: none;
+    padding-block-end: 1.5rem;
+    zoom: min(1, tan(atan2(min(94vw, 132dvh), 46rem)));
   }
-  .book-close-actions {
-    position: absolute;
-    inset-block-start: var(--book-close-inset);
-    inset-inline-end: calc(var(--book-side-padding) + clamp(.8rem, 2.8vw, 2.25rem));
-  }
-  .book-detail .detail-body {
-    --book-page-inset: 6.25cqw;
-    --book-fold-inset: 5.75cqw;
-    flex: 1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(2.75rem, auto) minmax(0, 1fr) 2.75rem;
-    column-gap: 0;
-    row-gap: clamp(.4rem, 1.5dvh, 1rem);
-    overflow: visible;
-    scrollbar-gutter: auto;
-  }
-  .artwork-detail .detail-body {
-    --artwork-frame-width: calc(50cqw - var(--book-page-inset) - var(--book-fold-inset));
-  }
-  .book-toolbar, .artwork-detail vag-artwork-image-viewer, .artist-portrait {
-    grid-column: 1;
-    margin-inline: var(--book-page-inset) var(--book-fold-inset);
-  }
-  .book-toolbar {
-    grid-row: 1;
-    position: relative;
-    inset-block-start: calc(var(--book-close-inset) - var(--book-top-padding));
-    inset-inline-start: -2.25cqw;
-  }
-  .artwork-detail vag-artwork-image-viewer {
-    grid-row: 2 / -1;
-    grid-template-rows: subgrid;
-    row-gap: inherit;
-  }
-  .artist-portrait {
-    grid-row: 2;
-    block-size: auto;
-  }
-  .book-detail-panel {
-    grid-column: 2;
-    grid-row: 2;
-    margin-inline-start: var(--book-fold-inset);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-color: #a08372 transparent;
-    scrollbar-width: thin;
-    scrollbar-gutter: stable;
-    padding: clamp(.4rem, 1.8dvh, 1rem) calc(.75rem + var(--book-page-inset)) .25rem 0;
-  }
+  .book-close-actions { inset-inline-end: calc(var(--book-side-padding) + 1.25rem); }
+  .book-detail .detail-body { row-gap: .5rem; }
 }
 .artist-profile {
   margin: .75rem 0 1.25rem;
