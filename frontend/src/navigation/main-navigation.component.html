@@ -47,8 +47,8 @@
           <img class="navbar-icon" src="/assets/navigation/vag-account-icon.svg" alt="" width="18" height="18">
         </summary>
         <div class="navbar-account-links">
+          <a routerLink="/profile" (click)="accountMenu.open = false">Mein Profil</a>
           @if (role() === 'customer') {
-            <a routerLink="/profile" (click)="accountMenu.open = false">Mein Profil</a>
             <a routerLink="/orders" (click)="accountMenu.open = false">Meine Bestellungen</a>
           }
           <button type="button" (click)="accountMenu.open = false; signOut.emit('artworks')">Abmelden</button>

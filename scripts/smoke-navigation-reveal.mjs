@@ -168,7 +168,7 @@ try {
   assert.equal(await desktop.locator('header').evaluate(el => getComputedStyle(el).position), 'static');
 
   const publicRoutes = ['home', 'artworks', 'artists', 'news', 'contact', 'favorites'];
-  const staffRoutes = ['dashboard', 'artworks', 'artists', 'staff-orders', 'staff-news', 'newsletters'];
+  const staffRoutes = ['dashboard', 'artworks', 'artists', 'staff-orders', 'staff-news', 'newsletters', 'profile'];
   await desktop.setViewportSize({width: 1440, height: 360});
   await checkNavigationTargets(desktop, [...publicRoutes, 'login']);
 
@@ -204,10 +204,13 @@ try {
     await page.setViewportSize({width: 1440, height: 360});
     await checkNavigationTargets(page, routes);
 
-    if (role === 'ADMIN') {
+    if (role !== 'CUSTOMER') {
       await page.goto(new URL('/#/dashboard', app).href);
       await assertButtonColors(page.getByRole('link', {name: 'Kunstwerke verwalten', exact: true}), buttonBackground, standardHover);
-      await assertButtonColors(page.getByRole('button', {name: 'Abmelden', exact: true}), buttonBackground, standardHover);
+      assert.equal(await page.locator('main').getByRole('link', {name: 'Mein Profil', exact: true}).count(), 0);
+      assert.equal(await page.locator('main').getByRole('button', {name: 'Abmelden', exact: true}).count(), 0);
+    }
+    if (role === 'ADMIN') {
       await page.goto(new URL('/#/staff-orders', app).href);
       await assertButtonColors(page.getByRole('button', {name: 'Annehmen', exact: true}), buttonBackground, standardHover);
       await page.goto(new URL('/#/staff-news', app).href);
@@ -256,7 +259,7 @@ try {
     const accountTrigger = accountMenu.locator('summary');
     await accountTrigger.click();
     await accountMenu.getByRole('button', {name: 'Abmelden', exact: true}).waitFor();
-    assert.equal(await accountMenu.getByRole('link', {name: 'Mein Profil', exact: true}).count(), role === 'CUSTOMER' ? 1 : 0);
+    assert.equal(await accountMenu.getByRole('link', {name: 'Mein Profil', exact: true}).count(), 1);
     assert.equal(await accountMenu.getByRole('link', {name: 'Meine Bestellungen', exact: true}).count(), role === 'CUSTOMER' ? 1 : 0);
     await accountTrigger.press('Escape');
     assert.equal(await accountMenu.evaluate(menu => menu.open), false);

@@ -142,8 +142,6 @@ template:`
     <div class="entry-actions">
       <a routerLink="/artworks">Kunstwerke verwalten</a>
       <a routerLink="/staff-orders">Bestellungen öffnen</a>
-      <a routerLink="/profile">Mein Profil</a>
-      <button type="button" (click)="logout()">Abmelden</button>
     </div>
   }
 } @else if (page === 'login') {

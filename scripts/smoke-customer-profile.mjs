@@ -78,8 +78,7 @@ try {
   const value = label => overview.locator('dl > div').filter({has: page.getByText(label, {exact: true})}).locator('dd');
 
   async function openFromMenu() {
-    if (customer) await page.locator('summary[aria-label="Konto"]').click();
-    else await page.getByRole('link', {name: 'Dashboard', exact: true}).click();
+    await page.locator('summary[aria-label="Konto"]').click();
     await page.getByRole('link', {name: 'Mein Profil', exact: true}).click();
     await page.getByRole('heading', {name: 'Mein Profil', exact: true}).waitFor();
   }
