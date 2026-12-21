@@ -146,15 +146,14 @@ public class ProfileController {
  }
  @DeleteMapping("/api/admin/accounts/{id}")
  @Transactional
- void deleteAccount(Authentication authentication, @PathVariable Long id,
-                    @RequestParam(defaultValue = "false") boolean deleteOrders) {
+ void deleteAccount(Authentication authentication, @PathVariable Long id) {
    if (id.equals(user(authentication).getId())) {
      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das eigene Admin-Konto kann nicht gelöscht werden.");
    }
    var account = accountRepository.findLockedById(id)
        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
    if (account.getRoles().contains(Role.CUSTOMER)) {
-     customers.deleteCustomerAndOrdersByUserId(account.getId(), deleteOrders);
+     customers.deleteCustomerByUserId(account.getId());
    }
    if (account.getRoles().contains(Role.EMPLOYEE)) {
      employees.deleteEmployeeByRegistrationNumber(account.getRegistrationNumber());

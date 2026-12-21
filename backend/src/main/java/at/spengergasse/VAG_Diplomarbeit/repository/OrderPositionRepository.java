@@ -5,12 +5,12 @@ import at.spengergasse.VAG_Diplomarbeit.domain.OrderStatus;
 import at.spengergasse.VAG_Diplomarbeit.domain.OrderTyp;
 import at.spengergasse.VAG_Diplomarbeit.domain.RentalDeposit;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public interface OrderPositionRepository extends JpaRepository<OrderPosition, Long> {
@@ -18,14 +18,22 @@ public interface OrderPositionRepository extends JpaRepository<OrderPosition, Lo
 
     boolean existsByArtworkId(long artworkId);
 
-    @Modifying
     @Query("""
-            delete from OrderPosition p
-            where p.orderEntity.orderId in (
-                select o.orderId from OrderEntity o where o.customer.id = :customerId
-            )
+            select p from OrderPosition p
+            where p.artwork.id = :artworkId and p.orderEntity.customer.id = :customerId
+              and p.orderTyp = :rental and p.orderEntity.orderStatus in :statuses
+              and p.rentEndTime = :end
             """)
-    void deleteAllForCustomer(long customerId);
+    Optional<OrderPosition> findPredecessor(long artworkId, long customerId, OrderTyp rental,
+                                                       Set<OrderStatus> statuses, LocalDate end);
+
+    @Query("""
+            select p from OrderPosition p
+            where p.artwork.id = :artworkId and p.orderEntity.customer.id = :customerId
+              and p.rentalContinuation = true and p.orderEntity.orderStatus in :statuses
+              and p.rentStartTime = :start
+            """)
+    Optional<OrderPosition> findSuccessor(long artworkId, long customerId, Set<OrderStatus> statuses, LocalDate start);
 
     @Query("""
             select p.orderEntity.customer.id as customerId,

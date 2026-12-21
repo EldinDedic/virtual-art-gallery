@@ -10,7 +10,7 @@ assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 const line = {
   artworkId: 7, title: 'Testwerk für Rückgabe', type: 'RENTING', amount: 150,
   rentFrom: '2026-12-11', rentThrough: '2026-12-13', deliveryOn: '2026-12-10', pickupOn: '2026-12-14',
-  depositCharged: true, depositAmount: 125, pickupReportable: true
+  depositCharged: true, depositAmount: 125, pickupReportable: true, simulationAllowed: true
 };
 const order = {id: 42, customerId: 22, date: '2026-12-09', status: 'SHIPPED', paymentStatus: 'SIMULATED', total: 150, items: [line]};
 const singleDay = {...line, artworkId: 8, title: 'Ein Miettag', amount: 200, depositAmount: 175,
@@ -43,14 +43,20 @@ try {
       if (pathname === '/api/me') {
         await route.fulfill({json: {username, roles: [{authority: 'ROLE_' + role}]}});
       } else if (pathname === '/api/staff/orders') {
-        await route.fulfill({json: staffOrders});
+        await route.fulfill({json: role === 'EMPLOYEE' ? staffOrders.filter(item => item.status !== 'COMPLETED') : staffOrders});
+      } else if (pathname.endsWith('/simulate')) {
+        assert.equal(role, 'EMPLOYEE');
+        assert.deepEqual(request.postDataJSON(), {purpose: 'RENTAL_RETURN'});
+        await route.fulfill({json: {proof: 'demo-proof', firstname: 'Demo', lastname: 'Kunde', customerId: 22,
+          orderId: 42, title: line.title, paymentStatus: 'SIMULATED', total: 150}});
       } else if (pathname === '/api/orders') {
         await route.fulfill({json: orders});
       } else if (pathname.endsWith('/pickup') && request.method() === 'POST') {
         assert.equal(role, 'EMPLOYEE');
-        assert.deepEqual(request.postDataJSON(), {checks: ['ORDER', 'ARTWORK', 'CONDITION', 'COMPARISON', 'DOCUMENTATION'],
+        assert.deepEqual(request.postDataJSON(), {proof: 'demo-proof', checks: ['IDENTITY', 'ORDER', 'ARTWORK', 'CONDITION', 'COMPARISON', 'DOCUMENTATION'],
           condition: 'MAJOR_DAMAGE', notes: 'Rahmen beschädigt'});
         actions.push(pathname);
+        order.status = 'COMPLETED';
         line.pickupReportedAt = '2026-12-14T13:00:00Z';
         line.pickupReportable = false;
         line.returnCondition = 'MAJOR_DAMAGE';
@@ -87,7 +93,7 @@ try {
   const card = id => orderCard(history, id);
   const recentCard = id => orderCard(recentHistory, id);
   await recentCard(47).waitFor();
-  assert.deepEqual(await orderHeadings(recentHistory).allTextContents(), ['Bestellung #47', 'Bestellung #46', 'Bestellung #45']);
+  assert.deepEqual(await orderHeadings(recentHistory).allTextContents(), ['Bestellung #47', 'Bestellung #46', 'Bestellung #45', 'Bestellung #44', 'Bestellung #43', 'Bestellung #42']);
   await card(54).waitFor();
   assert.deepEqual(await orderHeadings(history).allTextContents(), ['Bestellung #54', 'Bestellung #53']);
   assert.equal(await card(54).getByText('Abholung am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).isVisible(), true);
@@ -191,6 +197,7 @@ try {
   await employee.getByText('Rückgabe am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
   assert.equal(await orderHeadings(employee).count(), 4);
   const inspection = employee.getByRole('region', {name: 'Rental Return', exact: true});
+  await inspection.getByRole('button', {name: 'Simulate QR Scan'}).click();
   const confirmReturn = inspection.getByRole('button', {name: 'Confirm Rental Return'});
   await confirmReturn.waitFor();
   assert.equal(await confirmReturn.isDisabled(), true);
@@ -199,12 +206,13 @@ try {
   await inspection.getByRole('radio', {name: 'Major Damage'}).check();
   await inspection.getByLabel('Bemerkungen (optional)').fill('Rahmen beschädigt');
   await confirmReturn.click();
-  await employee.getByText('Rückgabe nach Prüfung gemeldet.', {exact: true}).waitFor();
+  await employee.getByText('Bestellung #42 wurde aus den offenen Bestellungen entfernt.').waitFor();
+  assert.equal(await orderCard(employee, 42).count(), 0);
   assert.equal(await employee.getByRole('button', {name: /Überweisung.*markieren/}).count(), 0);
   const admin = await visit('ADMIN', 'staff-orders');
   await orderCard(admin, 42).getByText('Rückgabe nach Prüfung gemeldet.', {exact: true}).waitFor();
-  assert.equal(await orderCard(admin, 40).getByRole('button', {name: 'Confirm Sale Pickup', exact: true}).isVisible(), true);
-  assert.match(await orderCard(admin, 42).locator('.order-summary').innerText(), /Abgeholt/);
+  assert.equal(await orderCard(admin, 40).getByRole('button', {name: 'Confirm Sale Pickup', exact: true}).count(), 0);
+  assert.match(await orderCard(admin, 42).locator('.order-summary').innerText(), /Abgeschlossen/);
   await admin.getByText('Rahmen beschädigt', {exact: false}).waitFor();
   assert.equal(await admin.getByRole('button', {name: /Überweisung.*markieren/}).count(), 0);
   await admin.getByRole('button', {name: 'Schadensfall als geprüft markieren'}).click();

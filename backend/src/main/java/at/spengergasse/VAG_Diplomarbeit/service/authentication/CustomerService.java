@@ -103,10 +103,10 @@ public class CustomerService {
     }
 
     @Transactional
-    public void deleteCustomerAndOrdersByUserId(long userId, boolean deleteOrders) {
-        // Use the same customer lock as checkout before removing the customer's orders.
+    public void deleteCustomerByUserId(long userId) {
+        // Use the same customer lock as checkout to prevent a concurrent purchase during deletion.
         customerRepository.findLockedByUserId(userId).ifPresent(customer -> {
-            orders.deleteOrdersForCustomer(customer.getId(), deleteOrders);
+            orders.requireNoOrderHistory(customer.getId());
             customerRepository.delete(customer);
         });
     }

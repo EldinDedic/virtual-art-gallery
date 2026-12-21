@@ -12,24 +12,25 @@ import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.BlockedPeriod;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.CheckoutResult;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.DepositNotice;
-import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.Item;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.HandoverRequest;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.InspectionCheck;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.Item;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.LineView;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.OrderView;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.QrPurpose;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalCalendar;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.RentalQuote;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.ReturnRequest;
+import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.ScanResult;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.StaffAction;
 import at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.TestOutcome;
 import at.spengergasse.VAG_Diplomarbeit.repository.ArtworkRepository;
-import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository.Reservation;
+import at.spengergasse.VAG_Diplomarbeit.repository.OrderPositionRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.OrderRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -45,7 +46,6 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -54,13 +54,15 @@ import static at.spengergasse.VAG_Diplomarbeit.dto.order.OrderDtos.InspectionChe
 @Service
 @RequiredArgsConstructor
 public class OrderService {
+    private enum Audience { CUSTOMER, EMPLOYEE, ADMIN }
+
     private static final Set<OrderStatus> RESERVED = Set.of(
             OrderStatus.PAID, OrderStatus.PROCESSION, OrderStatus.SHIPPED, OrderStatus.COMPLETED);
-    private static final PageRequest RECENT_ORDERS = PageRequest.of(0, 50);
+    private static final Set<OrderStatus> OPEN = Set.of(OrderStatus.PENDING, OrderStatus.PAID, OrderStatus.PROCESSION, OrderStatus.SHIPPED);
     private static final Duration DEPOSIT_NOTICE_DURATION = Duration.ofDays(3);
     private static final Set<InspectionCheck> SALE_CHECKS = Set.of(IDENTITY, PAYMENT, ARTWORK, CONDITION, RELEASE);
     private static final Set<InspectionCheck> RENTAL_CHECKS = Set.of(IDENTITY, ORDER, PAYMENT, DEPOSIT, ARTWORK, CONDITION, RELEASE);
-    private static final Set<InspectionCheck> RETURN_CHECKS = Set.of(ORDER, ARTWORK, CONDITION, COMPARISON, DOCUMENTATION);
+    private static final Set<InspectionCheck> RETURN_CHECKS = Set.of(IDENTITY, ORDER, ARTWORK, CONDITION, COMPARISON, DOCUMENTATION);
     private static final Set<ReturnCondition> DAMAGE_CONDITIONS = Set.of(ReturnCondition.MINOR_DAMAGE, ReturnCondition.MAJOR_DAMAGE);
 
     private final CustomerRepository customers;
@@ -68,6 +70,7 @@ public class OrderService {
     private final OrderRepository orders;
     private final OrderPositionRepository positions;
     private final Clock businessClock;
+    private final OrderQrService qr;
 
     @Value("${vag.checkout.demo-enabled:false}")
     private boolean demoEnabled;
@@ -299,26 +302,14 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderView> history(String username) {
-        return orders.findByCustomerUserUsernameOrderByOrderIdDesc(username, RECENT_ORDERS)
+        return orders.findByCustomerUserUsernameOrderByOrderIdDesc(username)
                 .stream().map(this::view).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<OrderView> staffOrders() {
-        var visible = new LinkedHashMap<Long, OrderEntity>();
-        orders.findWithPendingDepositTransfers().forEach(order -> visible.put(order.getOrderId(), order));
-        orders.findWithUnreviewedDamage(DAMAGE_CONDITIONS).forEach(order -> visible.putIfAbsent(order.getOrderId(), order));
-        orders.findAllByOrderByOrderIdDesc(RECENT_ORDERS).forEach(order -> visible.putIfAbsent(order.getOrderId(), order));
-        var result = new ArrayList<>(visible.values().stream().map(this::staffView).toList());
-        var openStatuses = Set.of(OrderStatus.PENDING, OrderStatus.PAID, OrderStatus.PROCESSION, OrderStatus.SHIPPED);
-        orders.findWithOutstandingWork(openStatuses, OrderStatus.COMPLETED, OrderTyp.RENTING,
-                        LocalDate.now(businessClock)).stream()
-                .filter(order -> !visible.containsKey(order.getOrderId()))
-                .map(this::staffView)
-                .filter(order -> order.status() != OrderStatus.COMPLETED
-                        || order.items().stream().anyMatch(LineView::pickupReportable))
-                .forEach(result::add);
-        return result;
+    public List<OrderView> staffOrders(boolean admin) {
+        var visible = admin ? orders.findAllByOrderByOrderIdDesc() : orders.findByOrderStatusInOrderByOrderIdDesc(OPEN);
+        return visible.stream().map(order -> view(order, admin ? Audience.ADMIN : Audience.EMPLOYEE)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -332,20 +323,14 @@ public class OrderService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void deleteOrdersForCustomer(long customerId, boolean confirmed) {
-        if (!confirmed) {
-            if (orders.existsByCustomerId(customerId)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Die Löschung der zugehörigen Bestellungen muss bestätigt werden.");
-            }
-            return;
+    public void requireNoOrderHistory(long customerId) {
+        if (orders.existsByCustomerId(customerId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Konten mit Bestellungen bleiben erhalten.");
         }
-        positions.deleteAllForCustomer(customerId);
-        orders.deleteAllForCustomer(customerId);
     }
 
     @Transactional
-    public OrderView updateStatus(long id, StaffAction action) {
+    public OrderView updateStatus(long id, StaffAction action, boolean admin) {
         var order = lockOrder(id);
         var current = order.getOrderStatus();
         var target = switch (action) {
@@ -355,27 +340,20 @@ public class OrderService {
             case SHIP -> OrderStatus.SHIPPED;
             case COMPLETE -> OrderStatus.COMPLETED;
         };
-        if (current == target) {
-            return staffView(order);
+        if (!OPEN.contains(current)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Bestellung bereits beendet.");
         }
+        if (current == target && action == StaffAction.ACCEPT) return view(order, admin ? Audience.ADMIN : Audience.EMPLOYEE);
 
-        boolean onlyContinuations = !order.getOrderPositionList().isEmpty()
-                && order.getOrderPositionList().stream().allMatch(OrderPosition::isRentalContinuation);
         boolean allowed = switch (action) {
             case ACCEPT -> current == OrderStatus.PAID;
             case REJECT, CANCEL -> (current == OrderStatus.PAID || current == OrderStatus.PROCESSION)
-                    && order.getOrderPositionList().stream().noneMatch(line -> line.getHandedOverAt() != null);
-            case SHIP -> false; // Individual handover inspections must be confirmed instead.
-            case COMPLETE -> current == OrderStatus.SHIPPED || (current == OrderStatus.PROCESSION && onlyContinuations);
+                    && order.getOrderPositionList().stream().noneMatch(line -> line.getHandedOverAt() != null
+                            || line.getPickupReportedAt() != null || (line.getOrderTyp() == OrderTyp.RENTING && hasFollowingRental(line)));
+            case SHIP, COMPLETE -> false; // Only the inspected item actions can advance fulfilment.
         };
         if (!allowed) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Statuswechsel ist nicht möglich.");
-        }
-        if (action == StaffAction.COMPLETE && order.getOrderPositionList().stream()
-                .anyMatch(line -> line.getOrderTyp() == OrderTyp.RENTING
-                        && line.getPickupReportedAt() == null
-                        && (!LocalDate.now(businessClock).isAfter(line.getRentEndTime()) || !hasFollowingRental(line)))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Melde zuerst alle fälligen Rückgaben dieser Bestellung.");
         }
         if (action == StaffAction.CANCEL || action == StaffAction.REJECT) {
             order.getOrderPositionList().stream()
@@ -386,28 +364,74 @@ public class OrderService {
                     });
         }
         order.setOrderStatus(target);
-        return staffView(order);
+        return view(order, admin ? Audience.ADMIN : Audience.EMPLOYEE);
     }
 
     @Transactional
-    public OrderView reportHandover(long orderId, long artworkId, HandoverRequest request) {
+    public ScanResult scan(long orderId, long artworkId, String employee, QrPurpose purpose, String token) {
+        if (token == null && !qr.simulationAllowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         var order = lockOrder(orderId);
-        var line = order.getOrderPositionList().stream()
+        var line = orderLine(order, artworkId);
+        var code = actionableCode(line, purpose);
+        String proof = qr.verifyScan(code, token, employee, line.getOrderPositionId());
+        var customer = order.getCustomer();
+        return new ScanResult(proof, customer.getId(), customer.getFirstname(), customer.getLastname(),
+                customer.getBirthdate(), orderId, line.getArtworkTitle(), order.getTotalAmount(), "SIMULATED");
+    }
+
+    private OrderPosition orderLine(OrderEntity order, long artworkId) {
+        return order.getOrderPositionList().stream()
                 .filter(item -> item.getArtwork().getId() == artworkId).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bestellposition nicht gefunden."));
+    }
+
+    private QrPurpose handoverPurpose(OrderPosition line) {
+        return line.getOrderTyp() == OrderTyp.RENTING ? QrPurpose.RENTAL_PICKUP : QrPurpose.SALE_PICKUP;
+    }
+
+    private String actionableCode(OrderPosition line, QrPurpose purpose) {
+        if (purpose == QrPurpose.RENTAL_RETURN) {
+            if (line.getOrderTyp() != OrderTyp.RENTING || !pickupReportable(line, pickupDay(line))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Werk kann die Rückgabe noch nicht gemeldet werden.");
+            }
+            return qr.token(rentalOrigin(line), purpose);
+        }
+        var delivery = line.getRentStartTime() == null ? null : RentalLogistics.deliveryDay(line.getRentStartTime());
+        if (purpose != handoverPurpose(line) || !handoverReportable(line, delivery)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Werk kann die Abholung nicht bestätigt werden.");
+        }
+        return qr.token(line, purpose);
+    }
+
+    @Transactional
+    public OrderView reportHandover(long orderId, long artworkId, String employee, HandoverRequest request) {
+        var order = lockOrder(orderId);
+        var line = orderLine(order, artworkId);
         requireChecks(request.checks(), line.getOrderTyp() == OrderTyp.RENTING ? RENTAL_CHECKS : SALE_CHECKS);
-        if (line.getHandedOverAt() != null) return staffView(order);
-        var delivery = line.getOrderTyp() == OrderTyp.RENTING && !line.isRentalContinuation() && line.getRentStartTime() != null
-                ? RentalLogistics.deliveryDay(line.getRentStartTime()) : null;
-        if (!handoverReportable(line, delivery)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Werk kann die Abholung noch nicht bestätigt werden.");
-        }
         lockArtwork(artworkId);
+        qr.requireProof(actionableCode(line, handoverPurpose(line)), employee, line.getOrderPositionId(), request.proof());
         line.setHandedOverAt(businessClock.instant());
-        if (order.getOrderPositionList().stream().allMatch(item -> item.isRentalContinuation() || item.getHandedOverAt() != null)) {
-            order.setOrderStatus(OrderStatus.SHIPPED);
+        advanceOrder(order);
+        return view(order, Audience.EMPLOYEE);
+    }
+
+    private void advanceOrder(OrderEntity order) {
+        if (order.getOrderStatus() == OrderStatus.COMPLETED) return;
+        if (order.getOrderStatus() != OrderStatus.SHIPPED && order.getOrderPositionList().stream()
+                .anyMatch(item -> !item.isRentalContinuation() && item.getHandedOverAt() == null)) return;
+        boolean outstanding = order.getOrderPositionList().stream()
+                .anyMatch(item -> item.getOrderTyp() == OrderTyp.RENTING && !rentalReturned(item));
+        order.setOrderStatus(outstanding ? OrderStatus.SHIPPED : OrderStatus.COMPLETED);
+    }
+
+    private boolean rentalReturned(OrderPosition item) {
+        while (item.getPickupReportedAt() == null) {
+            if (item.getRentEndTime() == null) return false;
+            item = positions.findSuccessor(item.getArtwork().getId(), item.getOrderEntity().getCustomer().getId(),
+                    RESERVED, item.getRentEndTime().plusDays(1)).orElse(null);
+            if (item == null) return false;
         }
-        return staffView(order);
+        return true;
     }
 
     private void requireChecks(Set<InspectionCheck> checks, Set<InspectionCheck> required) {
@@ -417,21 +441,22 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderView reportPickup(long orderId, long artworkId, ReturnRequest request) {
+    public OrderView reportPickup(long orderId, long artworkId, String employee, ReturnRequest request) {
         var order = lockOrder(orderId);
         var line = rentalLine(order, artworkId);
         requireChecks(request.checks(), RETURN_CHECKS);
-        if (line.getPickupReportedAt() == null) {
-            lockArtwork(artworkId);
-            var pickupOn = pickupDay(line);
-            if (!pickupReportable(line, pickupOn)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Werk kann die Rückgabe noch nicht gemeldet werden.");
-            }
-            line.setPickupReportedAt(businessClock.instant());
-            line.setReturnCondition(request.condition());
-            line.setReturnNotes(request.notes() == null || request.notes().isBlank() ? null : request.notes().strip());
+        lockArtwork(artworkId);
+        qr.requireProof(actionableCode(line, QrPurpose.RENTAL_RETURN), employee, line.getOrderPositionId(), request.proof());
+        line.setPickupReportedAt(businessClock.instant());
+        line.setReturnCondition(request.condition());
+        line.setReturnNotes(request.notes() == null || request.notes().isBlank() ? null : request.notes().strip());
+        advanceOrder(order);
+        // An extension has no physical handover of its own. Close the preceding orders as well.
+        while (line.isRentalContinuation()) {
+            line = predecessor(line);
+            advanceOrder(line.getOrderEntity());
         }
-        return staffView(order);
+        return view(order, Audience.EMPLOYEE);
     }
 
     @Transactional
@@ -442,7 +467,7 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Für dieses Werk liegt kein gemeldeter Schaden vor.");
         }
         if (line.getDamageReviewedAt() == null) line.setDamageReviewedAt(businessClock.instant());
-        return staffView(order);
+        return view(order, Audience.ADMIN);
     }
 
     @Transactional
@@ -458,7 +483,7 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Prüfe zuerst den gemeldeten Schaden.");
         }
         deposit.recordRefundInitiation(businessClock.instant());
-        return staffView(order);
+        return view(order, Audience.ADMIN);
     }
 
     private OrderEntity lockOrder(long id) {
@@ -484,7 +509,7 @@ public class OrderService {
     private boolean hasFollowingRental(OrderPosition line) {
         var deposit = line.getRentalDeposit();
         var end = line.getRentEndTime();
-        return positions.hasFollowingRental(line.getArtwork().getId(), line.getOrderEntity().getCustomer().getId(),
+        return end != null && positions.hasFollowingRental(line.getArtwork().getId(), line.getOrderEntity().getCustomer().getId(),
                 OrderTyp.RENTING, RESERVED, end, end.plusDays(1), deposit == null ? null : deposit.getId());
     }
 
@@ -492,12 +517,34 @@ public class OrderService {
         return line.getRentEndTime() == null || hasFollowingRental(line) ? null : RentalLogistics.pickupDay(line.getRentEndTime());
     }
 
+    private OrderPosition predecessor(OrderPosition line) {
+        return positions.findPredecessor(line.getArtwork().getId(), line.getOrderEntity().getCustomer().getId(),
+                OrderTyp.RENTING, RESERVED, line.getRentStartTime().minusDays(1))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Ursprüngliche Leihe fehlt."));
+    }
+
+    private OrderPosition rentalOrigin(OrderPosition line) {
+        while (line.isRentalContinuation()) line = predecessor(line);
+        return line;
+    }
+
+    private boolean collected(OrderPosition line) {
+        var status = line.getOrderEntity().getOrderStatus();
+        return line.getHandedOverAt() != null || status == OrderStatus.SHIPPED || status == OrderStatus.COMPLETED;
+    }
+
     private boolean pickupReportable(OrderPosition line, LocalDate pickupOn) {
         var status = line.getOrderEntity().getOrderStatus();
-        boolean fulfilled = status == OrderStatus.SHIPPED || status == OrderStatus.COMPLETED
-                || (status == OrderStatus.PROCESSION && (line.isRentalContinuation() || line.getHandedOverAt() != null));
-        return fulfilled && pickupOn != null && !LocalDate.now(businessClock).isBefore(pickupOn)
-                && line.getPickupReportedAt() == null;
+        return (status == OrderStatus.SHIPPED || status == OrderStatus.PROCESSION)
+                && pickupOn != null && !LocalDate.now(businessClock).isBefore(pickupOn)
+                && line.getPickupReportedAt() == null && collected(rentalOrigin(line));
+    }
+
+    private QrPurpose customerPurpose(OrderPosition line, LocalDate pickup) {
+        var status = line.getOrderEntity().getOrderStatus();
+        if (!OrderStatus.UNRETURNED_RENTAL_STATUSES.contains(status) || line.getPickupReportedAt() != null) return null;
+        if (!line.isRentalContinuation() && !collected(line)) return handoverPurpose(line);
+        return pickup != null && collected(rentalOrigin(line)) ? QrPurpose.RENTAL_RETURN : null;
     }
 
     private boolean handoverReportable(OrderPosition line, LocalDate delivery) {
@@ -507,15 +554,21 @@ public class OrderService {
                     || (delivery != null && !LocalDate.now(businessClock).isBefore(delivery)));
     }
 
+    private String thumbnail(Artwork artwork) {
+        if (artwork.getGalleryThumbnail() != null) {
+            return GalleryReadService.galleryImageUrl(artwork.getGalleryThumbnail().getImageId());
+        }
+        return artwork.getImageEntity() == null ? null
+                : GalleryReadService.galleryImageUrl(artwork.getImageEntity().getImageId()) + "/thumbnail";
+    }
+
     private OrderView view(OrderEntity order) {
-        return view(order, false);
+        return view(order, Audience.CUSTOMER);
     }
 
-    private OrderView staffView(OrderEntity order) {
-        return view(order, true);
-    }
-
-    private OrderView view(OrderEntity order, boolean staff) {
+    private OrderView view(OrderEntity order, Audience audience) {
+        boolean staff = audience != Audience.CUSTOMER;
+        boolean admin = audience == Audience.ADMIN;
         var lines = order.getOrderPositionList().stream()
                 .map(line -> {
                     var deposit = line.getRentalDeposit();
@@ -527,19 +580,22 @@ public class OrderService {
                             && !line.getArtwork().isSold() && offers(line.getArtwork(), AvailabilityStatus.RENTING)
                             && OrderStatus.UNRETURNED_RENTAL_STATUSES.contains(order.getOrderStatus())
                             && isContinuationStart(line.getRentEndTime().plusDays(1), LocalDate.now(businessClock));
+                    var purpose = staff ? null : customerPurpose(line, pickup);
+                    var token = purpose == null ? null : qr.token(purpose == QrPurpose.RENTAL_RETURN ? rentalOrigin(line) : line, purpose);
                     return new LineView(line.getArtwork().getId(), line.getArtworkTitle(), line.getOrderTyp(),
                             line.getRentStartTime(), line.getRentEndTime(), line.getAmount(),
                             deposit == null ? null : deposit.getAmount(), line.isDepositCharged(),
                             deposit == null ? null : deposit.getCreditedOn(), line.isRentalContinuation(),
                             delivery, pickup, pickupReportable(line, pickup), line.getPickupReportedAt(),
                             deposit == null ? null : deposit.getRefundInitiatedAt(), continuationAvailable,
-                            staff && handoverReportable(line, delivery), staff ? line.getHandedOverAt() : null,
+                            audience == Audience.EMPLOYEE && handoverReportable(line, delivery), staff ? line.getHandedOverAt() : null,
                             staff ? line.getReturnCondition() : null, staff ? line.getReturnNotes() : null,
-                            staff ? line.getDamageReviewedAt() : null);
+                            staff ? line.getDamageReviewedAt() : null, purpose, token, audience == Audience.EMPLOYEE && qr.simulationAllowed(),
+                            staff ? thumbnail(line.getArtwork()) : null);
                 })
                 .toList();
         return new OrderView(order.getOrderId(), order.getCustomer().getId(), order.getDateOfOrder(),
                 order.getOrderStatus(), "SIMULATED", order.getTotalAmount(), lines,
-                staff ? order.getCustomer().getFirstname() : null, staff ? order.getCustomer().getLastname() : null);
+                admin ? order.getCustomer().getFirstname() : null, admin ? order.getCustomer().getLastname() : null);
     }
 }

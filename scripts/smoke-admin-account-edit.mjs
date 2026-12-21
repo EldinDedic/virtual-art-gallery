@@ -184,13 +184,13 @@ try {
   const dismiss = page.waitForEvent('dialog').then(async dialog => {
     const message = dialog.message();
     await dialog.dismiss();
-    assert(message.includes(customerName) && message.includes('Bestellungen und Bestellpositionen'));
+    assert(message.includes(customerName) && message.includes('Konten mit Bestellungen bleiben erhalten'));
   });
   await Promise.all([deleteCustomer.click(), dismiss]);
   assert.deepEqual(deletions, []);
   await Promise.all([deleteCustomer.click(), page.waitForEvent('dialog').then(dialog => dialog.accept())]);
   await row(customerName).waitFor({state: 'detached'});
-  assert.deepEqual(deletions, [{id: 1, deleteOrders: 'true'}]);
+  assert.deepEqual(deletions, [{id: 1, deleteOrders: null}]);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('vag-token')), expectedToken);
   assert.deepEqual(pageErrors, []);
   console.log('Edge: Bearbeitung, geschütztes eigenes Admin-Konto und explizite Löschbestätigung geprüft.');

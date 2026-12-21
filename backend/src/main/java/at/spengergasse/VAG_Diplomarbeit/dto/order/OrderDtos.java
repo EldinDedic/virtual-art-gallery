@@ -25,9 +25,16 @@ public final class OrderDtos {
     public enum StaffAction { ACCEPT, REJECT, CANCEL, SHIP, COMPLETE }
     public enum InspectionCheck { IDENTITY, ORDER, PAYMENT, DEPOSIT, ARTWORK, CONDITION, RELEASE, COMPARISON, DOCUMENTATION }
 
-    public record HandoverRequest(@NotEmpty @Size(max = 9) Set<@NotNull InspectionCheck> checks) {}
+    public enum QrPurpose { SALE_PICKUP, RENTAL_PICKUP, RENTAL_RETURN }
 
-    public record ReturnRequest(@NotEmpty @Size(max = 9) Set<@NotNull InspectionCheck> checks,
+    public record ScanRequest(@NotNull QrPurpose purpose, @NotEmpty @Size(max = 80) String token) {}
+    public record SimulationRequest(@NotNull QrPurpose purpose) {}
+    public record ScanResult(String proof, long customerId, String firstname, String lastname, LocalDate birthdate,
+                             long orderId, String title, BigDecimal total, String paymentStatus) {}
+
+    public record HandoverRequest(@NotEmpty @Size(max = 80) String proof, @NotEmpty @Size(max = 9) Set<@NotNull InspectionCheck> checks) {}
+
+    public record ReturnRequest(@NotEmpty @Size(max = 80) String proof, @NotEmpty @Size(max = 9) Set<@NotNull InspectionCheck> checks,
                                 @NotNull ReturnCondition condition, @Size(max = 1000) String notes) {}
 
     public record Item(
@@ -77,7 +84,11 @@ public final class OrderDtos {
             Instant handedOverAt,
             ReturnCondition returnCondition,
             String returnNotes,
-            Instant damageReviewedAt) {}
+            Instant damageReviewedAt,
+            QrPurpose qrPurpose,
+            String qrToken,
+            boolean simulationAllowed,
+            String thumbnailUrl) {}
 
     public record OrderView(
             long id,

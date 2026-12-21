@@ -323,7 +323,7 @@ template:`
     </div>
   }
   <vag-order-history [orders]="orders" [pending]="checkoutPending || rentalPending" [staff]="page==='staff-orders'"
-    [employee]="page==='staff-orders' && employee" [admin]="page==='staff-orders' && admin" [focusedOrderId]="focusedStaffOrderId"
+    [employee]="page==='staff-orders' && employee" [admin]="page==='staff-orders' && admin" [focusedOrderId]="focusedStaffOrderId" [completedOrder]="completedOrder"
     (update)="updateOrder($event)" (rentalUpdate)="updateRental($event)" (continueRental)="continueRental($event)" />
 }
 @else {
@@ -700,6 +700,7 @@ class App {
  guestSelection = readGuestSelection();
  restoringCart = false;
  orders: OrderView[] = [];
+ completedOrder: number | null = null;
  get focusedStaffOrderId(): string | null {
    return this.page === 'staff-orders' ? this.route.snapshot.queryParamMap.get('order') : null;
  }
@@ -1030,12 +1031,18 @@ class App {
  }
 
  loadOrders(staff: boolean): void {
+   this.completedOrder = null;
    this.message = '';
    this.page = staff ? 'staff-orders' : 'orders';
    this.orders = [];
    this.checkoutPending = true;
+   const session = sessionStorage.getItem('vag-token');
    this.http.get<OrderView[]>(staff ? '/api/staff/orders' : '/api/orders').subscribe({
-     next: orders => { this.orders = orders; this.checkoutPending = false; },
+     next: orders => {
+       if (sessionStorage.getItem('vag-token') !== session) return;
+       this.orders = orders;
+       this.checkoutPending = false;
+     },
      error: () => { this.checkoutPending = false; this.error = 'Bestellungen konnten nicht geladen werden.'; }
    });
  }
@@ -1060,7 +1067,20 @@ class App {
    request.subscribe({
      next: order => {
        if (sessionStorage.getItem('vag-token') !== token) return;
-       this.orders = this.orders.map(previous => previous.id === order.id ? order : previous);
+       if (this.employee && !this.admin && ['COMPLETED', 'CANCELLED', 'REJECTED', 'REFUNDED'].includes(order.status)) {
+         this.orders = this.orders.filter(previous => previous.id !== order.id);
+         if (order.status === 'COMPLETED' && this.focusedStaffOrderId !== null) this.completedOrder = order.id;
+         else this.message = 'Bestellung #' + order.id + ' wurde aus den offenen Bestellungen entfernt.';
+         // A return can also close predecessor orders of a rental extension.
+         this.http.get<OrderView[]>('/api/staff/orders').subscribe({
+           next: orders => {
+             if (sessionStorage.getItem('vag-token') === token && this.page === 'staff-orders') this.orders = orders;
+           },
+           error: () => this.error = 'Bitte aktualisiere die Bestellübersicht.'
+         });
+       } else {
+         this.orders = this.orders.map(previous => previous.id === order.id ? order : previous);
+       }
        this.checkoutPending = false;
      },
      error: () => {
@@ -1168,6 +1188,23 @@ class App {
    }, {signal:events.signal});
    window.addEventListener('pointerdown', () => this.recordActivity(), {passive:true, signal:events.signal});
    window.addEventListener('keydown', () => this.recordActivity(), {signal:events.signal});
+   interval(15_000).pipe(
+     filter(() => !document.hidden && !this.checkoutPending && this.customer && (
+       (this.page === 'orders' && this.orders.some(order => order.items.some(line => line.qrToken))) ||
+       (this.page === 'checkout' && !!this.checkoutResult?.order?.items.some(line => line.qrToken)))),
+     exhaustMap(() => {
+       const session = sessionStorage.getItem('vag-token');
+       return this.http.get<OrderView[]>('/api/orders').pipe(
+         filter(() => sessionStorage.getItem('vag-token') === session), catchError(() => EMPTY));
+     }),
+     takeUntilDestroyed(this.destroyRef)
+   ).subscribe(orders => {
+     if (this.page === 'orders' && this.customer) this.orders = orders;
+     if (this.page === 'checkout' && this.checkoutResult?.order) {
+       const current = orders.find(order => order.id === this.checkoutResult?.order?.id);
+       if (current) this.checkoutResult = {...this.checkoutResult, order: current};
+     }
+   });
    interval(15_000).pipe(
      filter(() => this.artworkList && !this.busy && !document.hidden && !this.gallerySelectionPending),
      exhaustMap(() => this.loadArtworkBookings().pipe(catchError(() => EMPTY))),
@@ -1705,14 +1742,12 @@ class App {
  }
 
  deleteAccount(account: AccountRow): void {
-   const deleteOrders = account.roles.includes('CUSTOMER');
-   const subject = deleteOrders
-     ? `Konto „${account.username}“ samt aller zugehörigen Bestellungen und Bestellpositionen`
-     : `Konto „${account.username}“`;
-   if (!confirm(`${subject} endgültig löschen?`)) return;
-   this.http.delete('/api/admin/accounts/' + account.id, {params: {deleteOrders}}).subscribe({
+   const note = account.roles.includes('CUSTOMER') ? ' Konten mit Bestellungen bleiben erhalten.' : '';
+   if (!confirm('Konto „' + account.username + '“ endgültig löschen?' + note)) return;
+   this.http.delete('/api/admin/accounts/' + account.id).subscribe({
      next: () => this.loadAccounts(),
-     error: () => this.error = 'Konto konnte nicht gelöscht werden.',
+     error: response => this.error = response.status === 409
+       ? 'Dieses Konto hat Bestellungen und kann nicht gelöscht werden.' : 'Konto konnte nicht gelöscht werden.',
    });
  }
  openContact(){this.page='contact';this.draft={};this.attachments=[];this.fields=[{key:'email',label:'E-Mail',type:'email',required:true},{key:'message',label:'Nachricht (maximal 800 Zeichen)',required:true}];}

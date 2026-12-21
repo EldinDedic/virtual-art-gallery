@@ -5,17 +5,23 @@ import {useGalleryImageFallback} from '../gallery/gallery-image-source';
 import {CartItem, CartRentalPeriod} from './cart';
 import {CheckoutResult, TestOutcome} from './order.model';
 import {rentalDays} from './rental-dates';
+import {OrderQrComponent} from './order-qr.component';
 import {RentalPeriodComponent} from './rental-period.component';
 
 @Component({
   selector: 'vag-checkout',
-  imports: [CurrencyPipe, DatePipe, ReactiveFormsModule, RentalPeriodComponent],
+  imports: [CurrencyPipe, DatePipe, ReactiveFormsModule, RentalPeriodComponent, OrderQrComponent],
   template: `
     @if (result(); as payment) {
       <section class="checkout-result" aria-live="polite">
         @if (payment.order; as order) {
           <h2>Testzahlung bestätigt</h2>
           <p>Bestellung #{{order.id}} über {{order.total | currency:'EUR'}} wurde gespeichert.</p>
+          @for (line of order.items; track line.artworkId) {
+            @if (line.qrToken && line.qrPurpose) {
+              <vag-order-qr [title]="line.title" [token]="line.qrToken" [purpose]="line.qrPurpose" />
+            }
+          }
           <button type="button" (click)="history.emit()">Zur Bestellungshistorie</button>
         } @else if (payment.outcome === 'DECLINED') {
           <p>Die Testzahlung wurde abgelehnt. Du kannst einen anderen Testfall wählen.</p>

@@ -2,20 +2,23 @@ import {CurrencyPipe, DatePipe, DecimalPipe} from '@angular/common';
 import {Component, computed, input, output} from '@angular/core';
 import {CartLine, hasOpenDamage, OrderView, RentalUpdate, returnConditionLabels, StaffAction} from './order.model';
 import {inclusiveRentalDays} from './rental-dates';
+import {OrderQrComponent} from './order-qr.component';
 import {OrderInspectionComponent} from './order-inspection.component';
 
 @Component({
   selector: 'vag-order-history',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, OrderInspectionComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, OrderInspectionComponent, OrderQrComponent],
   template: `
-    @if (!visibleOrders().length) {
+    @if (completedOrder() && focusedOrderId() !== null) {
+      <p role="status">Bestellung #{{completedOrder()}} ist abgeschlossen.</p>
+    } @else if (!visibleOrders().length) {
       <p>{{pending() ? 'Bestellungen werden geladen …' : focusedOrderId() !== null ? 'Die ausgewählte Bestellung ist nicht verfügbar.' : 'Keine Bestellungen vorhanden.'}}</p>
     }
     @for (order of visibleOrders(); track order.id) {
       <article class="order">
         <h2>Bestellung #{{order.id}}</h2>
         <p class="order-summary">{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
-        @if (staff()) {
+        @if (admin()) {
           <p class="order-customer"><strong>Kunde:</strong> {{order.customerFirstname || '—'}} {{order.customerLastname || '—'}} · Kundennummer {{order.customerId}}</p>
         }
         <ul>
@@ -80,15 +83,21 @@ import {OrderInspectionComponent} from './order-inspection.component';
                   }
                 </div>
               }
-              @if (staff() && line.handoverReportable) {
+              @if (!staff() && line.qrToken && line.qrPurpose) {
+                <vag-order-qr [title]="line.title" [token]="line.qrToken" [purpose]="line.qrPurpose" />
+              }
+              @if (staff() && line.thumbnailUrl) {
+                <img class="work-preview" [src]="line.thumbnailUrl" [alt]="line.title" loading="lazy">
+              }
+              @if (employee() && line.handoverReportable) {
                 <vag-order-inspection [type]="line.type === 'RENTING' ? 'rental-pickup' : 'sale-pickup'"
-                  [groupId]="'handover-' + order.id + '-' + line.artworkId" [pending]="pending()"
+                  [orderId]="order.id" [artworkId]="line.artworkId" [simulationAllowed]="!!line.simulationAllowed" [pending]="pending()"
                   (confirmed)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'handover', inspection: $event})" />
               } @else if (staff() && line.handedOverAt) {
                 <p class="inspection-complete">{{line.type === 'RENTING' ? 'Rental Pickup' : 'Sale Pickup'}} bestätigt am {{line.handedOverAt | date:'dd.MM.yyyy, HH:mm'}} Uhr.</p>
               }
               @if (employee() && line.pickupReportable) {
-                <vag-order-inspection type="rental-return" [groupId]="'return-' + order.id + '-' + line.artworkId" [pending]="pending()"
+                <vag-order-inspection type="rental-return" [orderId]="order.id" [artworkId]="line.artworkId" [simulationAllowed]="!!line.simulationAllowed" [pending]="pending()"
                   (confirmed)="rentalUpdate.emit({id: order.id, artworkId: line.artworkId, action:'pickup', inspection: $event})" />
               }
               @if (!staff() && line.continuationAvailable) {
@@ -128,6 +137,9 @@ import {OrderInspectionComponent} from './order-inspection.component';
           <strong>{{order.total | currency:'EUR'}}</strong>
         }
         @if (staff()) {
+          @if (employee() && order.status === 'PAID') {
+            <p>Bitte zuerst die Bestellung annehmen. Der Scanner ist ab dem jeweiligen Termin verfügbar.</p>
+          }
           <div class="actions">
             @if (order.status === 'PAID') {
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'ACCEPT'})">Annehmen</button>
@@ -135,9 +147,6 @@ import {OrderInspectionComponent} from './order-inspection.component';
             @if ((order.status === 'PAID' || order.status === 'PROCESSION') && !hasHandover(order)) {
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'REJECT'})">Ablehnen</button>
               <button [disabled]="pending()" (click)="update.emit({id: order.id, action:'CANCEL'})">Stornieren</button>
-            }
-            @if (order.status === 'SHIPPED' || (order.status === 'PROCESSION' && onlyContinuations(order))) {
-              <button [disabled]="pending() || awaitingPickup(order)" (click)="update.emit({id: order.id, action:'COMPLETE'})">Abschließen</button>
             }
           </div>
         }
@@ -188,6 +197,9 @@ import {OrderInspectionComponent} from './order-inspection.component';
     .rental-with-prices .rental-appointments p { margin-block: .1rem; }
     .rental-with-prices .rental-appointments .rental-presence-note { margin-block-start: .85rem; }
     .continue-rental { margin-block-start: 1.3rem; padding-inline: 1rem; }
+    .work-preview { display: block; width: auto; height: auto; max-width: min(100%, 16rem); max-height: 11rem;
+      margin-top: .8rem; object-fit: contain; border-radius: .4rem; }
+    @media (max-width: 520px) { .order ul { padding-inline-start: .7rem; } .order { padding: .8rem; } }
     .order-customer, .inspection-notes { overflow-wrap: anywhere; }
     .inspection-notes { white-space: pre-wrap; }
     .inspection-complete { color: #4a6543; font-weight: 600; }
@@ -202,13 +214,14 @@ export class OrderHistoryComponent {
   readonly staff = input(false);
   readonly employee = input(false);
   readonly admin = input(false);
+  readonly completedOrder = input<number | null>(null);
   readonly focusedOrderId = input<string | null>(null);
   readonly update = output<{id: number; action: StaffAction}>();
   readonly rentalUpdate = output<RentalUpdate>();
   readonly continueRental = output<number>();
 
   protected readonly visibleOrders = computed(() => {
-    if (!this.staff()) return this.orders().slice(0, 3);
+    if (!this.staff()) return this.orders();
     const id = this.focusedOrderId();
     return id === null ? this.orders() : this.orders().filter(order => String(order.id) === id);
   });
@@ -217,16 +230,8 @@ export class OrderHistoryComponent {
     return line.rentFrom && line.rentThrough ? inclusiveRentalDays(line.rentFrom, line.rentThrough) : null;
   }
 
-  protected onlyContinuations(order: OrderView): boolean {
-    return order.items.length > 0 && order.items.every(line => line.rentalContinuation);
-  }
-
   protected hasHandover(order: OrderView): boolean {
-    return order.items.some(line => !!line.handedOverAt);
-  }
-
-  protected awaitingPickup(order: OrderView): boolean {
-    return order.items.some(line => line.pickupOn && !line.pickupReportedAt);
+    return order.items.some(line => !!line.handedOverAt || !!line.pickupReportedAt);
   }
 
   private readonly labels: Record<string, string> = {

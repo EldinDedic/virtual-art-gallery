@@ -4,7 +4,21 @@ export type StaffAction = 'ACCEPT' | 'REJECT' | 'CANCEL' | 'SHIP' | 'COMPLETE';
 export type InspectionCheck = 'IDENTITY' | 'ORDER' | 'PAYMENT' | 'DEPOSIT' | 'ARTWORK' | 'CONDITION' | 'RELEASE' | 'COMPARISON' | 'DOCUMENTATION';
 export type ReturnCondition = 'NO_DAMAGE' | 'MINOR_DAMAGE' | 'MAJOR_DAMAGE';
 export type InspectionType = 'rental-pickup' | 'rental-return' | 'sale-pickup';
+export type QrPurpose = 'SALE_PICKUP' | 'RENTAL_PICKUP' | 'RENTAL_RETURN';
+export interface ScanResult {
+  proof: string;
+  customerId: number;
+  firstname: string;
+  lastname: string;
+  birthdate: string | null;
+  orderId: number;
+  title: string;
+  total: number;
+  paymentStatus: 'SIMULATED';
+}
+
 export interface InspectionConfirmation {
+  proof: string;
   checks: InspectionCheck[];
   condition?: ReturnCondition;
   notes?: string;
@@ -43,6 +57,10 @@ export interface CartLine {
   returnCondition?: ReturnCondition | null;
   returnNotes?: string | null;
   damageReviewedAt?: string | null;
+  qrPurpose?: QrPurpose | null;
+  qrToken?: string | null;
+  simulationAllowed?: boolean;
+  thumbnailUrl?: string | null;
 }
 
 export const returnConditionLabels: Record<ReturnCondition, string> = {
