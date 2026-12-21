@@ -173,6 +173,12 @@ button.delete-button {
   --button-background: #d1929c;
   --button-hover-background: #a32639;
 }
+.artwork-card-options.availability-only > button:disabled {
+  opacity: 1;
+  cursor: default;
+  background: #e9e3f2;
+  color: #473853;
+}
 .artwork-card-options > button[aria-pressed="true"] {
   --button-background: #b0ca0b;
   --button-hover-background: #008000;

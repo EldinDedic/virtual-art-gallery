@@ -237,8 +237,15 @@ try {
       }
       if (role !== 'ADMIN') {
         await assertActionRow(first, '.artwork-card-options button', ['Mieten', 'Kaufen']);
-        await assertButtonColors(first.getByRole('button', {name: 'Mieten'}));
-        await assertButtonColors(first.getByRole('button', {name: 'Kaufen'}));
+        if (role === 'EMPLOYEE') {
+          assert.equal(await first.getByRole('button', {name: 'Mieten'}).isDisabled(), true);
+          assert.equal(await first.getByRole('button', {name: 'Kaufen'}).isDisabled(), true);
+          assert.equal(await page.locator('vag-artwork-rating, vag-artwork-favorite, .gallery-acquire').count(), 0);
+          await roleNav.getByRole('link', {name: 'Abholungen & Rückgaben'}).waitFor();
+        } else {
+          await assertButtonColors(first.getByRole('button', {name: 'Mieten'}));
+          await assertButtonColors(first.getByRole('button', {name: 'Kaufen'}));
+        }
         await assertActionRow(page.locator('.artwork-card').nth(1), '.artwork-card-options button', ['Mieten']);
         await assertActionRow(page.locator('.artwork-card').nth(2), '.artwork-card-options button', ['Kaufen']);
       }

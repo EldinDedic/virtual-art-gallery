@@ -20,7 +20,7 @@ const order = (id, status, ...items) => ({id, customerId: id + 100, customerFirs
   items: items.map(item => ({...item, simulationAllowed: true, handoverReportable: status === 'PROCESSION' && !item.rentalContinuation
     && (item.type === 'BUYING' || (item.deliveryOn && item.deliveryOn <= today))}))});
 let orders = [
-  order(101, 'PROCESSION', rental(1, 'Erste Leihe', {deliveryOn: today}), rental(2, 'Zweite Leihe', {deliveryOn: today})),
+  order(101, 'PROCESSION', rental(1, 'Erste Leihe', {deliveryOn: today, pickupOn: tomorrow}), rental(2, 'Zweite Leihe', {deliveryOn: today, pickupOn: tomorrow})),
   order(102, 'PAID', rental(3, 'Heute noch annehmen', {deliveryOn: today})),
   order(103, 'PROCESSION', rental(4, 'Abholung verpasst', {deliveryOn: yesterday})),
   order(104, 'PROCESSION', rental(14, 'Abholung morgen', {deliveryOn: tomorrow})),
@@ -173,9 +173,19 @@ try {
   assert.equal(await confirmReturn.isEnabled(), true);
   await confirmReturn.click();
   await page.getByText('Bestellung #108 ist abgeschlossen.').waitFor();
-  await page.getByRole('link', {name: 'Alle Bestellungen', exact: true}).click();
+  await page.getByRole('link', {name: 'Alle offenen Vorgänge', exact: true}).click();
   await page.getByRole('heading', {name: 'Bestellung #101', exact: true}).waitFor();
-  assert.equal(await page.locator('article.order').count(), open().length);
+  assert.equal(await page.locator('article.order').count(), open().length - 2);
+  const filters = page.getByRole('group', {name: 'Offene Vorgänge filtern'});
+  await filters.getByRole('button', {name: 'Kauf – Abholung'}).click();
+  await page.getByRole('heading', {name: 'Bestellung #105'}).waitFor();
+  assert.equal(await page.getByRole('heading', {name: 'Bestellung #101'}).count(), 0);
+  await filters.getByRole('button', {name: 'Leihe – Rückgabe'}).click();
+  await page.getByRole('heading', {name: 'Bestellung #101'}).waitFor();
+  await filters.getByRole('button', {name: 'Leihe – Abholung'}).click();
+  await page.getByRole('heading', {name: 'Bestellung #102'}).waitFor();
+  assert.equal(await page.getByRole('heading', {name: 'Bestellung #101'}).count(), 0);
+  await filters.getByRole('button', {name: 'Alle', exact: true}).click();
   assert.equal(await page.getByRole('heading', {name: 'Bestellung #108'}).count(), 0);
   await page.getByRole('link', {name: 'Dashboard', exact: true}).click();
   await checkCount('Leihen mit Rückgabe', 2);

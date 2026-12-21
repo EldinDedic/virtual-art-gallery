@@ -1,18 +1,42 @@
 import {CurrencyPipe, DatePipe, DecimalPipe} from '@angular/common';
-import {Component, computed, input, output} from '@angular/core';
+import {Component, computed, input, output, signal} from '@angular/core';
 import {CartLine, hasOpenDamage, OrderView, RentalUpdate, returnConditionLabels, StaffAction} from './order.model';
 import {inclusiveRentalDays} from './rental-dates';
 import {OrderQrComponent} from './order-qr.component';
 import {OrderInspectionComponent} from './order-inspection.component';
 
+const tasks = {
+  'rental-pickup': 'Leihe – Abholung',
+  'rental-return': 'Leihe – Rückgabe',
+  'sale-pickup': 'Kauf – Abholung'
+} as const;
+type Task = keyof typeof tasks;
+
+function openTask(order: OrderView, line: CartLine): Task | null {
+  if (line.pickupReportedAt) return null;
+  const collected = order.status === 'SHIPPED' || !!line.handedOverAt;
+  if (line.type === 'BUYING') return collected ? null : 'sale-pickup';
+  if (!collected && !line.rentalContinuation) return 'rental-pickup';
+  // Only the last period of a continuous rental needs a return.
+  return line.pickupOn || (line.rentalContinuation && order.status === 'PAID') ? 'rental-return' : null;
+}
+
 @Component({
   selector: 'vag-order-history',
   imports: [CurrencyPipe, DatePipe, DecimalPipe, OrderInspectionComponent, OrderQrComponent],
   template: `
+    @if (employee() && focusedOrderId() === null) {
+      <div class="task-filter" role="group" aria-label="Offene Vorgänge filtern">
+        <button type="button" [attr.aria-pressed]="filter() === null" (click)="filter.set(null)">Alle</button>
+        @for (key of taskKeys; track key) {
+          <button type="button" [attr.aria-pressed]="filter() === key" (click)="filter.set(key)">{{tasks[key]}}</button>
+        }
+      </div>
+    }
     @if (completedOrder() && focusedOrderId() !== null) {
       <p role="status">Bestellung #{{completedOrder()}} ist abgeschlossen.</p>
     } @else if (!visibleOrders().length) {
-      <p>{{pending() ? 'Bestellungen werden geladen …' : focusedOrderId() !== null ? 'Die ausgewählte Bestellung ist nicht verfügbar.' : 'Keine Bestellungen vorhanden.'}}</p>
+      <p>{{pending() ? 'Bestellungen werden geladen …' : focusedOrderId() !== null ? 'Die ausgewählte Bestellung ist nicht verfügbar.' : employee() ? 'Keine offenen Vorgänge.' : 'Keine Bestellungen vorhanden.'}}</p>
     }
     @for (order of visibleOrders(); track order.id) {
       <article class="order">
@@ -25,6 +49,9 @@ import {OrderInspectionComponent} from './order-inspection.component';
           @for (line of order.items; track line.artworkId) {
             @let showRentalPrices = !staff() && line.type === 'RENTING';
             <li [class.rental-with-prices]="showRentalPrices">
+              @if (employee()) {
+                @if (openTask(order, line); as task) { <strong class="task-label">{{tasks[task]}}</strong> }
+              }
               @if (showRentalPrices) {
                 <span class="rental-title">{{line.title}}</span>
                 @if (line.rentalContinuation) { <span> · Anschlussleihe</span> }
@@ -134,7 +161,7 @@ import {OrderInspectionComponent} from './order-inspection.component';
           }
         </ul>
         @if (staff() || order.items.length !== 1 || order.items[0]?.type !== 'RENTING') {
-          <strong>{{order.total | currency:'EUR'}}</strong>
+          <strong>{{employee() ? 'Bestellung gesamt · ' : ''}}{{order.total | currency:'EUR'}}</strong>
         }
         @if (staff()) {
           @if (employee() && order.status === 'PAID') {
@@ -154,6 +181,10 @@ import {OrderInspectionComponent} from './order-inspection.component';
     }
   `,
   styles: `
+    .task-filter { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+    .task-filter button { background: white; border: 1px solid #cfc3e2; color: #473853; font: inherit; }
+    .task-filter button[aria-pressed="true"], .task-filter button:hover { background: #d0c3e4; color: #29262b; }
+    .task-label { display: block; margin-bottom: .35rem; color: #614d86; }
     .order { padding: 1rem; margin: 1rem 0; border: 1px solid #dedee2; border-radius: .75rem; }
     .order:has(.rental-with-prices) { padding-block-start: .55rem; }
     .order:has(.rental-with-prices) > h2 { margin-block: 0 1rem; }
@@ -220,10 +251,23 @@ export class OrderHistoryComponent {
   readonly rentalUpdate = output<RentalUpdate>();
   readonly continueRental = output<number>();
 
+  protected readonly tasks = tasks;
+  protected readonly taskKeys = Object.keys(tasks) as Task[];
+  protected readonly filter = signal<Task | null>(null);
+  protected readonly openTask = openTask;
+
   protected readonly visibleOrders = computed(() => {
     if (!this.staff()) return this.orders();
     const id = this.focusedOrderId();
-    return id === null ? this.orders() : this.orders().filter(order => String(order.id) === id);
+    const orders = id === null ? this.orders() : this.orders().filter(order => String(order.id) === id);
+    if (!this.employee()) return orders;
+    const selected = id === null ? this.filter() : null;
+    return orders.filter(order => ['PAID', 'PROCESSION', 'SHIPPED', 'PENDING'].includes(order.status))
+      .map(order => ({...order, items: order.items.filter(line => {
+        const task = openTask(order, line);
+        return task !== null && (!selected || task === selected);
+      })}))
+      .filter(order => order.items.length > 0);
   });
 
   protected rentalDayCount(line: CartLine): number | null {
@@ -231,7 +275,7 @@ export class OrderHistoryComponent {
   }
 
   protected hasHandover(order: OrderView): boolean {
-    return order.items.some(line => !!line.handedOverAt || !!line.pickupReportedAt);
+    return !!this.orders().find(original => original.id === order.id)?.items.some(line => !!line.handedOverAt || !!line.pickupReportedAt);
   }
 
   private readonly labels: Record<string, string> = {

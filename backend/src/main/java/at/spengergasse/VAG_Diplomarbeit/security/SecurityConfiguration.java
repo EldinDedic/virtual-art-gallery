@@ -46,19 +46,19 @@ public class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain chain(HttpSecurity http, JwtAuthenticationFilter jwt) throws Exception {
-        var artworkCustomer = AuthorizationManagers.allOf(
+        var customerOnly = AuthorizationManagers.allOf(
                 AuthorityAuthorizationManager.<RequestAuthorizationContext>hasRole("CUSTOMER"),
                 AuthorizationManagers.not(AuthorityAuthorizationManager.hasAnyRole("ADMIN", "EMPLOYEE")));
-        var publicRatingWriter = AuthorizationManagers.anyOf(AuthenticatedAuthorizationManager.anonymous(), artworkCustomer);
+        var publicRatingWriter = AuthorizationManagers.anyOf(AuthenticatedAuthorizationManager.anonymous(), customerOnly);
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.PUT, "/api/public/artworks/*/rating").access(publicRatingWriter)
                         .requestMatchers("/api/public/**", "/vag-assets/**", "/error").permitAll()
-                        .requestMatchers("/api/orders", "/api/orders/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/orders", "/api/orders/**").access(customerOnly)
                         .requestMatchers("/api/customer/artwork-interactions",
-                                "/api/customer/artwork-interactions/**").access(artworkCustomer)
+                                "/api/customer/artwork-interactions/**").access(customerOnly)
                         .requestMatchers("/api/admin/artworks/*/details").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/staff/orders/*/items/*/*").hasRole("EMPLOYEE")
                         .requestMatchers("/api/staff/**", "/api/admin/artists", "/api/admin/artists/**",

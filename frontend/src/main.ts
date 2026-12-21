@@ -100,6 +100,9 @@ interface AccountRow {
 @Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CustomerProfileOverviewComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,EmployeeDashboardComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
+ @if (restoringSession) {
+   <p role="status">Anmeldung wird geprüft …</p>
+ } @else {
  <ng-template #statisticsStatus>
    @if (artworkStatisticsState === 'loading') {
      <p role="status">Die Kunstwerkstatistik wird geladen …</p>
@@ -116,7 +119,7 @@ template:`
 </header>
 <main>
 @if (page !== 'home') {
-<h1>{{page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (profileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?'Bestellungen verwalten':page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
+<h1>{{page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (profileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?(navigationRole==='employee'?'Abholungen & Rückgaben':'Bestellungen verwalten'):page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile' && user && !ownProfileOverview">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
 }
 @if (page === 'home') {
@@ -141,7 +144,7 @@ template:`
     @if (navigationRole === 'employee') { <vag-employee-dashboard /> }
     <div class="entry-actions">
       <a routerLink="/artworks">Kunstwerke verwalten</a>
-      <a routerLink="/staff-orders">Bestellungen öffnen</a>
+      <a routerLink="/staff-orders">{{navigationRole === 'employee' ? 'Abholungen & Rückgaben' : 'Bestellungen öffnen'}}</a>
     </div>
   }
 } @else if (page === 'login') {
@@ -319,11 +322,11 @@ template:`
   @if (focusedStaffOrderId !== null) {
     <div class="entry-actions">
       <a routerLink="/dashboard">Zurück zum Dashboard</a>
-      <a routerLink="/staff-orders">Alle Bestellungen</a>
+      <a routerLink="/staff-orders">{{navigationRole === 'employee' ? 'Alle offenen Vorgänge' : 'Alle Bestellungen'}}</a>
     </div>
   }
   <vag-order-history [orders]="orders" [pending]="checkoutPending || rentalPending" [staff]="page==='staff-orders'"
-    [employee]="page==='staff-orders' && employee" [admin]="page==='staff-orders' && admin" [focusedOrderId]="focusedStaffOrderId" [completedOrder]="completedOrder"
+    [employee]="page==='staff-orders' && navigationRole==='employee'" [admin]="page==='staff-orders' && admin" [focusedOrderId]="focusedStaffOrderId" [completedOrder]="completedOrder"
     (update)="updateOrder($event)" (rentalUpdate)="updateRental($event)" (continueRental)="continueRental($event)" />
 }
 @else {
@@ -437,6 +440,12 @@ template:`
           @if (item.bookingStatus === 'SOLD' || item.bookingStatus === 'RENTED') {
             <p><strong>Verfügbarkeit:</strong></p>
             <p>{{item.bookingStatus === 'SOLD' ? 'Kunstwerk wurde verkauft' : 'Kunstwerk wurde vermietet'}}</p>
+          } @else if (navigationRole === 'employee' && (canRent || canBuy)) {
+            <p><strong>Für Kunden verfügbar:</strong></p>
+            <div class="artwork-card-options gallery-card-actions availability-only">
+              @if (canRent) { <button type="button" disabled>Mieten</button> }
+              @if (canBuy) { <button type="button" disabled>Kaufen</button> }
+            </div>
           } @else if (!admin || (!canBuy && !canRent)) {
             @let selection = selectedOrderType(item.artworkId);
             <p><strong>Verfügbarkeit:</strong></p>
@@ -536,7 +545,8 @@ template:`
   } @else {
     <p role="status">Steckbrief wird geladen …</p>
   }
-}</div></div></section></div>}`})
+}</div></div></section></div>}
+}`})
 class App {
  private readonly artworkRatings = inject(ArtworkRatingsService);
  private readonly artworkFavorites = inject(ArtworkFavoritesService);
@@ -566,6 +576,7 @@ class App {
  passwordDeliveryPending = false;
  private passwordResetToken = '';
  activationToken = '';
+ protected restoringSession = false;
  private expiryTimer?: number;
  private readonly inactivityLimitMs = 30 * 60 * 1000;
 
@@ -707,7 +718,7 @@ class App {
  checkoutPending = false;
  checkoutResult: CheckoutResult | null = null;
  rentalPending = false;
- get customer(): boolean { return this.hasRole('CUSTOMER'); }
+ get customer(): boolean { return !this.staff && this.hasRole('CUSTOMER'); }
  get staff(): boolean { return this.hasRole('ADMIN') || this.hasRole('EMPLOYEE'); }
  get employee(): boolean { return this.hasRole('EMPLOYEE'); }
  get navigationRole(): NavigationRole {
@@ -739,10 +750,7 @@ class App {
 
  toggleGallerySelection(artwork: ArtworkOffer, type: OrderType): void {
    if (!artworkIsBookable(artwork, type)) return;
-   if (this.user && !this.customer) {
-     this.select(artwork);
-     return;
-   }
+   if (this.restoringSession || (this.user && !this.customer)) return;
    if (this.checkoutPending || this.rentalPending || this.restoringCart || this.gallerySelectionPending) return;
 
    this.error = '';
@@ -842,7 +850,10 @@ class App {
  }
 
  private hasRole(role: string): boolean {
-   return !!this.user?.roles?.some((entry: {authority: string}) => entry.authority === 'ROLE_' + role);
+   return !!this.user?.roles?.some((entry: string | {authority: string}) => {
+     const name = typeof entry === 'string' ? entry : entry.authority;
+     return name === role || name === 'ROLE_' + role;
+   });
  }
 
  formatProfileList(value: string): string {
@@ -1120,7 +1131,11 @@ class App {
    this.applyingRoute = true;
    try {
      switch (view) {
-       case 'artworks': case 'artists': case 'favorites': this.load(view); break;
+       case 'artworks': case 'artists': this.load(view); break;
+       case 'favorites':
+         if (this.employee && !this.admin) this.openProtectedRoute(view);
+         else this.load(view);
+         break;
        case 'register': this.openRegister(); break;
        case 'contact': this.openContact(); break;
        case 'password-help': case 'registration-confirmation': this.openPasswordHelp(view); break;
@@ -1147,7 +1162,14 @@ class App {
    switch (view) {
      case 'dashboard': if (!this.staff) this.load('artworks'); break;
      case 'checkout': if (this.customer) this.openCheckout(); else this.load('artworks'); break;
-     case 'orders': if (this.customer) this.loadOrders(false); else this.load('artworks'); break;
+     case 'orders':
+       if (this.employee && !this.admin) void this.router.navigate(['/staff-orders'], {replaceUrl: true});
+       else if (this.customer) this.loadOrders(false);
+       else this.load('artworks');
+       break;
+     case 'favorites':
+       if (this.employee && !this.admin) void this.router.navigate(['/artworks'], {replaceUrl: true});
+       break;
      case 'staff-orders': if (this.staff) this.loadOrders(true); else this.load('artworks'); break;
      case 'profile': this.openProfile(); break;
      case 'password': this.openPassword(); break;
@@ -1212,7 +1234,8 @@ class App {
    ).subscribe(bookings => this.applyArtworkBookings(bookings));
    const restoredToken = sessionStorage.getItem('vag-token');
    if (!token && restoredToken) {
-     this.http.get('/api/me').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+     this.restoringSession = true;
+     this.http.get('/api/me').pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.restoringSession = false)).subscribe({
        next: user => {
          if (sessionStorage.getItem('vag-token') !== restoredToken) return;
           this.setSessionUser(user);
@@ -1226,7 +1249,7 @@ class App {
    }
  }
 
- get admin(){return this.user?.roles?.some((r:any)=>r.authority==='ROLE_ADMIN');}
+ get admin(): boolean { return this.hasRole('ADMIN'); }
 
  get techniques(): string[] {
    return [...new Set<string>(this.items.flatMap(item => item.responseTechniqueDto?.name ? [item.responseTechniqueDto.name] : []))]

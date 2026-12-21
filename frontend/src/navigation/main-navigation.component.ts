@@ -11,7 +11,7 @@ const publicLinks = [
   {page: 'contact', label: 'Kontakt'}
 ];
 
-const employeeLinks = [
+const staffLinks = [
   {page: 'dashboard', label: 'Dashboard'},
   {page: 'artworks', label: 'Kunstwerke'},
   {page: 'artists', label: 'Künstler'},
@@ -20,7 +20,9 @@ const employeeLinks = [
   {page: 'newsletters', label: 'Newsletter'}
 ];
 
-const adminLinks = [...employeeLinks, {page: 'accounts', label: 'Konten'}];
+const employeeLinks = staffLinks.map(link =>
+  link.page === 'staff-orders' ? {...link, label: 'Abholungen & Rückgaben'} : link);
+const adminLinks = [...staffLinks, {page: 'accounts', label: 'Konten'}];
 
 export const mainNavigationPages: ReadonlySet<string> = new Set([
   ...publicLinks.map(link => link.page),

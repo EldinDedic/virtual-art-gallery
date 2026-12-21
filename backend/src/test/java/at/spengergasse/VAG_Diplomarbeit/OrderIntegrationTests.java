@@ -487,6 +487,17 @@ class OrderIntegrationTests {
     }
 
     @Test
+    void employeesCannotPlaceOrdersEvenWithAnAdditionalCustomerRole() throws Exception {
+        for (String[] roles : List.of(new String[]{"EMPLOYEE"}, new String[]{"EMPLOYEE", "CUSTOMER"})) {
+            mvc.perform(post("/api/orders/checkout").with(user("owner").roles(roles))
+                    .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 125)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/orders").with(user("owner").roles(roles))).andExpect(status().isForbidden());
+        }
+        verifyBookingStatus(artworkId, "AVAILABLE");
+    }
+
+    @Test
     void onlyStaffMayReadAndUpdateAllOrders() throws Exception {
         var first = mvc.perform(post("/api/orders/checkout").with(user("owner").roles("CUSTOMER"))
                         .contentType(MediaType.APPLICATION_JSON).content(purchase(UUID.randomUUID(), "APPROVED", 125)))

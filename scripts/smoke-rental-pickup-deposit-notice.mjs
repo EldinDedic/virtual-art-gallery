@@ -195,7 +195,7 @@ try {
 
   const employee = await visit('EMPLOYEE', 'staff-orders');
   await employee.getByText('Rückgabe am Montag, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();
-  assert.equal(await orderHeadings(employee).count(), 4);
+  assert.equal(await orderHeadings(employee).count(), 2);
   const inspection = employee.getByRole('region', {name: 'Rental Return', exact: true});
   await inspection.getByRole('button', {name: 'Simulate QR Scan'}).click();
   const confirmReturn = inspection.getByRole('button', {name: 'Confirm Rental Return'});

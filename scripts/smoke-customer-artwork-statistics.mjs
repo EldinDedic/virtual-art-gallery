@@ -9,7 +9,7 @@ assert(['127.0.0.1', 'localhost', '[::1]'].includes(app.hostname));
 
 const collection = '/api/customer/artwork-interactions';
 const statistics = '/api/staff/artwork-statistics';
-const firstArtwork = {artworkId: 7, title: 'Statistik-Testwerk', ratingAverage: 4.8, ratingCount: 9};
+const firstArtwork = {artworkId: 7, availabilityStatus: 'BOTH', title: 'Statistik-Testwerk', ratingAverage: 4.8, ratingCount: 9};
 const secondArtwork = {artworkId: 8, title: 'Werk ohne Interaktionen'};
 const fixture = [firstArtwork, secondArtwork];
 const accounts = Object.fromEntries(
@@ -152,7 +152,7 @@ try {
   assert.deepEqual(statisticsRequests, []);
   await signOutCustomer();
 
-  for (const [account, widths] of [['administrator', [1920, 1001, 960]], ['employee', [390, 320]]]) {
+  for (const [account, widths] of [['administrator', [1920, 1001, 960]], ['employee', [1440, 1115, 390, 320]]]) {
     await page.setViewportSize({width: widths[0], height: 900});
     const previousRequests = statisticsRequests.length;
     await login(account);
@@ -181,6 +181,25 @@ try {
     await nav.getByRole('button', {name: 'Abmelden und zur Startseite', exact: true}).click();
     await nav.getByRole('link', {name: 'Anmelden', exact: true}).waitFor();
   }
+  // A fast public catalogue must not show guest controls while /me is still pending.
+  await page.evaluate(() => sessionStorage.setItem('vag-token', 'employee'));
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/me', async route => {
+    await delayed;
+    await route.fulfill({json: {...accounts.employee, roles: ['EMPLOYEE', 'CUSTOMER']}});
+  });
+  await page.goto(new URL('/#/artworks', app).href);
+  await page.reload();
+  await page.getByText('Anmeldung wird geprüft …').waitFor();
+  assert.equal(await page.locator('vag-artwork-rating, vag-artwork-favorite, .gallery-acquire').count(), 0);
+  release();
+  await checkStatistics(card);
+  assert.equal(await card.getByRole('button', {name: 'Kaufen'}).isDisabled(), true);
+  assert.equal(await page.locator('vag-artwork-rating, vag-artwork-favorite, .gallery-acquire').count(), 0);
+  await page.goto(new URL('/#/orders', app).href);
+  await page.waitForURL('**/#/staff-orders');
+  await page.getByRole('heading', {name: 'Abholungen & Rückgaben'}).waitFor();
   assert.deepEqual(pageErrors, []);
   console.log('Edge: persönliche Kundenreaktionen und Werkstatistik auf den Galeriekarten bei 1920, 1001, 960, 390 und 320 px geprüft. Werkbücher ohne Statistik.');
 } finally {
