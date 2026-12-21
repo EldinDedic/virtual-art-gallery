@@ -44,6 +44,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class AccountIntegrationTests {
  @Autowired MockMvc mvc; @Autowired UserService users; @Autowired EmployeeService employees;
  @Autowired ApplicationEvents events;
+ @Autowired RegistrationService registration;
  @Autowired ObjectMapper json;
  @Autowired AddressRepository addresses;
  @Autowired CustomerRepository customers;
@@ -407,6 +408,57 @@ class AccountIntegrationTests {
      assertThat(customers.count()).isEqualTo(customerCount);
      assertThat(addresses.count()).isEqualTo(addressCount);
      assertThat(events.stream(RegistrationService.ActivationMail.class)).isEmpty();
+ }
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void employeeInvitationRequiresAdminAndSingleUsePasswordSetup() throws Exception {
+     String name = "invite-" + UUID.randomUUID();
+     String email = name + "@example.test";
+     String body = json.writeValueAsString(Map.of("username", name, "email", email,
+             "firstname", "Test", "lastname", "Team"));
+     String create = "/api/admin/accounts?role=EMPLOYEE";
+     for (String role : Set.of("CUSTOMER", "EMPLOYEE")) {
+         mvc.perform(post(create).with(user("fixture").roles(role)).contentType(MediaType.APPLICATION_JSON).content(body))
+                 .andExpect(status().isForbidden());
+     }
+     mvc.perform(post(create).with(user("fixture").roles("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(body))
+             .andExpect(status().isOk());
+     var link = ArgumentCaptor.forClass(String.class);
+     verify(mail).sendEmployeeInvitation(eq(email), eq(name), link.capture());
+     assertThat(link.getValue()).contains("/#/employee-activation/");
+     String token = link.getValue().substring(link.getValue().lastIndexOf('/') + 1);
+     var account = users.getUserByUsername(name).orElseThrow();
+     assertThat(account.isUnlocked()).isFalse();
+     assertThat(account.getActivationExpiresAt()).isBetween(Instant.now().plusSeconds(86300), Instant.now().plusSeconds(86400));
+     String activate = "/api/public/employee-activation";
+     String password = UUID.randomUUID().toString();
+     String request = json.writeValueAsString(Map.of("token", token, "password", password));
+     String login = json.writeValueAsString(Map.of("username", name, "password", password));
+     mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON).content(login))
+             .andExpect(status().is4xxClientError());
+     mvc.perform(post("/api/public/activate").contentType(MediaType.APPLICATION_JSON).content(request))
+             .andExpect(status().isBadRequest());
+     mvc.perform(post(activate).contentType(MediaType.APPLICATION_JSON).content(request.replace(password, "short")))
+             .andExpect(status().isBadRequest());
+     mvc.perform(post(activate).contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isOk());
+     mvc.perform(post(activate).contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isBadRequest());
+     mvc.perform(post("/api/public/login").contentType(MediaType.APPLICATION_JSON).content(login)).andExpect(status().isOk());
+ }
+
+ @Test void expiredEmployeeInvitationCanBeReissued() throws Exception {
+     var account = users.add("expired-invitation", UUID.randomUUID().toString(), "expired-team@example.test", Set.of(Role.EMPLOYEE));
+     registration.inviteEmployee(account);
+     String link = events.stream(RegistrationService.EmployeeInvitation.class).findFirst().orElseThrow().link();
+     account.setActivationExpiresAt(Instant.now().minusSeconds(1));
+     String request = json.writeValueAsString(Map.of("token", link.substring(link.lastIndexOf('/') + 1),
+             "password", UUID.randomUUID().toString()));
+     mvc.perform(post("/api/public/employee-activation").contentType(MediaType.APPLICATION_JSON).content(request))
+             .andExpect(status().isBadRequest());
+     assertThat(account.isUnlocked()).isFalse();
+     registration.resend(account.getEmail());
+     assertThat(events.stream(RegistrationService.EmployeeInvitation.class).map(RegistrationService.EmployeeInvitation::link)
+             .distinct()).hasSize(2);
  }
 
  @Test void registrationAndLogin()throws Exception{

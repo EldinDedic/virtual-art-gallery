@@ -97,6 +97,26 @@ public class MailService {
 
     // --- Register and Account Management Emails vvv
 
+    public void sendEmployeeInvitation(String email, String username, String link) throws MessagingException {
+        MimeMessage message = mailSender.createMimeMessage();
+        var helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setFrom(useEmail);
+        helper.setTo(email);
+        helper.setSubject("Deine Einladung zur Virtual Art Gallery");
+        String hint = "Der Link gilt einmalig für 24 Stunden. Danach kannst du auf der Anmeldeseite einen neuen Bestätigungslink anfordern.";
+        String text = "Willkommen im Team der Virtual Art Gallery! Dein Benutzername lautet " + username
+                + ".\nKonto bestätigen und Passwort festlegen\n" + link + "\n" + hint;
+        String html = """
+                <h2>Willkommen im Team der Virtual Art Gallery!</h2>
+                <p>Dein Benutzername lautet <strong>%s</strong>.</p>
+                <p><a href="%s" style="display:inline-block;background:#cec1e1;color:#27232b;padding:14px 20px;border-radius:5px;text-decoration:none">Konto bestätigen und Passwort festlegen</a></p>
+                <p>%s</p>
+                """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(username),
+                        org.springframework.web.util.HtmlUtils.htmlEscape(link), hint);
+        helper.setText(text, html);
+        mailSender.send(message);
+    }
+
     public void sendRegistrationActivationLink(String email, String link) throws MessagingException {
         MimeMessage message = mailSender.createMimeMessage();
         var helper = new MimeMessageHelper(message, false, "UTF-8");

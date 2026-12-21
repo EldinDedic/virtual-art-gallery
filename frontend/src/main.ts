@@ -119,7 +119,7 @@ template:`
 </header>
 <main>
 @if (page !== 'home') {
-<h1>{{page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (profileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?(navigationRole==='employee'?'Abholungen & Rückgaben':'Bestellungen verwalten'):page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
+<h1>{{page==='dashboard'?'Dashboard':page==='favorites'?'Favoriten':page==='artists'?'Unsere Künstler':page==='login'?'Willkommen zurück':page==='register'?'Registrieren':page==='profile'?(accountId === null ? (profileEditing ? 'Profildaten ändern' : 'Mein Profil') : 'Konto bearbeiten'):page==='password'?'Passwort ändern':page==='accounts'?'Kontoverwaltung':page==='account-create'?'Konto anlegen':page==='newsletters'?'Newsletter':page==='newsletter'?'Newsletter erstellen':page==='contact'?'Galerie kontaktieren':page==='news'?'Kunstnews':page==='staff-news'?'Kunstnews verwalten':page==='checkout'?'Warenkorb und Checkout':page==='orders'?'Meine Bestellungen':page==='staff-orders'?(navigationRole==='employee'?'Abholungen & Rückgaben':'Bestellungen verwalten'):page==='password-help'?'Passworthilfe':page==='registration-confirmation'?'Bestätigungslink anfordern':page==='reset'?(employeeInvitation?'Mitarbeiterkonto aktivieren':'Passwort festlegen'):page==='activate'?'Konto bestätigen':page==='terms'?'Nutzungsbedingungen der Demo':page==='faq'?'Häufige Fragen':page==='imprint'?'Impressum':page==='privacy'?'Datenschutz':page==='reset'?'Passwort zurücksetzen':page==='edit'?'Eintrag bearbeiten':availability==='BUYING'?'Kunst kaufen':availability==='RENTING'?'Kunst leihen':'Kunst entdecken'}}</h1>
 <p class="registration-number" *ngIf="page==='profile' && user && !ownProfileOverview">Registrierungsnummer: {{draft.registrationNumber}}</p><p role="alert">{{error}}</p><p role="status">{{message}}</p>
 }
 @if (page === 'home') {
@@ -190,6 +190,10 @@ template:`
   }
 }
 @else if(page==='edit'||page==='profile'||page==='password'||page==='newsletter'||page==='account-create'||page==='contact'||page==='password-help'||page==='registration-confirmation'||page==='reset'){
+@if (page === 'reset' && employeeInvitation) {
+  <p>Lege dein persönliches Passwort fest. Damit bestätigst du deine E-Mail-Adresse und aktivierst dein Mitarbeiterkonto.</p>
+  @if (error) { <a routerLink="/registration-confirmation">Neuen Bestätigungslink anfordern</a> }
+}
 <form #editor="ngForm" [class.profile-editor]="ownProfileOverview" (ngSubmit)="save()">
   @for (field of fields; track field.key) {
     @let missing = editingAccount && editor.submitted && accountFieldIsMissing(field.key);
@@ -244,7 +248,7 @@ template:`
    <button type="button" (click)="newsletterPreview=!newsletterPreview">{{newsletterPreview?'Vorschau schließen':'Vorschau anzeigen'}}</button>
    @if(newsletterPreview){<section class="newsletter-preview" aria-label="Newsletter-Vorschau"><h2>{{draft.titel}}</h2><p>{{draft.description}}</p></section>}
  }
-  <button [disabled]="(!editingAccount && editor.invalid) || busy || (page === 'profile' && profileSaving)">Speichern</button>
+  <button [disabled]="(!editingAccount && editor.invalid) || busy || (page === 'profile' && profileSaving)">{{page === 'reset' && employeeInvitation ? 'Konto bestätigen und Passwort festlegen' : 'Speichern'}}</button>
   <button type="button" [disabled]="(page === 'profile' && profileSaving) || (page === 'password' && profileOverviewRole !== null && busy)" (click)="cancelEditor()">Abbrechen</button>
   @if (editingAccount && editor.submitted && hasMissingAccountFields) {
     <p id="account-edit-required-message" class="account-edit-required-message" role="alert">Bitte füllen Sie alle Pflichtfelder aus.</p>
@@ -574,6 +578,7 @@ class App {
  profileOverviewData: AccountProfile | null = null;
  profileEditing = false;
  passwordDeliveryPending = false;
+ employeeInvitation = false;
  private passwordResetToken = '';
  activationToken = '';
  protected restoringSession = false;
@@ -690,19 +695,27 @@ class App {
  }
 
  private completePasswordReset(): void {
+   if (this.busy || !this.passwordResetToken) return;
+   if (typeof this.draft.password !== 'string' || this.draft.password.length < 8 || new TextEncoder().encode(this.draft.password).length > 72) {
+     this.error = 'Das Passwort muss mindestens 8 Zeichen haben und darf höchstens 72 UTF-8-Bytes lang sein.';
+     return;
+   }
    if (this.draft.password !== this.confirmation) {
      this.error = 'Die Passwörter stimmen nicht überein.';
      return;
    }
-   this.http.post('/api/public/password-reset', {token:this.passwordResetToken, password:this.draft.password}).subscribe({
+   const endpoint = this.employeeInvitation ? '/api/public/employee-activation' : '/api/public/password-reset';
+   this.busy = true;
+   this.http.post(endpoint, {token:this.passwordResetToken, password:this.draft.password}).subscribe({
      next: () => {
+       this.busy = false;
        this.passwordResetToken = '';
        this.draft = {};
        this.confirmation = '';
        this.endSession(false);
-       void this.router.navigate(['login'], {replaceUrl:true, state:{passwordResetComplete:true}});
+       void this.router.navigate(['login'], {replaceUrl:true, state:this.employeeInvitation ? {accountConfirmed:true} : {passwordResetComplete:true}});
      },
-     error: () => { this.error = 'Der Link ist ungültig oder abgelaufen. Fordere bei Bedarf einen neuen Link an.'; }
+     error: () => { this.busy = false; this.error = 'Der Link ist ungültig oder abgelaufen. Fordere bei Bedarf einen neuen Link an.'; }
    });
  }
 
@@ -1189,8 +1202,9 @@ class App {
        this.page = 'activate';
        this.location.replaceState('/activate');
      } else {
+       this.employeeInvitation = this.route.snapshot.routeConfig?.path === 'employee-activation/:token';
        this.openPasswordReset(token);
-       this.location.replaceState('/reset');
+       this.location.replaceState(this.employeeInvitation ? '/employee-activation' : '/reset');
      }
      this.applyingRoute = false;
    } else {
@@ -1776,7 +1790,7 @@ class App {
  openContact(){this.page='contact';this.draft={};this.attachments=[];this.fields=[{key:'email',label:'E-Mail',type:'email',required:true},{key:'message',label:'Nachricht (maximal 800 Zeichen)',required:true}];}
  contactFiles(e:Event){this.attachments=Array.from((e.target as HTMLInputElement).files||[]);}
  openPasswordHelp(view: 'password-help' | 'registration-confirmation' = 'password-help'){this.page=view;this.draft={};this.fields=[{key:'email',label:'Registrierte E-Mail-Adresse',type:'email',required:true}];}
- save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message='Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.saveProfile();return;}this.busy=true;
+ save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message=this.newRole==='EMPLOYEE'?'Mitarbeiterkonto angelegt. Bis zur Bestätigung per E-Mail und Passwortvergabe bleibt es gesperrt.':'Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.saveProfile();return;}this.busy=true;
  const data = new FormData();
  for (const field of this.fields) {
    let value = this.draft[field.key];
@@ -1826,6 +1840,7 @@ bootstrapApplication(VAGApplication, {
     provideHttpClient(withInterceptors([auth])),
     provideRouter([
       {path:'', pathMatch:'full', redirectTo:'artworks'},
+      {path:'employee-activation/:token', component:App},
       {path:'reset/:token', component:App},
       {path:'activate/:token', component:App},
       {path:':view', component:App},

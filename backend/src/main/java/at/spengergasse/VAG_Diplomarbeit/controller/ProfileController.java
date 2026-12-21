@@ -25,6 +25,7 @@ public class ProfileController {
  private final LoginSessionService sessions;
  private final at.spengergasse.VAG_Diplomarbeit.repository.authentication.UserRepository accountRepository;
  private final PasswordResetService resets;
+ private final RegistrationService registration;
  private final Validator validator;
  private final JwtService jwt;
  private User user(Authentication a){return users.getUserByUsername(a.getName()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));}
@@ -137,7 +138,12 @@ public class ProfileController {
  if(dto.getUsername()==null||dto.getUsername().isBlank()||dto.getEmail()==null||!at.spengergasse.VAG_Diplomarbeit.security.InputValidation.isEmailValid(dto.getEmail())||users.getUserByUsername(dto.getUsername()).isPresent()||users.getUserByEmail(dto.getEmail()).isPresent())throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
  String password=at.spengergasse.VAG_Diplomarbeit.security.PasswordGenerator.generatePassword();var u=users.add(dto.getUsername(),password,dto.getEmail(),java.util.Set.of(role));
  if(role==Role.EMPLOYEE){
+   if (dto.getFirstname()==null || dto.getFirstname().isBlank() || dto.getLastname()==null || dto.getLastname().isBlank()) {
+     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vorname und Nachname sind erforderlich.");
+   }
    employees.add(u,dto.getFirstname(),dto.getLastname(),dto.getPhoneNumber());
+   registration.inviteEmployee(u);
+   return;
  } else if(role==Role.CUSTOMER){
    var address=addresses.add(dto.getStreet(),dto.getHouseNumber(),dto.getZipCode(),dto.getCity(),dto.getCountry());
    customers.add(dto.getFirstname(),dto.getLastname(),dto.getBirthdate(),dto.getPhoneNumber(),address,u);

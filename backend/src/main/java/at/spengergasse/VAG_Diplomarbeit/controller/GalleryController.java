@@ -35,6 +35,11 @@ public class GalleryController {
  }
  public record ResetRequest(String email) {}
  public record ResetCompletion(String token, String password) {}
+ @PostMapping("/employee-activation")
+ void activateEmployee(@RequestBody EmployeeActivation request) {
+   registration.activateEmployee(request.token(), request.password());
+ }
+ public record EmployeeActivation(String token, String password) {}
  public record ActivationRequest(String token) {}
  @PostMapping("/activate") void activate(@RequestBody ActivationRequest request) { registration.activate(request.token()); }
  @PostMapping("/registration-confirmation") void resendActivation(@RequestBody ResetRequest request) { registration.resend(request.email()); }

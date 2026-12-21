@@ -32,8 +32,9 @@ public class RegistrationService {
     private final UserRepository users;
     private final ApplicationEventPublisher events;
     private final String publicOrigin;
+    private final org.springframework.security.crypto.password.PasswordEncoder passwords;
 
-    public RegistrationService(UserService userService,
+    public RegistrationService(UserService userService, org.springframework.security.crypto.password.PasswordEncoder passwords,
                                CustomerService customerService,
                                AddressService addressService,
                                MailService mailService,
@@ -41,6 +42,7 @@ public class RegistrationService {
                                ApplicationEventPublisher events,
                                @Value("${vag.public-origin}") String publicOrigin) {
         this.userService = userService;
+        this.passwords = passwords;
         this.customerService = customerService;
         this.addressService = addressService;
         this.mailService = mailService;
@@ -86,11 +88,34 @@ public class RegistrationService {
 
     @Transactional
     public void activate(String token) {
+        unlock(pendingAccount(token, Role.CUSTOMER));
+    }
+
+    @Transactional
+    public void inviteEmployee(User user) {
+        if (!user.getRoles().equals(Set.of(Role.EMPLOYEE))) throw invalidActivation();
+        user.setUnlocked(false);
+        issueActivation(user, Instant.now());
+    }
+
+    @Transactional
+    public void activateEmployee(String token, String password) {
+        if (!PasswordResetService.validPassword(password)) throw invalidActivation();
+        User user = pendingAccount(token, Role.EMPLOYEE);
+        user.setPassword(passwords.encode(password));
+        unlock(user);
+    }
+
+    private User pendingAccount(String token, Role role) {
         if (!AccountToken.validFormat(token)) throw invalidActivation();
-        User user = users.findLockedByActivationTokenHash(AccountToken.hash(token))
+        return users.findLockedByActivationTokenHash(AccountToken.hash(token))
+                .filter(account -> account.getRoles().equals(Set.of(role)))
                 .filter(account -> !account.isUnlocked() && account.getActivationExpiresAt() != null
                         && account.getActivationExpiresAt().isAfter(Instant.now()))
                 .orElseThrow(this::invalidActivation);
+    }
+
+    private void unlock(User user) {
         user.setActivationTokenHash(null);
         user.setActivationExpiresAt(null);
         user.setUnlocked(true);
@@ -100,7 +125,18 @@ public class RegistrationService {
         String token = AccountToken.generate();
         user.setActivationTokenHash(AccountToken.hash(token));
         user.setActivationExpiresAt(now.plus(VALIDITY));
-        events.publishEvent(new ActivationMail(user.getEmail(), publicOrigin + "/#/activate/" + token));
+        if (user.getRoles().contains(Role.EMPLOYEE)) {
+            events.publishEvent(new EmployeeInvitation(user.getEmail(), user.getUsername(), publicOrigin + "/#/employee-activation/" + token));
+        } else {
+            events.publishEvent(new ActivationMail(user.getEmail(), publicOrigin + "/#/activate/" + token));
+        }
+    }
+
+    public record EmployeeInvitation(String email, String username, String link) {}
+
+    @TransactionalEventListener
+    public void sendInvitation(EmployeeInvitation invitation) throws MessagingException {
+        mailService.sendEmployeeInvitation(invitation.email(), invitation.username(), invitation.link());
     }
 
     @TransactionalEventListener
