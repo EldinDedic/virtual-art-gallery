@@ -355,12 +355,14 @@ class OrderIntegrationTests {
         long continuation = paidOrderId(rent("owner", monday, monday, 15)
                 .andExpect(jsonPath("$.order.items[0].deliveryOn").doesNotExist())
                 .andExpect(jsonPath("$.order.items[0].pickupOn").value(monday.plusDays(1).toString()))
+                .andExpect(jsonPath("$.order.items[0].scheduledReturnOn").value(monday.plusDays(1).toString()))
                 .andExpect(jsonPath("$.order.items[0].qrPurpose").value("RENTAL_PICKUP"))
                 .andExpect(jsonPath("$.order.items[0].qrToken").value(pickupCode)));
         mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].items[0].qrToken").value(pickupCode))
                 .andExpect(jsonPath("$[1].items[0].qrToken").value(pickupCode));
+        verifyCurrentReturnForAllRoles(monday.plusDays(1));
         mvc.perform(get("/api/orders").with(user("other").roles("CUSTOMER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(post("/api/staff/orders/" + continuation + "/items/" + artworkId + "/scan")
@@ -383,6 +385,7 @@ class OrderIntegrationTests {
                 .andExpect(jsonPath("$[0].items[0].qrPurpose").value("RENTAL_RETURN"))
                 .andExpect(jsonPath("$[0].items[0].qrToken").value(org.hamcrest.Matchers.not(pickupCode)))
                 .andExpect(jsonPath("$[1].items[0].qrToken").doesNotExist());
+        verifyCurrentReturnForAllRoles(monday.plusDays(1));
         changeStatus(continuation, "SHIP").andExpect(status().isConflict());
         changeStatus(continuation, "COMPLETE").andExpect(status().isConflict());
         var pickup = "/api/staff/orders/" + continuation + "/items/" + artworkId + "/pickup";
@@ -711,6 +714,20 @@ class OrderIntegrationTests {
         assertThat(positionCount(orderId)).isEqualTo(1);
     }
 
+    private void verifyCurrentReturnForAllRoles(LocalDate expected) throws Exception {
+        for (String role : List.of("CUSTOMER", "EMPLOYEE", "ADMIN")) {
+            boolean customer = role.equals("CUSTOMER");
+            var result = mvc.perform(get(customer ? "/api/orders" : "/api/staff/orders")
+                            .with(user(customer ? "owner" : "staff").roles(role)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].items[0].scheduledReturnOn").value(expected.toString()))
+                    .andExpect(jsonPath("$[1].items[0].scheduledReturnOn").value(expected.toString()))
+                    .andExpect(jsonPath("$[1].items[0].pickupOn").doesNotExist());
+            if (role.equals("ADMIN")) result.andExpect(jsonPath("$[0].customerUsername").value("owner"));
+            else result.andExpect(jsonPath("$[0].customerUsername").doesNotExist());
+        }
+    }
+
     private String ownCode(String purpose) throws Exception {
         var result = mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk()).andReturn();
@@ -732,7 +749,8 @@ class OrderIntegrationTests {
         var result = mvc.perform(post(path.substring(0, path.lastIndexOf('/')) + "/simulate")
                         .with(user("staff").roles("EMPLOYEE")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"purpose\":\"" + purpose + "\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.firstname").value("Demo")).andReturn();
+                .andExpect(status().isOk()).andExpect(jsonPath("$.firstname").value("Demo"))
+                .andExpect(jsonPath("$.username").value("owner")).andReturn();
         return withProof(checks, JsonPath.read(result.getResponse().getContentAsString(), "$.proof"));
     }
 

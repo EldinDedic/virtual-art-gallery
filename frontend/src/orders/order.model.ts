@@ -8,6 +8,7 @@ export type QrPurpose = 'SALE_PICKUP' | 'RENTAL_PICKUP' | 'RENTAL_RETURN';
 export interface ScanResult {
   proof: string;
   customerId: number;
+  username: string;
   firstname: string;
   lastname: string;
   birthdate: string | null;
@@ -48,6 +49,7 @@ export interface CartLine {
   rentalContinuation?: boolean;
   deliveryOn?: string | null;
   pickupOn?: string | null;
+  scheduledReturnOn?: string | null;
   pickupReportable?: boolean;
   pickupReportedAt?: string | null;
   refundInitiatedAt?: string | null;
@@ -91,6 +93,7 @@ export interface OrderView {
   items: CartLine[];
   customerFirstname?: string | null;
   customerLastname?: string | null;
+  customerUsername?: string | null;
 }
 
 export interface CheckoutResult {

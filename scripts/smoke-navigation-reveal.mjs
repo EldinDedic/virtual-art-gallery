@@ -182,6 +182,8 @@ try {
     await visit(page, 'artworks');
     const roleNav = page.getByRole('navigation');
     await roleNav.getByRole('link', {name: readyLink, exact: true}).waitFor();
+    assert.equal(await roleNav.locator('.navbar-links').getByRole('link', {name:'Meine Bestellungen', exact:true}).count(),
+      role === 'CUSTOMER' ? 1 : 0);
     await page.locator('.navbar-account').waitFor();
     const name = roleNav.locator('.navbar-username');
     await name.waitFor();

@@ -11,6 +11,8 @@ const publicLinks = [
   {page: 'contact', label: 'Kontakt'}
 ];
 
+const customerLinks = [...publicLinks, {page: 'orders', label: 'Meine Bestellungen'}];
+
 const staffLinks = [
   {page: 'dashboard', label: 'Dashboard'},
   {page: 'artworks', label: 'Kunstwerke'},
@@ -53,6 +55,7 @@ export class MainNavigationComponent {
 
   protected get links() {
     if (this.role() === 'admin') return adminLinks;
+    if (this.role() === 'customer') return customerLinks;
     return this.staff ? employeeLinks : publicLinks;
   }
 

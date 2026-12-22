@@ -1102,8 +1102,9 @@ class App {
          this.orders = this.orders.map(previous => previous.id === order.id ? order : previous);
        }
        // Eine Abholung kann die Rückgabe einer Anschlussleihe freigeben, eine Rückgabe frühere Bestellungen schließen.
-       if (employeeView && (closed
-           || order.items.some(line => line.type === 'RENTING' && line.handedOverAt && !line.pickupOn))) {
+       if ((employeeView && (closed
+           || order.items.some(line => line.type === 'RENTING' && line.handedOverAt && !line.pickupOn)))
+           || (this.admin && order.status === 'CANCELLED' && order.items.some(line => line.rentalContinuation))) {
          this.http.get<OrderView[]>('/api/staff/orders').subscribe({
            next: orders => {
              if (sessionStorage.getItem('vag-token') === token && this.page === 'staff-orders') this.orders = orders;

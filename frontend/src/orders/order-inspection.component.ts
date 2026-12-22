@@ -36,6 +36,7 @@ const inspections: Record<InspectionType, {title: string; checks: Checkpoint[]}>
         <h4>Kundenprofil</h4>
         <dl>
           <dt>Kundennummer</dt><dd>{{info.customerId}}</dd>
+          <dt>Benutzername</dt><dd>{{info.username || '—'}}</dd>
           <dt>Vorname</dt><dd>{{info.firstname}}</dd>
           <dt>Nachname</dt><dd>{{info.lastname}}</dd>
           <dt>Geburtsdatum</dt><dd>{{info.birthdate ? (info.birthdate | date:'dd.MM.yyyy') : 'Nicht hinterlegt'}}</dd>

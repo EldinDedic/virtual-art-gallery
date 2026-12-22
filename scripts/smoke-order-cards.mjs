@@ -12,7 +12,7 @@ const rental = {artworkId: 12, title: 'Cordoba', type: 'RENTING', amount: 300, d
   depositCharged: true, rentFrom: '2026-12-23', rentThrough: '2026-12-27',
   deliveryOn: '2026-12-22', pickupOn: '2026-12-28', continuationAvailable: true};
 const qr = (qrPurpose, letter) => ({qrPurpose, qrToken: 'VAG1.' + letter.repeat(43)});
-const items = [{...rental, ...qr('RENTAL_PICKUP', 'A')}, {...purchase, ...qr('SALE_PICKUP', 'B')}];
+const items = [{...rental, pickupOn:null, scheduledReturnOn:'2026-12-28', ...qr('RENTAL_PICKUP', 'A')}, {...purchase, ...qr('SALE_PICKUP', 'B')}];
 const errors = [];
 async function open(role, route, handle) {
   const page = await browser.newPage({locale: 'de-AT', viewport: {width: 1000, height: 900}});
@@ -45,10 +45,14 @@ try {
   await customer.getByRole('heading', {name:'Meine Bestellungen'}).waitFor();
   await customer.locator('.checkout-result .customer-card canvas').waitFor();
   await customer.getByRole('button', {name:'Zur Bestellungshistorie'}).click();
+  const orderNav = customer.locator('.navbar-links').getByRole('link', {name:'Meine Bestellungen'});
+  await orderNav.waitFor();
+  assert.equal(await orderNav.getAttribute('href'), '#/orders');
   const cards = customer.locator('.customer-card');
   await cards.nth(1).waitFor();
   await customer.waitForFunction(() => [...document.querySelectorAll('vag-order-qr canvas')].every(c => c.width > 300));
   assert.equal(await cards.count(), 2);
+  assert.equal(await cards.first().getByText('Rückgabe am Mo, 28.12.2026 von 08:00 bis 17:00 Uhr').count(), 1);
   assert.equal(await customer.locator('.order-total').count(), 1);
   assert.match(await customer.locator('.order-total').innerText(), /420,00/);
   const pictures = await customer.locator('canvas').evaluateAll(cs => cs.map(c => c.toDataURL()));
@@ -93,7 +97,7 @@ try {
     if (path === base + 'simulate') {
       const purpose = req.postDataJSON().purpose;
       assert.equal(purpose, staffOrder.status === 'SHIPPED' ? 'RENTAL_RETURN' : 'RENTAL_PICKUP');
-      return {proof: purpose, customerId: 7, firstname:'Demo', lastname:'Test', birthdate:'1990-05-15',
+      return {proof: purpose, customerId: 7, username:'fixture-customer', firstname:'Demo', lastname:'Test', birthdate:'1990-05-15',
         orderId:14, title:rental.title, total:300, paymentStatus:'SIMULATED'};
     }
     if (path === base + 'handover') {
@@ -134,6 +138,7 @@ try {
   await employee.getByText('Der Scan ist ab dem Abholtermin möglich.').waitFor();
   await simulate.click();
   await employee.getByText('Kundenprofil').waitFor();
+  assert.equal(await employee.getByText('fixture-customer', {exact:true}).count(), 1);
   for (const check of await employee.getByRole('checkbox').all()) await check.check();
   assert(await button('Confirm Rental Pickup').isEnabled());
   await button('Erneut scannen').click();
@@ -159,8 +164,8 @@ try {
   const pickupTime = '2026-12-22T09:30:00Z';
   const returnTime = '2026-12-28T15:22:00Z';
   const saleTime = '2026-12-21T11:42:00Z';
-  const completed = {...order, id:16, status:'COMPLETED', customerFirstname:'Demo', customerLastname:'Kunde',
-    items:[{...staffLine, handedOverAt:pickupTime, pickupReportedAt:returnTime, returnCondition:'NO_DAMAGE'},
+  const completed = {...order, id:16, status:'COMPLETED', customerFirstname:'Demo', customerLastname:'Kunde', customerUsername:'fixture-customer',
+    items:[{...staffLine, pickupOn:null, scheduledReturnOn:'2026-12-28', handedOverAt:pickupTime, pickupReportedAt:returnTime, returnCondition:'NO_DAMAGE'},
       {...purchase, thumbnailUrl, handedOverAt:saleTime}]};
   const admin = await open('ADMIN', 'staff-orders', path => path === '/api/staff/orders' ? [{...order,items:[purchase]}, completed] : []);
   await admin.getByRole('button', {name:'Stornieren'}).waitFor();
@@ -169,6 +174,9 @@ try {
   const completedCard = admin.locator('.staff-card').filter({has:admin.getByRole('heading', {name:'Bestellung #16',exact:true})});
   await completedCard.waitFor();
   assert.match(await completedCard.locator('.order-customer').innerText(), /Demo Kunde/);
+  assert.match(await completedCard.locator('.order-customer').innerText(), /Benutzername: fixture-customer/);
+  assert.equal(await admin.locator('.staff-card').first().locator(':scope > strong').count(), 0);
+  assert.equal(await completedCard.locator(':scope > strong').count(), 1);
   assert.equal(await completedCard.locator('.rental-price-row').count(), 4);
   assert.equal(await completedCard.locator('.work-preview').count(), 2);
   assert.equal(await completedCard.getByText('Abholung am Di, 22.12.2026 von 08:00 bis 17:00 Uhr').count(), 1);
@@ -186,7 +194,7 @@ try {
   await admin.close();
 
   // Die ursprüngliche Abholung und die spätere Rückgabe gehören zu verschiedenen Bestellungen.
-  const original = {...order, status:'PROCESSION', items:[{...staffLine, pickupOn:null}]};
+  const original = {...order, status:'PROCESSION', items:[{...staffLine, pickupOn:null, scheduledReturnOn:'2026-12-28'}]};
   const extension = {...order, id:15, items:[{...staffLine, rentalContinuation:true, deliveryOn:null, simulationAllowed:false}]};
   const extended = await open('EMPLOYEE', 'staff-orders', (path, req) => {
     if (path === '/api/staff/orders') return [extension, original];
@@ -205,12 +213,14 @@ try {
   const pickup = extended.getByRole('region', {name:'Rental Pickup'});
   const nextReturn = extended.getByRole('region', {name:'Rental Return'});
   await pickup.waitFor();
+  assert.equal(await extended.getByText('Rückgabe am Mo, 28.12.2026 von 08:00 bis 17:00 Uhr').count(), 2);
   assert.equal(await nextReturn.locator('.simulate').count(), 0);
   await pickup.locator('.simulate').click();
   await pickup.getByText('Kundenprofil').waitFor();
   for (const check of await pickup.getByRole('checkbox').all()) await check.check();
   await pickup.getByRole('button', {name:'Confirm Rental Pickup'}).click();
   await nextReturn.locator('.simulate:enabled').waitFor();
+  assert.equal(await extended.getByText('Rückgabe am Mo, 28.12.2026 von 08:00 bis 17:00 Uhr').count(), 1);
   assert.equal(await nextReturn.getByRole('checkbox').count(), 0);
   assert.deepEqual(errors, []);
   console.log('Edge: Einzelkarten bei 320–1280 px, vorzeitige Simulation, Profil, neue Prüfung bei Rückgabe und Abschluss geprüft.');

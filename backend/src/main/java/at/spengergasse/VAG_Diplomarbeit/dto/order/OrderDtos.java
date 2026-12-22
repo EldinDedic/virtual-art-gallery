@@ -29,7 +29,7 @@ public final class OrderDtos {
 
     public record ScanRequest(@NotNull QrPurpose purpose, @NotEmpty @Size(max = 80) String token) {}
     public record SimulationRequest(@NotNull QrPurpose purpose) {}
-    public record ScanResult(String proof, long customerId, String firstname, String lastname, LocalDate birthdate,
+    public record ScanResult(String proof, long customerId, String username, String firstname, String lastname, LocalDate birthdate,
                              long orderId, String title, BigDecimal total, String paymentStatus) {}
 
     public record HandoverRequest(@NotEmpty @Size(max = 80) String proof, @NotEmpty @Size(max = 9) Set<@NotNull InspectionCheck> checks) {}
@@ -76,6 +76,7 @@ public final class OrderDtos {
             boolean rentalContinuation,
             LocalDate deliveryOn,
             LocalDate pickupOn,
+            LocalDate scheduledReturnOn,
             boolean pickupReportable,
             Instant pickupReportedAt,
             Instant refundInitiatedAt,
@@ -99,7 +100,8 @@ public final class OrderDtos {
             BigDecimal total,
             List<LineView> items,
             String customerFirstname,
-            String customerLastname) {}
+            String customerLastname,
+            String customerUsername) {}
 
     public record CheckoutResult(TestOutcome outcome, OrderView order) {}
 }

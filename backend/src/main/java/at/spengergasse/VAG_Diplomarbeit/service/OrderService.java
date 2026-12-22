@@ -367,7 +367,7 @@ public class OrderService {
         var code = actionableCode(line, purpose);
         String proof = qr.verifyScan(code, token, employee, line.getOrderPositionId());
         var customer = order.getCustomer();
-        return new ScanResult(proof, customer.getId(), customer.getFirstname(), customer.getLastname(),
+        return new ScanResult(proof, customer.getId(), customer.getUser().getUsername(), customer.getFirstname(), customer.getLastname(),
                 customer.getBirthdate(), orderId, line.getArtworkTitle(), order.getTotalAmount(), "SIMULATED");
     }
 
@@ -516,6 +516,28 @@ public class OrderService {
         return line.getRentEndTime() == null || hasFollowingRental(line) ? null : RentalLogistics.pickupDay(line.getRentEndTime());
     }
 
+    // Der sichtbare Rückgabetermin folgt der Leihkette. pickupDay bleibt der tatsächlichen Rückgabeposition vorbehalten.
+    private LocalDate scheduledReturnDay(OrderPosition line, LocalDate pickup) {
+        if (pickup != null || line.getRentEndTime() == null) return pickup;
+        long artworkId = line.getArtwork().getId();
+        long customerId = line.getOrderEntity().getCustomer().getId();
+        var end = line.getRentEndTime();
+        var deposit = line.getRentalDeposit();
+        // Auch ältere Leihketten mit gemeinsam hinterlegter Kaution berücksichtigen.
+        if (deposit != null) {
+            var latestEnd = positions.findLatestRentalEndForDeposit(artworkId, customerId, deposit.getId(),
+                    OrderTyp.RENTING, RESERVED).orElse(end);
+            if (latestEnd.isAfter(end)) end = latestEnd;
+        }
+        // Für Leihen ohne gemeinsame Kaution die lückenlose Vorgängerkette berücksichtigen.
+        while (true) {
+            var next = positions.findSuccessor(artworkId, customerId, RESERVED, end.plusDays(1)).orElse(null);
+            if (next == null || next.getRentEndTime() == null || !next.getRentEndTime().isAfter(end)) break;
+            end = next.getRentEndTime();
+        }
+        return RentalLogistics.pickupDay(end);
+    }
+
     private OrderPosition predecessor(OrderPosition line) {
         return positions.findPredecessor(line.getArtwork().getId(), line.getOrderEntity().getCustomer().getId(),
                 OrderTyp.RENTING, RESERVED, line.getRentStartTime().minusDays(1))
@@ -576,6 +598,7 @@ public class OrderService {
                     var delivery = scheduled && !line.isRentalContinuation() && line.getRentStartTime() != null
                             ? RentalLogistics.deliveryDay(line.getRentStartTime()) : null;
                     var pickup = scheduled ? pickupDay(line) : null;
+                    var scheduledReturn = scheduled ? scheduledReturnDay(line, pickup) : null;
                     boolean continuationAvailable = pickup != null && line.getPickupReportedAt() == null
                             && !line.getArtwork().isSold() && offers(line.getArtwork(), AvailabilityStatus.RENTING)
                             && OrderStatus.UNRETURNED_RENTAL_STATUSES.contains(order.getOrderStatus())
@@ -597,7 +620,7 @@ public class OrderService {
                             line.getRentStartTime(), line.getRentEndTime(), line.getAmount(),
                             deposit == null ? null : deposit.getAmount(), line.isDepositCharged(),
                             deposit == null ? null : deposit.getCreditedOn(), line.isRentalContinuation(),
-                            delivery, pickup, pickupReportable(line, pickup), line.getPickupReportedAt(),
+                            delivery, pickup, scheduledReturn, pickupReportable(line, pickup), line.getPickupReportedAt(),
                             deposit == null ? null : deposit.getRefundInitiatedAt(), continuationAvailable,
                             audience == Audience.EMPLOYEE && handoverReportable(line, delivery), staff ? line.getHandedOverAt() : null,
                             staff ? line.getReturnCondition() : null, staff ? line.getReturnNotes() : null,
@@ -608,6 +631,7 @@ public class OrderService {
                 .toList();
         return new OrderView(order.getOrderId(), order.getCustomer().getId(), order.getDateOfOrder(),
                 order.getOrderStatus(), "SIMULATED", order.getTotalAmount(), lines,
-                admin ? order.getCustomer().getFirstname() : null, admin ? order.getCustomer().getLastname() : null);
+                admin ? order.getCustomer().getFirstname() : null, admin ? order.getCustomer().getLastname() : null,
+                admin ? order.getCustomer().getUser().getUsername() : null);
     }
 }

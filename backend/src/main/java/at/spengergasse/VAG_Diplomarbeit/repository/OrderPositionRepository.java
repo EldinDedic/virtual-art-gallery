@@ -58,6 +58,15 @@ public interface OrderPositionRepository extends JpaRepository<OrderPosition, Lo
                                LocalDate end, LocalDate nextDay, Long depositId);
 
     @Query("""
+            select max(p.rentEndTime) from OrderPosition p
+            where p.artwork.id = :artworkId and p.orderEntity.customer.id = :customerId
+              and p.rentalDeposit.id = :depositId and p.orderTyp = :rental
+              and p.orderEntity.orderStatus in :statuses
+            """)
+    Optional<LocalDate> findLatestRentalEndForDeposit(long artworkId, long customerId, long depositId,
+                                                       OrderTyp rental, Set<OrderStatus> statuses);
+
+    @Query("""
             select p from OrderPosition p join fetch p.rentalDeposit d join fetch p.orderEntity o
             where o.customer.id = :customerId and p.pickupReportedAt is not null
               and d.refundInitiatedAt > :cutoff

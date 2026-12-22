@@ -56,7 +56,8 @@ function openTask(order: OrderView, line: CartLine): Task | null {
         <h2>Bestellung #{{order.id}}</h2>
         <p class="order-summary">{{order.date | date:'dd.MM.yyyy'}} · {{statusLabel(order.status)}} · Testzahlung</p>
         @if (admin()) {
-          <p class="order-customer"><strong>Kunde:</strong> {{order.customerFirstname || '—'}} {{order.customerLastname || '—'}} · Kundennummer {{order.customerId}}</p>
+          <p class="order-customer"><strong>Kunde:</strong> {{order.customerFirstname || '—'}} {{order.customerLastname || '—'}} · Kundennummer {{order.customerId}}<br>
+            <strong>Benutzername:</strong> {{order.customerUsername || '—'}}</p>
         }
         <ul>
           @for (line of card.lines; track line.artworkId) {
@@ -108,18 +109,19 @@ function openTask(order: OrderView, line: CartLine): Task | null {
                   @if (line.depositCreditedOn) { <span> · Kaution in der Demo gutgeschrieben</span> }
                 }
               }
-              @if (line.deliveryOn || line.pickupOn || (line.type === 'RENTING' && line.rentalContinuation)) {
+              @let scheduledReturn = line.scheduledReturnOn ?? line.pickupOn;
+              @if (line.deliveryOn || scheduledReturn || (line.type === 'RENTING' && line.rentalContinuation)) {
                 @let appointmentFormat = showRentalPrices ? 'ccc, dd.MM.yyyy' : 'EEEE, dd.MM.yyyy';
                 <div class="rental-appointments">
                   @if (line.deliveryOn) {
                     <p><strong>Abholung</strong> am {{(line.deliveryOn + 'T00:00:00Z') | date:appointmentFormat:'UTC'}} von 08:00 bis 17:00 Uhr</p>
                   }
-                  @if (line.pickupOn) {
-                    <p><strong>Rückgabe</strong> am {{(line.pickupOn + 'T00:00:00Z') | date:appointmentFormat:'UTC'}} von 08:00 bis 17:00 Uhr</p>
+                  @if (scheduledReturn) {
+                    <p><strong>Rückgabe</strong> am {{(scheduledReturn + 'T00:00:00Z') | date:appointmentFormat:'UTC'}} von 08:00 bis 17:00 Uhr</p>
                   } @else if (order.status !== 'CANCELLED' && order.status !== 'REJECTED') {
                     <p>Die Rückgabe findet nach der letzten Anschlussleihe statt.</p>
                   }
-                  @if (line.deliveryOn || line.pickupOn) {
+                  @if (line.deliveryOn || scheduledReturn) {
                     <p class="rental-presence-note">Zu den genannten Terminen muss der Kunde persönlich in der Galerie erscheinen.</p>
                   }
                 </div>
@@ -192,8 +194,8 @@ function openTask(order: OrderView, line: CartLine): Task | null {
             }
           </div>
         }
-        @if (admin() || (employee() && order.items.length > 1)) {
-          <strong>{{employee() ? 'Bestellung gesamt · ' : ''}}{{order.total | currency:'EUR'}}</strong>
+        @if (staff() && order.items.length > 1) {
+          <strong>Bestellung gesamt · {{order.total | currency:'EUR'}}</strong>
         }
         @if (admin()) {
           <div class="actions">
@@ -248,7 +250,7 @@ function openTask(order: OrderView, line: CartLine): Task | null {
       .staff-card li.with-preview { grid-template-columns: minmax(0, 1fr) 12rem; column-gap: 1.5rem; }
       .staff-card .work-preview { margin: 0; justify-self: center; }
       .staff-card li.with-preview:first-child .work-preview { margin-top: -3rem; }
-      .staff-card:has(li.with-preview:first-child) .order-summary { max-width: calc(100% - 15.5rem); }
+      .staff-card:has(li.with-preview:first-child) :is(.order-summary, .order-customer) { max-width: calc(100% - 15.5rem); }
     }
     @container (max-width: 36rem) {
       .staff-card { padding: .8rem; }
