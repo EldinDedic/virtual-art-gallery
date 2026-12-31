@@ -209,6 +209,20 @@ footer > a { margin-inline-start: .75rem; }
 .footer-newsletter { margin: .75rem 0 0; }
 .footer-newsletter label { display: block; margin-block-end: .375rem; color: var(--navigation-color); }
 .footer-newsletter input { margin-block-start: 0; }
+.home-wall > footer { position: relative; }
+.demo-access {
+  position: absolute;
+  inset-inline-end: clamp(1.25rem, 5vw, 6rem);
+  inset-block-end: 1.5rem;
+  color: #77727a;
+  font-size: .82rem;
+  line-height: 1.6;
+  text-align: end;
+}
+.demo-access p { margin: 0; }
+@media (max-width: 760px) {
+  .demo-access { position: static; margin-top: 1rem; }
+}
 
 .entry-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
 .home-wall {

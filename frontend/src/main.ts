@@ -45,6 +45,11 @@ const auth: HttpInterceptorFn = (request, next) => {
     }})
   );
 };
+interface DemoAccount {
+  role: string;
+  username: string;
+}
+
 interface Field {
   key: string;
   label: string;
@@ -484,7 +489,15 @@ template:`
   <label for="footer-newsletter-email">Newsletter abonnieren</label>
   <input id="footer-newsletter-email" type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse">
   <button [disabled]="subscription.invalid">Abonnieren</button>
-</form></footer></div>
+</form>
+@if (page === 'home' && !user && demoAccounts.length) {
+  <aside class="demo-access" aria-label="Demo-Benutzernamen">
+    @for (account of demoAccounts; track account.role) {
+      <p>{{account.role}} · {{account.username}}</p>
+    }
+  </aside>
+}
+</footer></div>
 @if(selected){<div class="detail-backdrop book-backdrop" (click)="closeDetails()"><section class="detail book-detail" [class.artwork-detail]="selected.artworkId != null" [class.artist-detail]="selected.artworkId == null" role="dialog" aria-modal="true" [attr.aria-label]="selected.artworkId != null ? 'Werkdetails' : 'Künstlerdetails'" (click)="$event.stopPropagation()">
   <div class="book-close-actions">
     @if (selected.artworkId == null) {
@@ -1205,7 +1218,30 @@ class App {
    if (token) {
      this.applyingRoute = true;
      if (this.route.snapshot.routeConfig?.path === 'activate/:token') {
+ registrationAllowed = false;
+ accessPolicyLoaded = false;
+ demoAccounts: DemoAccount[] = [];
+
+ private refreshAccessPolicy(): void {
+   this.http.get<{registrationAllowed: boolean; accounts: DemoAccount[]}>('/api/public/access-policy')
+     .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+       next: policy => {
+         this.registrationAllowed = policy.registrationAllowed === true;
+         this.demoAccounts = (policy.accounts ?? []).filter(
+           account => account.role === 'Employee' || account.role === 'Customer'
+         );
+         this.accessPolicyLoaded = true;
+         if (this.page === 'register' && !this.registrationAllowed) this.openRegister();
+       },
+       error: () => {
+         this.accessPolicyLoaded = true;
+         if (this.page === 'register') this.openRegister();
+       }
+     });
+ }
+
        this.activationToken = token;
+   this.refreshAccessPolicy();
        this.page = 'activate';
        this.location.replaceState('/activate');
      } else {

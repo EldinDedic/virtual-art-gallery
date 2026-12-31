@@ -65,6 +65,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       DEMO_DATA: ${DEMO_DATA:-false}
+      VAG_DEMO_EMPLOYEE_PASSWORD: ${VAG_DEMO_EMPLOYEE_PASSWORD:-}
+      VAG_DEMO_CUSTOMER_PASSWORD: ${VAG_DEMO_CUSTOMER_PASSWORD:-}
       ORIGINAL_MEDIA_DIRECTORY: /app/data/codex/seed-originals
       IMAGE_DIRECTORY: /app/data/codex/images
       DEFAULT_IMAGE: /app/default-image.png

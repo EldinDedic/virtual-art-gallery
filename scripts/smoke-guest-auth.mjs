@@ -16,7 +16,7 @@ const customer = {username: 'auth-fixture', roles: [{authority: 'ROLE_CUSTOMER'}
 const registrations = [];
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 
-async function openHome(selection) {
+async function openHome(selection, demo = false, capacity = true) {
   const page = await browser.newPage({locale: 'de-AT', viewport: {width: 390, height: 844}});
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
@@ -27,6 +27,9 @@ async function openHome(selection) {
   await page.route('**/api/**', async route => {
     const request = route.request();
     switch (new URL(request.url()).pathname) {
+      case '/api/public/access-policy':
+        await route.fulfill({json:{registrationAllowed:!demo || capacity, accounts: demo ? ['Employee','Customer'].map(role=>({role, username:role.toLowerCase(), password:'fixture-public-demo'})) : []}});
+        break;
       case '/api/public/register':
         registrations.push(request.postDataJSON());
         await route.fulfill({status: 200});
@@ -50,6 +53,7 @@ async function expectLogin(page) {
   await page.waitForURL('**/#/login');
   await page.getByRole('heading', {name: 'Willkommen zurück', exact: true}).waitFor();
   const form = page.locator('main form');
+  await form.getByRole('button', {name: 'Registrieren', exact: true}).waitFor();
   assert.equal(await form.getByRole('button', {name: 'Registrieren', exact: true}).isEnabled(), true);
   for (const label of ['Anmelden', 'Passwort vergessen?', 'Bestätigungslink anfordern']) {
     assert.equal(await form.getByRole('button', {name: label, exact: true}).isVisible(), true);
@@ -224,6 +228,37 @@ try {
   await page.waitForURL('**/#/checkout');
   await page.getByText(artwork.title, {exact: true}).waitFor();
   assert.deepEqual(pageErrors, []);
+  const demo = await openHome([], true);
+  await demo.page.setViewportSize({width:1440,height:900});
+  const access = demo.page.locator('.demo-access');
+  await access.waitFor();
+  assert.deepEqual(await access.locator('p').allTextContents(), [
+    'Employee · employee',
+    'Customer · customer'
+  ]);
+  assert.equal(await access.evaluate(node => getComputedStyle(node).color), 'rgb(119, 114, 122)');
+  const placement = await access.evaluate(node => {
+    const box=node.getBoundingClientRect(), footer=node.closest('footer').getBoundingClientRect();
+    const image=document.querySelector('.home-gallery-image').getBoundingClientRect();
+    return box.top>=image.bottom && box.left>footer.width/2 && box.bottom<=footer.bottom;
+  });
+  assert(placement);
+  await demo.page.getByRole('link',{name:'Anmelden/Registrieren',exact:true}).click();
+  await demo.page.getByRole('heading',{name:'Willkommen zurück'}).waitFor();
+  await demo.page.getByRole('button',{name:'Registrieren',exact:true}).waitFor();
+  await demo.page.goto(new URL('/#/register',app).href);
+  await demo.page.locator('vag-customer-registration-form').waitFor();
+  await demo.page.close();
+
+  const full = await openHome([], true, false);
+  await full.page.locator('.demo-access').waitFor();
+  await full.page.getByRole('link',{name:'Anmelden/Registrieren',exact:true}).click();
+  await full.page.getByRole('heading',{name:'Willkommen zurück'}).waitFor();
+  assert.equal(await full.page.getByRole('button',{name:'Registrieren',exact:true}).count(), 0);
+  await full.page.goto(new URL('/#/register',app).href);
+  await full.page.waitForURL('**/#/login');
+  assert.equal(await full.page.locator('vag-customer-registration-form').count(), 0);
+  await full.page.close();
   console.log('Edge: responsives Startseitenbild, Gast-Einstiege, leere Registrierung, Feldvalidierung und Gastwarenkorb-Übernahme geprüft.');
 } finally {
   await browser.close();
