@@ -1212,12 +1212,6 @@ class App {
    }
  }
 
- constructor() {
-   const resetComplete = this.router.currentNavigation()?.extras.state?.['passwordResetComplete'] === true;
-   const token = this.route.snapshot.paramMap.get('token');
-   if (token) {
-     this.applyingRoute = true;
-     if (this.route.snapshot.routeConfig?.path === 'activate/:token') {
  registrationAllowed = false;
  accessPolicyLoaded = false;
  demoAccounts: DemoAccount[] = [];
@@ -1240,8 +1234,14 @@ class App {
      });
  }
 
-       this.activationToken = token;
+ constructor() {
    this.refreshAccessPolicy();
+   const resetComplete = this.router.currentNavigation()?.extras.state?.['passwordResetComplete'] === true;
+   const token = this.route.snapshot.paramMap.get('token');
+   if (token) {
+     this.applyingRoute = true;
+     if (this.route.snapshot.routeConfig?.path === 'activate/:token') {
+       this.activationToken = token;
        this.page = 'activate';
        this.location.replaceState('/activate');
      } else {
