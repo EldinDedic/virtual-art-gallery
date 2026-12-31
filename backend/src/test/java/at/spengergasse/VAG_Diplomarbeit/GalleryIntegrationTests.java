@@ -33,10 +33,16 @@ class GalleryIntegrationTests {
      .andExpect(status().isOk())
      .andExpect(jsonPath("$.firstname").value("Ada"))
      .andExpect(jsonPath("$.lastname").value("Updated"));
- mvc.perform(post("/api/admin/artworks").with(user("admin").roles("ADMIN")).param("title","Testwerk").param("artistId",id).param("availabilityStatus","BOTH").param("price","50").param("rentPrice","5").param("createTechniqueDto.name","Öl").param("createTechniqueDto.createMaterialDtoList[0].name","Leinwand")).andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Testwerk"));
+ mvc.perform(post("/api/admin/artworks").with(user("admin").roles("ADMIN"))
+     .param("title", "Testwerk").param("artistId", id).param("availabilityStatus", "BOTH")
+     .param("size", "35.56 x 25.4 cm").param("price", "50").param("rentPrice", "5")
+     .param("createTechniqueDto.name", "Öl").param("createTechniqueDto.createMaterialDtoList[0].name", "Leinwand"))
+     .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Testwerk"))
+     .andExpect(jsonPath("$.size").value("35,56 × 25,4 cm"));
  mvc.perform(get("/api/public/artists/" + id + "/artworks"))
      .andExpect(status().isOk())
      .andExpect(jsonPath("$[0].title").value("Testwerk"))
+     .andExpect(jsonPath("$[0].size").value("35,56 × 25,4 cm"))
      .andExpect(jsonPath("$[0].artistName").value("Ada Updated"))
      .andExpect(jsonPath("$[0].artMovement").value("Beispielrichtung"))
      .andExpect(jsonPath("$[0].responseTechniqueDto.name").value("Öl"));
@@ -54,7 +60,8 @@ class GalleryIntegrationTests {
    var artistIds = new String[]{artistId, otherArtistId, artistId};
    for (int index = 0; index < titles.length; index++) {
        mvc.perform(post("/api/admin/artworks").with(admin)
-           .param("title", titles[index]).param("artistId", artistIds[index]).param("availabilityStatus", "BOTH"))
+           .param("title", titles[index]).param("artistId", artistIds[index]).param("availabilityStatus", "BOTH")
+           .param("size", "60 × 80 cm"))
            .andExpect(status().isOk());
    }
    mvc.perform(get("/api/public/artworks")).andExpect(status().isOk())
@@ -243,6 +250,28 @@ class GalleryIntegrationTests {
        .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
    mvc.perform(get("/api/public/gallery-images/" + image))
        .andExpect(status().isOk()).andExpect(content().bytes(file.getBytes()));
+ }
+
+ @Test void artworkDimensionsAreRequiredAndValidatedBeforeCreateAndUpdate() throws Exception {
+   var artistId = imageTestArtist();
+   var admin = user("admin").roles("ADMIN");
+   var path = "/api/admin/artworks";
+   var created = mvc.perform(artworkImageForm(multipart(path).file(imageFile("additionalImages", 0x112233)), artistId)
+       .with(admin)).andExpect(status().isOk()).andReturn();
+   var id = json.readTree(created.getResponse().getContentAsString()).path("artworkId").asLong();
+   for (var invalid : new String[]{"", "height x width", "0 × 5 cm", "5 × 0,00 cm", "-5 × 8 cm",
+       "5 × 8", "5 × 8 mm", "5 cm", "2e3 × 5 cm", "1,2,3 × 5 cm", "5 × 8 cm extra"}) {
+     mvc.perform(artworkForm(multipart(path), artistId).with(admin).param("size", invalid))
+         .andExpect(status().isBadRequest());
+     mvc.perform(artworkForm(multipart(HttpMethod.PUT, path + "/" + id), artistId).with(admin).param("size", invalid))
+         .andExpect(status().isBadRequest());
+   }
+   mvc.perform(artworkForm(post(path), artistId).with(admin)).andExpect(status().isBadRequest());
+   mvc.perform(artworkForm(put(path + "/" + id), artistId).with(admin)).andExpect(status().isBadRequest());
+   mvc.perform(get("/api/public/artists/" + artistId + "/artworks"))
+       .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].size").value("60 × 80 cm"));
+   mvc.perform(artworkForm(put(path + "/" + id), artistId).with(admin).param("size", "0,5 × 10 cm"))
+       .andExpect(status().isOk()).andExpect(jsonPath("$.size").value("0,5 × 10 cm"));
  }
 
  @Test void invalidAdditionalImagesAndUnauthorizedUploadsAreRejected() throws Exception {
@@ -499,6 +528,10 @@ class GalleryIntegrationTests {
  }
 
  private MockHttpServletRequestBuilder artworkImageForm(MockHttpServletRequestBuilder request, String artistId) {
+   return artworkForm(request, artistId).param("size", "60 × 80 cm");
+ }
+
+ private MockHttpServletRequestBuilder artworkForm(MockHttpServletRequestBuilder request, String artistId) {
    return request.param("title", "Werk mit Detailbildern").param("artistId", artistId).param("availabilityStatus", "BOTH");
  }
 

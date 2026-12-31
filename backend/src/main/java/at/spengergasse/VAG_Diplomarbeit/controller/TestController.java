@@ -15,6 +15,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.newsletterDTO.subscriberDTO.CreateSu
 import at.spengergasse.VAG_Diplomarbeit.service.*;
 
 import jakarta.mail.MessagingException;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,7 +42,7 @@ public class TestController {
     }
 
     @PostMapping(path = ("createartwork"), consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ResponseArtworkDto> createArtwork(@ModelAttribute CreateArtworkDto createArtworkDto) throws IOException {
+    public ResponseEntity<ResponseArtworkDto> createArtwork(@Valid @ModelAttribute CreateArtworkDto createArtworkDto) throws IOException {
         return  new ResponseEntity<>(artworkService.createArtwork(createArtworkDto), HttpStatus.CREATED);
     }
 

@@ -27,6 +27,8 @@ import {ArtworkImageViewerComponent} from './gallery/artwork-image-viewer.compon
 import {ArtworkDetailsComponent} from './gallery/artwork-details.component';
 import {galleryImageSource, type GalleryImage, useGalleryImageFallback} from './gallery/gallery-image-source';
 import {ArtworkImageChanges, ArtworkImageEditorComponent} from './gallery/artwork-image-editor.component';
+import {ArtworkSizeInputComponent} from './gallery/artwork-size-input.component';
+import {formatArtworkSize, parseArtworkSize} from './gallery/artwork-size';
 import {adminArtworkFields, artworkPriceFormat, EditorOption, parseArtworkPrice, staffArtworkFields} from './gallery/artwork-editor-fields';
 import {ArtworkBookings, ArtworkOffer, CART_LIMIT, CartItem, CartRentalPeriod, CartSelection, GUEST_SELECTION_KEY,
   artworkIsBookable, createCartItem, readGuestSelection, saveGuestSelection} from './orders/cart';
@@ -102,7 +104,7 @@ interface AccountRow {
   activationPending: boolean;
 }
 
-@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CustomerProfileOverviewComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,EmployeeDashboardComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
+@Component({selector:'vag-gallery',standalone:true,imports:[CommonModule,FormsModule,RouterLink,MainNavigationComponent,RevealNavigationDirective,AdminCustomerFormComponent,CustomerRegistrationFormComponent,CustomerProfileOverviewComponent,CheckoutComponent,DepositNoticesComponent,OrderHistoryComponent,EmployeeDashboardComponent,NewsComponent,ArtworkRatingComponent,ArtworkFavoriteComponent,ArtworkImageViewerComponent,ArtworkImageEditorComponent,ArtworkSizeInputComponent,ArtworkDetailsComponent,ArtworkStatisticsComponent],
 host: {'(window:keydown.escape)': 'closeDetailsOnEscape($event)'},
 template:`
  @if (restoringSession) {
@@ -202,6 +204,9 @@ template:`
 <form #editor="ngForm" [class.profile-editor]="ownProfileOverview" (ngSubmit)="save()">
   @for (field of fields; track field.key) {
     @let missing = editingAccount && editor.submitted && accountFieldIsMissing(field.key);
+    @if (kind === 'artworks' && field.key === 'size') {
+      <vag-artwork-size-input name="size" [(ngModel)]="draft.size" required />
+    } @else {
     <label>{{field.label}}
       @if (field.key === 'artistId') {
         <select name="artistId" [(ngModel)]="draft.artistId" required>
@@ -233,6 +238,7 @@ template:`
           [attr.aria-describedby]="missing ? 'account-edit-required-message' : null">
       }
     </label>
+    }
     @if (page === 'edit' && kind === 'artists' && admin && field.key === 'email') {
       <label class="artist-contact-visibility">
         <input type="checkbox" name="contactPublic" [(ngModel)]="draft.contactPublic">
@@ -1586,6 +1592,8 @@ class App {
  }
  if(item?.responseTechniqueDto){this.draft.techniqueName=item.responseTechniqueDto.name;this.draft.materialNames=item.responseTechniqueDto.responseMaterialDtos?.map((m:any)=>m.name).join(', ');}
  this.fields = this.admin ? adminArtworkFields : staffArtworkFields;
+ const dimensions = parseArtworkSize(item?.size);
+ this.draft.size = dimensions ? formatArtworkSize(dimensions) : null;
  if (this.admin) {
    for (const field of adminArtworkFields) {
      if (field.key.startsWith('details.')) {

@@ -8,6 +8,7 @@ import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -21,6 +22,7 @@ import java.util.List;
 @Builder
 public class CreateArtworkDto {
     public static final int MAX_IMAGES = 5;
+    private static final String POSITIVE_DIMENSION = "(?=[0-9,]*[1-9])[0-9]+(?:,[0-9]+)?";
 
     @NotBlank @Size(max = 255)
     private String title;
@@ -32,8 +34,18 @@ public class CreateArtworkDto {
     private String creationDate;
     @Builder.Default @PositiveOrZero
     private double rentPrice=5;
-    @Builder.Default @Size(max = 255)
-    private String size="height x width";
+    @NotBlank(message = "Bitte Höhe und Breite in Zentimetern angeben.")
+    @Size(max = 255)
+    @Pattern(regexp = POSITIVE_DIMENSION + " × " + POSITIVE_DIMENSION + " cm",
+            message = "Höhe und Breite müssen positive Zahlen in Zentimetern sein.")
+    private String size;
+
+    public void setSize(String value) {
+        size = value == null || value.length() > 255 ? value : value.strip()
+                .replace('.', ',')
+                .replaceAll("\\s*[xX×]\\s*", " × ")
+                .replaceAll("(?i)\\s*cm$", " cm");
+    }
 
     @NotNull @Positive
     private Long artistId;
