@@ -18,6 +18,8 @@ const works = Array.from({length: 26}, (_, index) => ({
 }));
 const target = works[12];
 const nextWork = works[14];
+target.galleryThumbnailUrl = '/vag-assets/fixture-gallery-preview.svg';
+const additional = ['/vag-assets/fixture-detail-1.svg', '/vag-assets/fixture-detail-2.svg'];
 const browser = await chromium.launch({channel: 'msedge', headless: true});
 
 try {
@@ -36,7 +38,7 @@ try {
     if (role !== 'visitor') {
       await page.addInitScript(token => sessionStorage.setItem('vag-token', token), `fixture-${role}-session`);
     }
-    await page.route('**/vag-assets/fixture-artwork-return.svg', route => route.fulfill({
+    await page.route('**/vag-assets/fixture-*.svg', route => route.fulfill({
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="180"><rect width="140" height="180" fill="#75669F"/></svg>'
     }));
@@ -46,6 +48,9 @@ try {
         return route.fulfill({json: {username: `fixture-${role}`, roles: [{authority: `ROLE_${role.toUpperCase()}`}]}});
       }
       if (pathname === '/api/public/artists') return route.fulfill({json: artists});
+      if (pathname === `/api/public/artworks/${target.artworkId}/additional-images`) {
+        return route.fulfill({json: additional.map(imageUrl => ({imageUrl}))});
+      }
       if (pathname === '/api/public/artworks') {
         const artistId = searchParams.get('artistId');
         catalogReads.push(artistId);
@@ -166,6 +171,40 @@ try {
         await selected.and(page.locator('[aria-pressed="true"]')).waitFor();
       }
       const originalTop = await openDetails(target);
+      const position = dialog.locator('.image-position');
+      const next = dialog.getByRole('button', {name: 'Nächstes Bild', exact: true});
+      await dialog.getByText('Bild 1 von 4', {exact: true}).waitFor();
+      await next.click();
+      const frame = dialog.locator('.artwork-room-frame');
+      await frame.waitFor();
+      await frame.evaluate(image => image.decode());
+      assert.equal(await position.innerText(), 'Bild 2 von 4');
+      assert.equal(await frame.getAttribute('src'), await card(target).locator('.image-button img').getAttribute('src'));
+      const placement = await frame.evaluate(image => {
+        const room = image.closest('.room').getBoundingClientRect();
+        const box = image.getBoundingClientRect();
+        return {
+          width: box.width / room.width, height: box.height / room.height,
+          centerX: (box.x + box.width / 2 - room.x) / room.width,
+          centerY: (box.y + box.height / 2 - room.y) / room.height,
+          border: getComputedStyle(image).borderTopStyle
+        };
+      });
+      assert.equal(placement.border, 'solid');
+      assert.ok(Math.abs(placement.width - 80 * 2.5 / 784) < .002);
+      assert.ok(Math.abs(placement.height - 60 * 2.5 / 557) < .002);
+      assert.ok(Math.abs(placement.centerX - 388 / 784) < .002);
+      assert.ok(Math.abs(placement.centerY - 190 / 557) < .002);
+      await dialog.locator('.image-viewport').press('+');
+      assert.match(await dialog.locator('.room').evaluate(room => room.style.transform), /scale\(1\.25\)/);
+      for (const url of additional) {
+        await next.click();
+        assert.equal(await frame.count(), 0);
+        assert.equal(await dialog.locator('.image-viewport img').getAttribute('src'), url);
+      }
+      await next.click();
+      assert.equal(await position.innerText(), 'Bild 1 von 4');
+      assert.equal(await dialog.locator('.image-viewport img').getAttribute('src'), target.imageDtoList.imageUrl);
       await returnToCard(target, originalTop, 'artworks');
       assert.equal(await cards.count(), artistGallery ? 20 : 26);
       assert.equal(await page.locator('main').getByRole('button', {name: 'Zum Künstler', exact: true}).count(), artistGallery ? 1 : 0);

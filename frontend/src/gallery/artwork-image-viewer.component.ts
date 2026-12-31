@@ -1,6 +1,8 @@
 import {HttpClient} from '@angular/common/http';
-import {Component, DestroyRef, inject, input, OnInit, output} from '@angular/core';
+import {Component, computed, DestroyRef, inject, input, OnInit, output} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {catchError, forkJoin, map, of, switchMap} from 'rxjs';
+import {originalRoomEtag, roomPhoto, roomPlacement} from './artwork-room';
 
 interface DetailImage {
   imageUrl: string;
@@ -17,27 +19,37 @@ interface DetailImage {
     <div #viewport class="image-viewport" role="group" tabindex="0"
          aria-label="Werkbild. Mit Mausrad oder Plus- und Minustaste zoomen."
          [class.zoomed]="scale > 1" [class.panning]="drag !== null"
-         (wheel)="wheelZoom($event, viewport, image)"
-         (keydown)="keyboardZoom($event, viewport, image)"
-         (pointerdown)="startPan($event, viewport)" (pointermove)="pan($event, viewport, image)"
+         (wheel)="wheelZoom($event, viewport, roomView ? stage : image)"
+         (keydown)="keyboardZoom($event, viewport, roomView ? stage : image)"
+         (pointerdown)="startPan($event, viewport)" (pointermove)="pan($event, viewport, roomView ? stage : image)"
          (pointerup)="endPan()" (pointercancel)="endPan()" (lostpointercapture)="endPan()">
-      <img #image [src]="source" [alt]="title()" [style.transform]="transform"
-           draggable="false" (error)="imageError.emit($event)">
+      <div #stage class="image-stage" [class.room]="roomView" [style.transform]="roomView ? transform : null">
+        <img #image [src]="roomView ? roomPhoto : source" [alt]="roomView ? 'Wohnraum mit Sofa' : title()"
+             [style.transform]="roomView ? null : transform" draggable="false"
+             (error)="roomView ? disableRoom() : imageError.emit($event)">
+        @if (roomView) {
+          <div class="room-placement" [style.width.%]="placement().width" [style.height.%]="placement().height">
+            <img class="artwork-room-frame" [src]="gallerySource()" [alt]="title() + ' im Rahmen über dem Sofa'"
+                 draggable="false" (error)="imageError.emit($event)">
+          </div>
+        }
+      </div>
     </div>
     <div class="image-pagination">
-      @if (images.length) {
+      @if (imageCount > 1) {
         <button type="button" class="image-arrow" aria-label="Vorheriges Bild" aria-keyshortcuts="ArrowLeft"
                 (click)="changeImage(-1)">
           <span class="chevron previous" aria-hidden="true"></span>
         </button>
       }
-      <span class="image-position" aria-live="polite">Bild {{index + 1}} von {{images.length + 1}}</span>
-      @if (images.length) {
+      <span class="image-position" aria-live="polite">Bild {{index + 1}} von {{imageCount}}</span>
+      @if (imageCount > 1) {
         <button type="button" class="image-arrow" aria-label="Nächstes Bild" aria-keyshortcuts="ArrowRight"
                 (click)="changeImage(1)">
           <span class="chevron" aria-hidden="true"></span>
         </button>
       }
+      @if (roomView && placement().note) { <span class="room-note">{{placement().note}}</span> }
     </div>
   `,
   styles: `
@@ -50,6 +62,7 @@ interface DetailImage {
     }
     .image-viewport {
       display: grid;
+      container-type: size;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
       align-items: start;
@@ -70,9 +83,32 @@ interface DetailImage {
       user-select: none;
     }
     .image-viewport.zoomed img { cursor: inherit; }
+    .image-stage { display: contents; }
+    .image-stage.room {
+      display: block;
+      position: relative;
+      inline-size: min(100%, calc(100cqh * 784 / 557));
+      aspect-ratio: 784 / 557;
+      transform-origin: 0 0;
+    }
+    .room > img { inline-size: 100%; block-size: 100%; }
+    .room-placement {
+      position: absolute;
+      left: calc(388 / 784 * 100%);
+      top: calc(190 / 557 * 100%);
+      transform: translate(-50%, -50%);
+      container-type: size;
+    }
+    .room-placement img {
+      --frame-unit: min(.25cqw, .25cqh);
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: contain;
+    }
+    .room-note { color: #59473c; font-size: .8rem; }
     .image-pagination {
       display: grid;
-      grid-template-columns: 2.75rem minmax(10ch, max-content) 2.75rem;
+      grid-template-columns: 2.75rem minmax(10ch, max-content) 2.75rem minmax(0, 1fr);
       align-items: center;
       justify-content: start;
       gap: .35rem;
@@ -96,8 +132,13 @@ interface DetailImage {
 export class ArtworkImageViewerComponent implements OnInit {
   readonly artworkId = input.required<number>();
   readonly primarySource = input.required<string>();
+  readonly gallerySource = input.required<string>();
   readonly title = input.required<string>();
+  readonly size = input<string | null>();
   readonly imageError = output<Event>();
+  readonly roomPhoto = roomPhoto;
+  readonly placement = computed(() => roomPlacement(this.size()));
+  private roomAvailable = true;
   images: DetailImage[] = [];
   index = 0;
   scale = 1;
@@ -110,14 +151,36 @@ export class ArtworkImageViewerComponent implements OnInit {
 
   ngOnInit(): void {
     this.http.get<DetailImage[]>(`/api/public/artworks/${this.artworkId()}/additional-images`)
-      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: images => this.images = images,
+      .pipe(
+        switchMap(images => images.length ? forkJoin(images.map(image =>
+          this.http.head(image.imageUrl, {observe: 'response'}).pipe(
+            map(response => response.headers.get('ETag') === originalRoomEtag ? null : image),
+            catchError(() => of(image))
+          )
+        )) : of([])),
+        takeUntilDestroyed(this.destroyRef)
+      ).subscribe({
+        next: images => this.images = images.filter((image): image is DetailImage => image !== null),
         error: () => this.images = []
       });
   }
 
+  get imageCount(): number {
+    return this.images.length + (this.roomAvailable ? 2 : 1);
+  }
+
+  get roomView(): boolean {
+    return this.roomAvailable && this.index === 1;
+  }
+
   get source(): string {
-    return this.images[this.index - 1]?.imageUrl ?? this.primarySource();
+    return this.images[this.index - (this.roomAvailable ? 2 : 1)]?.imageUrl ?? this.primarySource();
+  }
+
+  disableRoom(): void {
+    this.index = 0;
+    this.roomAvailable = false;
+    this.resetZoom();
   }
 
   get transform(): string {
@@ -125,13 +188,13 @@ export class ArtworkImageViewerComponent implements OnInit {
   }
 
   changeImage(direction: -1 | 1): void {
-    const count = this.images.length + 1;
+    const count = this.imageCount;
     this.index = (this.index + direction + count) % count;
     this.resetZoom();
   }
 
   keyboardChangeImage(event: Event, direction: -1 | 1): void {
-    if (!this.images.length || event.defaultPrevented) return;
+    if (this.imageCount < 2 || event.defaultPrevented) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, select, textarea'))) return;
 
@@ -146,8 +209,8 @@ export class ArtworkImageViewerComponent implements OnInit {
     this.endPan();
   }
 
-  wheelZoom(event: WheelEvent, viewport: HTMLElement, image: HTMLImageElement): void {
-    if (event.ctrlKey || !event.deltaY || !image.naturalWidth || (this.scale === 1 && event.target !== image)) return;
+  wheelZoom(event: WheelEvent, viewport: HTMLElement, image: HTMLElement): void {
+    if (event.ctrlKey || !event.deltaY || !image.clientWidth || !image.contains(event.target as Node)) return;
 
     const bounds = viewport.getBoundingClientRect();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
@@ -158,8 +221,8 @@ export class ArtworkImageViewerComponent implements OnInit {
     this.zoomAt(nextScale, event.clientX - bounds.left, event.clientY - bounds.top, bounds, image);
   }
 
-  keyboardZoom(event: KeyboardEvent, viewport: HTMLElement, image: HTMLImageElement): void {
-    if (event.ctrlKey || event.metaKey || event.altKey || !image.naturalWidth) return;
+  keyboardZoom(event: KeyboardEvent, viewport: HTMLElement, image: HTMLElement): void {
+    if (event.ctrlKey || event.metaKey || event.altKey || !image.clientWidth) return;
     if (event.key === '0') {
       event.preventDefault();
       this.resetZoom();
@@ -180,8 +243,8 @@ export class ArtworkImageViewerComponent implements OnInit {
     this.drag = {pointerId: event.pointerId, x: event.clientX, y: event.clientY};
   }
 
-  pan(event: PointerEvent, viewport: HTMLElement, image: HTMLImageElement): void {
-    if (this.drag?.pointerId !== event.pointerId || !image.naturalWidth) return;
+  pan(event: PointerEvent, viewport: HTMLElement, image: HTMLElement): void {
+    if (this.drag?.pointerId !== event.pointerId || !image.clientWidth) return;
     this.moveTo(this.x + event.clientX - this.drag.x, this.y + event.clientY - this.drag.y,
       viewport.getBoundingClientRect(), image);
     this.drag = {pointerId: event.pointerId, x: event.clientX, y: event.clientY};
@@ -195,7 +258,7 @@ export class ArtworkImageViewerComponent implements OnInit {
     return Math.max(1, Math.min(scale, 8));
   }
 
-  private zoomAt(scale: number, x: number, y: number, bounds: DOMRect, image: HTMLImageElement): void {
+  private zoomAt(scale: number, x: number, y: number, bounds: DOMRect, image: HTMLElement): void {
     if (scale === 1) {
       this.resetZoom();
       return;
@@ -206,7 +269,7 @@ export class ArtworkImageViewerComponent implements OnInit {
     this.moveTo(imageX - (imageX - this.x) * ratio, y - (y - this.y) * ratio, bounds, image);
   }
 
-  private moveTo(x: number, y: number, bounds: DOMRect, image: HTMLImageElement): void {
+  private moveTo(x: number, y: number, bounds: DOMRect, image: HTMLElement): void {
     this.x = this.limitOffset(x, bounds.width, image.clientWidth, .5);
     this.y = this.limitOffset(y, bounds.height, image.clientHeight);
   }
