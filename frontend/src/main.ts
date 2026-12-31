@@ -1503,8 +1503,15 @@ class App {
            this.load('artworks');
          }
        },
-       error: () => {
+       error: response => {
          this.busy = false;
+         if (response.status === 429) {
+           const seconds = Number(response.headers.get('Retry-After'));
+           this.error = seconds > 0
+             ? `Zu viele Anmeldeversuche. Bitte warte ${seconds} ${seconds === 1 ? 'Sekunde' : 'Sekunden'}.`
+             : 'Zu viele Anmeldeversuche. Bitte versuche es später erneut.';
+           return;
+         }
          this.error = 'Anmeldung fehlgeschlagen.';
        }
      });

@@ -56,6 +56,7 @@ services:
       PORT: 18085
       BIND_ADDRESS: 0.0.0.0
       SPRING_PROFILES_ACTIVE: local
+      VAG_SECURITY_LOGIN_TRUSTED_PROXY: frontend
       PUBLIC_ORIGIN: http://localhost:2026
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env}
       MAIL_PORT: 1025

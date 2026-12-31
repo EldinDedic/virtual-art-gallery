@@ -7,21 +7,26 @@ import at.spengergasse.VAG_Diplomarbeit.domain.ArtworkDetails;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.ResponseArtworkDto;
 import at.spengergasse.VAG_Diplomarbeit.dto.ArtworkDTOs.imageDTO.ResponseImageDto;
 import at.spengergasse.VAG_Diplomarbeit.security.InputValidation;
+import at.spengergasse.VAG_Diplomarbeit.security.LoginClientAddress;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.authentication.*;
+import org.springframework.security.core.AuthenticationException;
 import java.util.List;
 import java.util.Map;
 @RestController @RequestMapping("/api/public") @RequiredArgsConstructor
 public class GalleryController {
  private final GalleryReadService gallery;
  private final AuthenticationManager authentication;
+ private final LoginAttemptLimiter loginAttempts;
+ private final LoginClientAddress loginClientAddress;
  private final JwtService jwt;
  private final RegistrationService registration;
  private final PasswordResetService passwords;
@@ -73,7 +78,34 @@ public class GalleryController {
  ResponseEntity<List<ResponseArtworkDto>> artistWorks(@PathVariable Long id) {
      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(gallery.artworks(id, null));
  }
- @PostMapping("/login") Object login(@RequestBody LogInDto dto){if (!PasswordResetService.validPassword(dto.getPassword()) || dto.getUsername()==null || dto.getUsername().length()>256) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);var a=authentication.authenticate(new UsernamePasswordAuthenticationToken(dto.getUsername(),dto.getPassword()));return Map.of("token",jwt.generateToken(a.getName()),"username",a.getName(),"roles",a.getAuthorities());}
+ @PostMapping("/login")
+ ResponseEntity<?> login(@RequestBody LogInDto dto, HttpServletRequest request) {
+     String username = dto.getUsername();
+     if (username != null && (username.isBlank() || username.length() > 256)) username = null;
+     long retryAfter = loginAttempts.begin(loginClientAddress.resolve(request), username);
+     if (retryAfter > 0) {
+         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                 .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
+                 .cacheControl(CacheControl.noStore()).build();
+     }
+     boolean failed = false;
+     try {
+         if (username == null || !PasswordResetService.validPassword(dto.getPassword())) {
+             failed = true;
+             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+         }
+         var user = authentication.authenticate(new UsernamePasswordAuthenticationToken(username, dto.getPassword()));
+         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                 Map.of("token", jwt.generateToken(user.getName()), "username", user.getName(), "roles", user.getAuthorities()));
+     } catch (AuthenticationServiceException ex) {
+         throw ex;
+     } catch (AuthenticationException ex) {
+         failed = true;
+         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+     } finally {
+         loginAttempts.finish(username, failed);
+     }
+ }
  @PostMapping("/register")
  void register(@RequestBody CustomerDtos.RegistrationDto dto) {
      if (!validator.validate(dto, CustomerDtos.SelfRegistration.class).isEmpty()

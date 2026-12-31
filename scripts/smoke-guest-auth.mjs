@@ -156,6 +156,16 @@ try {
   await empty.page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Home', exact: true}).click();
   await empty.page.getByRole('navigation', {name: 'Hauptnavigation'}).getByRole('link', {name: 'Anmelden', exact: true}).click();
   await expectLogin(empty.page);
+  await empty.page.route('**/api/public/login', route => route.fulfill({
+    status: 429, headers: {'Retry-After': '2'}
+  }));
+  const limitedForm = empty.page.locator('#vag-sign-in');
+  await limitedForm.getByLabel('Benutzername', {exact: true}).fill(customer.username);
+  await limitedForm.getByLabel('Passwort', {exact: true}).fill('fixture-login');
+  await limitedForm.getByRole('button', {name: 'Anmelden', exact: true}).click();
+  await empty.page.getByText('Zu viele Anmeldeversuche. Bitte warte 2 Sekunden.', {exact: true}).waitFor();
+  assert.equal(await limitedForm.getByRole('button', {name: 'Anmelden', exact: true}).isEnabled(), true);
+  assert.equal(await empty.page.evaluate(() => sessionStorage.getItem('vag-token')), null);
   assert.deepEqual(empty.pageErrors, []);
 
   const {page, pageErrors} = await openHome(guestCart);
