@@ -28,7 +28,7 @@ async function openHome(selection, demo = false, capacity = true) {
     const request = route.request();
     switch (new URL(request.url()).pathname) {
       case '/api/public/access-policy':
-        await route.fulfill({json:{registrationAllowed:!demo || capacity, accounts: demo ? ['Employee','Customer'].map(role=>({role, username:role.toLowerCase(), password:'fixture-public-demo'})) : []}});
+        await route.fulfill({json:{registrationAllowed:!demo || capacity, accounts: demo ? ['Admin','Employee','Customer'].map(role=>({role, username:role.toLowerCase(), password:'fixture-public-demo'})) : []}});
         break;
       case '/api/public/register':
         registrations.push(request.postDataJSON());

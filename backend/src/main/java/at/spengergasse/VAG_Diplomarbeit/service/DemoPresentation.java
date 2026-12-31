@@ -15,11 +15,13 @@ public class DemoPresentation {
 
     public DemoPresentation(Environment environment,
                             @Value("${vag.checkout.demo-enabled:false}") boolean demo,
+                            @Value("${VAG_DEMO_ADMIN_PASSWORD:}") String adminPassword,
                             @Value("${VAG_DEMO_EMPLOYEE_PASSWORD:}") String employeePassword,
                             @Value("${VAG_DEMO_CUSTOMER_PASSWORD:}") String customerPassword) {
         enabled = demo && environment.acceptsProfiles(Profiles.of("(local | demo) & !prod & !production"));
         var configured = new ArrayList<DemoAccount>();
         if (enabled) {
+            addAccount(configured, "Admin", "admin", adminPassword);
             addAccount(configured, "Employee", "employee", employeePassword);
             addAccount(configured, "Customer", "customer", customerPassword);
         }
