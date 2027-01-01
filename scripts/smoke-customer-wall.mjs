@@ -120,8 +120,18 @@ try {
   await checkPlacement(second, 40 / 360, 90 / 240);
   assert.equal(await second.wall.getByLabel('Höhe', {exact: true}).inputValue(), '240');
   assert.equal(await second.wall.getByLabel('Breite', {exact: true}).inputValue(), '360');
+  await second.page.evaluate(() => {
+    const simulatedCamera = navigator.mediaDevices.getUserMedia;
+    window.attempts = [];
+    navigator.mediaDevices.getUserMedia = async options => {
+      window.attempts.push(options);
+      if (window.attempts.length === 1) throw new DOMException('', 'OverconstrainedError');
+      return simulatedCamera(options);
+    };
+  });
   await second.wall.getByRole('button', {name: 'Foto aufnehmen'}).click();
   await second.wall.getByRole('button', {name: 'Snapshot erstellen'}).click();
+  assert.deepEqual(await second.page.evaluate(() => window.attempts[1]), {video: true, audio: false});
   await second.page.waitForFunction(() => window.fixtureCamera.getTracks().every(t => t.readyState === 'ended'));
   await second.wall.getByRole('button', {name: 'Referenz speichern'}).click();
   await second.wall.getByText('Ihre Referenz ist im Kundenkonto gespeichert.').waitFor();
@@ -130,6 +140,22 @@ try {
 
   const other = await open('fixture-two', 1, 900);
   assert.equal(await other.wall.locator('.wall-photo').count(), 0);
+  for (const [name, message, attempts] of [
+    ['NotAllowedError', 'Kamerazugriff blockiert', 1],
+    ['NotFoundError', 'Keine Kamera gefunden', 2],
+    ['NotReadableError', 'andere Kamera-Apps', 2]
+  ]) {
+    await other.page.evaluate(error => {
+      window.calls = 0;
+      navigator.mediaDevices.getUserMedia = async () => {
+        window.calls++;
+        throw new DOMException('', error);
+      };
+    }, name);
+    await other.wall.getByRole('button', {name: 'Foto aufnehmen'}).click();
+    await other.wall.getByRole('alert').filter({hasText: message}).waitFor();
+    assert.equal(await other.page.evaluate(() => window.calls), attempts);
+  }
   await other.page.close();
   const last = await open('fixture-one', 1, 1200);
   await checkPlacement(last, 1 / 3, 1 / 4);

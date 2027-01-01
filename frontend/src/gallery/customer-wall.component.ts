@@ -143,6 +143,7 @@ export class CustomerWallComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private stream?: MediaStream;
+  private preview?: HTMLVideoElement;
   private cameraRequest = 0;
   private pendingPhoto?: File;
   savedSize: string | null = null;
@@ -261,21 +262,59 @@ export class CustomerWallComponent implements OnInit, OnDestroy {
     this.cameraActive = true;
     const request = ++this.cameraRequest;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}}
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false, video: {width: {ideal: 1280}}
+        });
+      } catch (error) {
+        if (request !== this.cameraRequest) return;
+        if (!(error instanceof DOMException) ||
+            !['NotReadableError', 'AbortError', 'OverconstrainedError', 'NotFoundError'].includes(error.name)) {
+          throw error;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({audio: false, video: true});
+      }
       if (request !== this.cameraRequest) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
       this.stream = stream;
+      this.preview = video;
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (request !== this.cameraRequest) return;
+        this.stopCamera();
+        this.error = 'Die Kameraverbindung wurde unterbrochen. Starten Sie die Kamera erneut.';
+      }, {once: true});
+      video.muted = true;
       video.srcObject = stream;
       await video.play();
-      this.cameraReady = request === this.cameraRequest;
-    } catch {
+      if (request === this.cameraRequest) this.cameraReady = true;
+    } catch (error) {
       if (request !== this.cameraRequest) return;
+      const playbackFailed = !!this.stream;
       this.stopCamera();
-      this.error = 'Kamera nicht verfügbar. Prüfen Sie die Freigabe oder laden Sie ein Bild hoch.';
+      this.error = playbackFailed
+        ? 'Die Kamera wurde geöffnet, aber die Vorschau konnte nicht starten. Laden Sie die Seite neu.'
+        : this.cameraError(error);
+    }
+  }
+
+  private cameraError(error: unknown): string {
+    switch (error instanceof Error ? error.name : '') {
+      case 'NotAllowedError':
+      case 'SecurityError':
+        return 'Kamerazugriff blockiert. Prüfen Sie die Freigabe für diese Seite und im Betriebssystem.';
+      case 'NotFoundError':
+        return 'Keine Kamera gefunden. Prüfen Sie, ob Ihre Kamera angeschlossen und aktiviert ist.';
+      case 'NotReadableError':
+        return 'Die Kamera lässt sich nicht öffnen. Schließen Sie andere Kamera-Apps und prüfen Sie die Kamerasperre.';
+      case 'OverconstrainedError':
+        return 'Die Kamera unterstützt die benötigten Einstellungen nicht. Wählen Sie eine andere Kamera im Browser.';
+      case 'AbortError':
+        return 'Der Kamerastart wurde unterbrochen. Versuchen Sie es erneut.';
+      default:
+        return 'Die Kamera konnte nicht starten. Versuchen Sie es erneut oder laden Sie ein Bild hoch.';
     }
   }
 
@@ -303,6 +342,8 @@ export class CustomerWallComponent implements OnInit, OnDestroy {
   stopCamera(): void {
     this.cameraRequest++;
     this.stream?.getTracks().forEach(track => track.stop());
+    if (this.preview) this.preview.srcObject = null;
+    this.preview = undefined;
     this.stream = undefined;
     this.cameraActive = false;
     this.cameraReady = false;
