@@ -189,9 +189,9 @@ try {
     assert.ok(ruleOverhang >= 0 && ruleOverhang <= 8);
   }
   await history.goto(new URL('/#/terms', app).href);
-  await history.getByRole('heading', {name: 'Lieferung und Abholung bei Leihen'}).waitFor();
-  assert.equal(await history.getByText(/Die Lieferung ist frühestens am Tag nach der Buchung möglich/).isVisible(), true);
-  assert.equal(await history.getByText(/Zum jeweiligen Termin muss jemand am Lieferort anwesend sein/).isVisible(), true);
+  await history.getByRole('heading', {name: 'Abholung und Rückgabe bei Leihen'}).waitFor();
+  assert.equal(await history.getByText(/Die Abholung ist frühestens am Tag nach der Buchung möglich/).isVisible(), true);
+  assert.equal(await history.getByText(/Abholung und Rückgabe finden persönlich in der Galerie/).isVisible(), true);
 
   const employee = await visit('EMPLOYEE', 'staff-orders');
   await employee.getByText('Rückgabe am Mo, 14.12.2026 von 08:00 bis 17:00 Uhr', {exact: true}).waitFor();

@@ -84,7 +84,7 @@ try {
   current = {...order, status:'COMPLETED', items:[{...rental, continuationAvailable:false},purchase]};
   await customer.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await customer.locator('vag-order-qr').waitFor({state:'detached'});
-  assert.equal(await cards.count(), 2);
+  assert.equal(await cards.count(), 0);
   await customer.close();
 
   const thumbnailUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="192" height="270"><rect width="192" height="270" fill="#c6a889"/></svg>');

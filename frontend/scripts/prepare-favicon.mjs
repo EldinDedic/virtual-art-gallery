@@ -1,4 +1,13 @@
-import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, constants, mkdirSync, readdirSync, existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+
+// Lokale Originalmedien haben Vorrang. Ein frischer Checkout erhält freie Beispielgrafiken.
+const samples = new URL('../public/samples/', import.meta.url);
+const assets = new URL('../public/assets/vag/', import.meta.url);
+mkdirSync(assets, {recursive: true});
+for (const name of readdirSync(samples)) {
+  const target = new URL(name, assets);
+  if (!existsSync(target)) copyFileSync(new URL(name, samples), target, constants.COPYFILE_EXCL);
+}
 
 const logo = new URL('../public/assets/vag/VAG_LOGO.png', import.meta.url);
 const favicon = new URL('../public/assets/vag/VAG_FAVICON.svg', import.meta.url);

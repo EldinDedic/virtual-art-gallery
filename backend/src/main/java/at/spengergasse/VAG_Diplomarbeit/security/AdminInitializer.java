@@ -46,5 +46,3 @@ public class AdminInitializer implements CommandLineRunner {
         userService.add(user);
     }
 }
-
-

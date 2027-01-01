@@ -145,7 +145,7 @@ template:`
        srcset="/assets/vag/home-gallery-globe-960.webp 960w, /assets/vag/home-gallery-globe-1600.webp 1600w, /assets/vag/home-gallery-globe-2400.webp 2400w"
        sizes="(max-width: 600px) 960px, 100vw"
        width="1600" height="900" fetchpriority="high" decoding="async"
-       alt="Metallglobus mit Kontinenten aus Draht in einer beleuchteten Kunstgalerie">
+       alt="">
 } @else if (page === 'dashboard') {
   @if (staff) {
     @if (navigationRole === 'employee') { <vag-employee-dashboard /> }
@@ -160,7 +160,7 @@ template:`
     <label>Passwort<input name="password" [(ngModel)]="password" required type="password" autocomplete="current-password"></label>
     <div class="login-actions">
       <button type="submit" [disabled]="loginForm.invalid || busy">Anmelden</button>
-      @if (!user) {
+      @if (!user && registrationAllowed) {
         <button type="button" [disabled]="busy" (click)="openRegister()">Registrieren</button>
       }
       <button type="button" (click)="openPasswordHelp()">Passwort vergessen?</button>
@@ -169,16 +169,18 @@ template:`
   </form>
 }
 @else if (page === 'register') {
-  <vag-customer-registration-form [saving]="busy" (registered)="registerCustomer($event)"
-                                  (cancelled)="load(kind)" (signIn)="page = 'login'" />
+  @if (registrationAllowed) {
+    <vag-customer-registration-form [saving]="busy" (registered)="registerCustomer($event)"
+                                    (cancelled)="load(kind)" (signIn)="page = 'login'" />
+  }
 }
 @else if(page==='activate'){<p>Bestätige dein Konto, um dich mit deinem Benutzernamen anzumelden.</p><button (click)="confirmAccount()" [disabled]="busy || !activationToken">Konto bestätigen</button>}
 @else if(page==='terms'){
   <section class="legal-copy">
-    <p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf und Leihe sind simuliert. Bestellungen führen zu keiner Zahlung und keiner Lieferung. Gib für Tests ausschließlich fiktive Daten ein.</p>
-    <h2>Lieferung und Abholung bei Leihen</h2>
-    <p>Für Lieferungen und Abholungen sind Montag bis Freitag vorgesehen. Österreichweite Feiertage sind ausgenommen. Bei neuen Leihen liegt die Lieferung einen Kalendertag vor dem Mietbeginn und die Abholung einen Kalendertag nach dem letzten Mietende. Die Lieferung ist frühestens am Tag nach der Buchung möglich. Bei bereits gebuchten Leihen mit einem Termin am Wochenende oder an einem Feiertag rückt die Lieferung auf den vorherigen und die Abholung auf den nächsten zulässigen Tag.</p>
-    <p>Bei einer direkten Anschlussleihe bleibt das Werk bis zum Ende dieser Leihe beim Kunden. Beide Termine finden zwischen 08:00 und 17:00 Uhr statt. Zum jeweiligen Termin muss jemand am Lieferort anwesend sein. Die Termine stehen nach der Zahlung in „Meine Bestellungen“.</p>
+    <p>Diese lokale VAG-Demo dient zum Ausprobieren der Galerie. Kauf, Leihe, Zahlung, Abholung und Rückgabe sind simuliert. Gib für Tests ausschließlich fiktive Daten ein.</p>
+    <h2>Abholung und Rückgabe bei Leihen</h2>
+    <p>Für Abholung und Rückgabe sind Montag bis Freitag vorgesehen. Österreichweite Feiertage sind ausgenommen. Bei neuen Leihen holt der Kunde das Kunstwerk einen Kalendertag vor dem Mietbeginn in der Galerie ab und gibt es einen Kalendertag nach dem letzten Mietende wieder zurück. Die Abholung ist frühestens am Tag nach der Buchung möglich. Bei bereits gebuchten Leihen mit einem Termin am Wochenende oder an einem Feiertag rückt die Abholung auf den vorherigen und die Rückgabe auf den nächsten zulässigen Tag.</p>
+    <p>Bei einer direkten Anschlussleihe bleibt das Werk bis zum Ende dieser Leihe beim Kunden. Abholung und Rückgabe finden persönlich in der Galerie zwischen 08:00 und 17:00 Uhr statt. Die Termine stehen nach der Zahlung in „Meine Bestellungen“.</p>
   </section>
 }
 @else if (page === 'account-create' && newRole === 'CUSTOMER') {
@@ -267,9 +269,10 @@ template:`
  </form>}
 @else if(page==='newsletters'){<button (click)="newNewsletter()">Newsletter erstellen</button>@for(news of items;track news.id){<article><h2>{{news.titel}}</h2><p>{{news.description}}</p><button (click)="sendNewsletter(news.id)">An Abonnenten senden</button></article>}}
 @else if (page === 'accounts') {
-  <button type="button" (click)="createAccount('CUSTOMER')">Kunde anlegen</button>
-  <button type="button" (click)="createAccount('EMPLOYEE')">Mitarbeiter anlegen</button>
-  <button type="button" (click)="createAccount('ADMIN')">Administrator anlegen</button>
+  @if (accessPolicyLoaded && !registrationAllowed) { <p role="status">Demo-Limit von 10 Konten erreicht.</p> }
+  <button type="button" [disabled]="accessPolicyLoaded && !registrationAllowed" (click)="createAccount('CUSTOMER')">Kunde anlegen</button>
+  <button type="button" [disabled]="accessPolicyLoaded && !registrationAllowed" (click)="createAccount('EMPLOYEE')">Mitarbeiter anlegen</button>
+  <button type="button" [disabled]="accessPolicyLoaded && !registrationAllowed" (click)="createAccount('ADMIN')">Administrator anlegen</button>
   <table>
     <thead><tr><th>Benutzername</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Aktionen</th></tr></thead>
     <tbody>
@@ -490,7 +493,10 @@ template:`
   <p>{{busy ? 'Daten werden geladen …' : page === 'favorites' ? 'Keine passenden Favoriten vorhanden.' : 'Keine passenden Einträge vorhanden.'}}</p>
 }}
 </main><footer>Virtual Art Gallery <a href="#/faq" (click)="$event.preventDefault();page='faq'">FAQ</a> <a href="#/imprint" (click)="$event.preventDefault();page='imprint'">Impressum</a> <a href="#/privacy" (click)="$event.preventDefault();page='privacy'">Datenschutz</a>
-@if (!user) { <a routerLink="/login">Anmelden</a> <a routerLink="/register">Registrieren</a> }
+@if (!user) {
+  <a routerLink="/login">Anmelden</a>
+  @if (registrationAllowed) { <a routerLink="/register">Registrieren</a> }
+}
 <form class="footer-newsletter" #subscription="ngForm" (ngSubmit)="subscribe()">
   <label for="footer-newsletter-email">Newsletter abonnieren</label>
   <input id="footer-newsletter-email" type="email" name="subscriptionEmail" [(ngModel)]="subscriptionEmail" required placeholder="E-Mail-Adresse">
@@ -1274,10 +1280,10 @@ class App {
    }, {signal:events.signal});
    window.addEventListener('pointerdown', () => this.recordActivity(), {passive:true, signal:events.signal});
    window.addEventListener('keydown', () => this.recordActivity(), {signal:events.signal});
-   merge(interval(15_000), fromEvent(document, 'visibilitychange')).pipe(
+   merge(interval(5_000), fromEvent(document, 'visibilitychange')).pipe(
      filter(() => !document.hidden && !this.checkoutPending && this.customer && (
-       (this.page === 'orders' && this.orders.some(order => order.items.some(line => line.qrToken))) ||
-       (this.page === 'checkout' && !!this.checkoutResult?.order?.items.some(line => line.qrToken)))),
+       (this.page === 'orders' && this.orders.length > 0) ||
+       (this.page === 'checkout' && !!this.checkoutResult?.order))),
      exhaustMap(() => {
        const session = sessionStorage.getItem('vag-token');
        return this.http.get<OrderView[]>('/api/orders').pipe(
@@ -1289,6 +1295,7 @@ class App {
      if (this.page === 'checkout' && this.checkoutResult?.order) {
        const current = orders.find(order => order.id === this.checkoutResult?.order?.id);
        if (current) this.checkoutResult = {...this.checkoutResult, order: current};
+       else this.checkoutResult = null;
      }
    });
    interval(15_000).pipe(
@@ -1532,11 +1539,17 @@ class App {
  }
  openRegister(): void {
    this.message = '';
+   if (this.accessPolicyLoaded && !this.registrationAllowed) {
+     this.page = 'login';
+     if (this.applyingRoute) void this.router.navigate(['login'], {replaceUrl: true});
+     this.message = 'Eine Registrierung ist derzeit nicht möglich. In der Demo sind höchstens 10 Konten erlaubt.';
+     return;
+   }
    this.page = 'register';
  }
 
  registerCustomer(registration: CustomerRegistration): void {
-   if (this.busy) return;
+   if (this.busy || !this.registrationAllowed) return;
    this.error = '';
    this.busy = true;
    this.http.post('/api/public/register', registration)
@@ -1546,9 +1559,13 @@ class App {
          if (this.page !== 'register') return;
          this.page = 'login';
          this.message = 'Registrierung gespeichert. Bestätige dein Konto über den Link in der E-Mail.';
+         this.refreshAccessPolicy();
        },
-       error: () => {
-         if (this.page === 'register') this.error = 'Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';
+       error: response => {
+         if (this.page === 'register') this.error = response.status === 409
+           ? 'Konto bereits vorhanden oder das Demo-Limit von 10 Konten ist erreicht.'
+           : 'Registrierung fehlgeschlagen. Bitte prüfen Sie Ihre Angaben.';
+         if (response.status === 409) this.refreshAccessPolicy();
        }
      });
  }
@@ -1791,6 +1808,7 @@ class App {
    this.fields = [];
    this.page = 'accounts';
    this.fetch('/api/admin/accounts');
+   this.refreshAccessPolicy();
  }
  lock(account:any){this.http.post('/api/admin/accounts/'+account.id+'/lock',{}).subscribe({next:()=>this.loadAccounts(),error:()=>this.error='Kontostatus konnte nicht geändert werden.'});}
  loadNewsletters(){this.page='newsletters';this.fetch('/api/admin/newsletters');}
@@ -1798,6 +1816,7 @@ class App {
  sendNewsletter(id:number){if(!confirm('Diesen Newsletter jetzt an alle Abonnenten senden?'))return;this.http.post('/api/admin/newsletters/'+id+'/send',{}).subscribe({next:()=>this.message='Newsletter versendet.',error:()=>this.error='Versand fehlgeschlagen.'});}
  subscribe(){this.http.post('/api/public/subscribe',{subscriberEmail:this.subscriptionEmail}).subscribe({next:()=>{this.message='Newsletter abonniert.';this.subscriptionEmail='';},error:()=>this.error='Anmeldung zum Newsletter fehlgeschlagen.'});}
  createAccount(role: string): void {
+   if (this.accessPolicyLoaded && !this.registrationAllowed) return;
    if (role === 'CUSTOMER') {
      this.newRole = role;
      this.error = '';
@@ -1831,8 +1850,9 @@ class App {
          this.message = 'Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';
          this.loadAccounts();
        },
-       error: () => {
-         if (stillEditing()) this.error = 'Konto konnte nicht erstellt werden.';
+       error: response => {
+         if (stillEditing()) this.error = response.status === 409 ? 'Das Demo-Limit von 10 Konten ist erreicht.' : 'Konto konnte nicht erstellt werden.';
+         if (response.status === 409) this.refreshAccessPolicy();
        }
      });
  }
@@ -1849,7 +1869,7 @@ class App {
  openContact(){this.page='contact';this.draft={};this.attachments=[];this.fields=[{key:'email',label:'E-Mail',type:'email',required:true},{key:'message',label:'Nachricht (maximal 800 Zeichen)',required:true}];}
  contactFiles(e:Event){this.attachments=Array.from((e.target as HTMLInputElement).files||[]);}
  openPasswordHelp(view: 'password-help' | 'registration-confirmation' = 'password-help'){this.page=view;this.draft={};this.fields=[{key:'email',label:'Registrierte E-Mail-Adresse',type:'email',required:true}];}
- save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message=this.newRole==='EMPLOYEE'?'Mitarbeiterkonto angelegt. Bis zur Bestätigung per E-Mail und Passwortvergabe bleibt es gesperrt.':'Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:()=>this.error='Konto konnte nicht erstellt werden.'});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.saveProfile();return;}this.busy=true;
+ save(){this.error='';if(this.page==='reset'){this.completePasswordReset();return;}if(this.page==='password-help'||this.page==='registration-confirmation'){this.http.post('/api/public/'+this.page,this.draft).subscribe({next:()=>{this.message='Falls ein Konto existiert, wurde eine E-Mail mit den Hinweisen gesendet.';this.page='login';},error:()=>this.error='E-Mail konnte nicht angefordert werden.'});return;}if(this.page==='contact'){if(this.attachments.length>5||this.attachments.some(f=>f.size>5*1024*1024)||String(this.draft.message).length>800){this.error='Bitte Größen- und Zeichenbegrenzung einhalten.';return;}const data=new FormData();data.append('email',this.draft.email);data.append('message',this.draft.message);this.attachments.forEach(f=>data.append('images',f));this.http.post('/api/public/contact',data).subscribe({next:()=>{this.draft={};this.attachments=[];this.message='Nachricht gesendet.';},error:()=>this.error='Nachricht konnte nicht gesendet werden.'});return;}if(this.page==='account-create'){this.http.post('/api/admin/accounts?role='+this.newRole,this.draft).subscribe({next:()=>{this.message=this.newRole==='EMPLOYEE'?'Mitarbeiterkonto angelegt. Bis zur Bestätigung per E-Mail und Passwortvergabe bleibt es gesperrt.':'Konto erstellt. Zugangsdaten wurden per E-Mail gesendet.';this.loadAccounts();},error:response=>{this.error=response.status===409?'Das Demo-Limit von 10 Konten ist erreicht.':'Konto konnte nicht erstellt werden.';if(response.status===409)this.refreshAccessPolicy();}});return;}if(this.page==='newsletter'){const data=new FormData();data.append('titel',this.draft.titel);data.append('description',this.draft.description);this.attachments.forEach((f,i)=>data.append('imageDtoList['+i+'].image',f));this.http.post('/api/admin/newsletters',data).subscribe({next:()=>this.loadNewsletters(),error:()=>this.error='Newsletter konnte nicht gespeichert werden.'});return;}if(this.page==='password'){this.changeOwnPassword();return;}if(this.page==='profile'){this.saveProfile();return;}this.busy=true;
  const data = new FormData();
  for (const field of this.fields) {
    let value = this.draft[field.key];

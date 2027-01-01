@@ -44,4 +44,3 @@ public class OrderEntity {
     @OneToMany(mappedBy = "orderEntity")
     private List<OrderPosition> orderPositionList;
 }
-

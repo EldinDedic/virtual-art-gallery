@@ -97,6 +97,9 @@ public class ImageService {
     private Resource resolveImage(String storedPath) throws IOException {
         if (storedPath == null) throw new IOException("Invalid image reference");
         String name = imageName(storedPath);
+        if (storedPath.matches("sample-[1-8][.]png")) {
+            return new ClassPathResource("samples/" + storedPath);
+        }
         if (PLACEHOLDER_NAMES.contains(name)) {
             return new ClassPathResource("static/vag-assets/artwork-placeholder.png");
         }

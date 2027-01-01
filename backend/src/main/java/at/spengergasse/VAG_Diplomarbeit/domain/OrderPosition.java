@@ -72,4 +72,3 @@ public class OrderPosition {
     @JoinColumn (name ="artwork_id")
     private Artwork artwork;
 }
-

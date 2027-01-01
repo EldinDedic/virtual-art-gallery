@@ -81,8 +81,8 @@
 		</dependency>
 
 		<!-- Vaadin -->
-		
-		
+
+
 
 		<!-- Databases -->
 		<dependency>
@@ -132,7 +132,7 @@
 			<version>2.10.0</version>
 			<scope>test</scope>
 		</dependency>
-		
+
 
 		<!-- Mail Dependencies -->
 		<dependency>
@@ -154,7 +154,7 @@
 	<!-- Dependency Management -->
 	<dependencyManagement>
 		<dependencies>
-			
+
 		</dependencies>
 	</dependencyManagement>
 
@@ -191,7 +191,7 @@
 					</excludes>
 				</configuration>
 			</plugin>
-			
+
 		</plugins>
 	</build>
 </project>

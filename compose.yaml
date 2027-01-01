@@ -1,4 +1,4 @@
-name: vag-history-local
+name: vag-public-local
 
 services:
   db:
@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${DB_BOOTSTRAP_PASSWORD:?Set DB_BOOTSTRAP_PASSWORD in .env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     ports:
-      - "127.0.0.1:25433:5432"
+      - "127.0.0.1:${VAG_DB_PORT:-25433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./database/init/01-create-app-role.sql:/docker-entrypoint-initdb.d/01-create-app-role.sql:ro
@@ -24,8 +24,8 @@ services:
     environment:
       MP_DATABASE: /data/mailpit.db
     ports:
-      - "127.0.0.1:21025:1025"
-      - "127.0.0.1:26026:8025"
+      - "127.0.0.1:${VAG_SMTP_PORT:-21025}:1025"
+      - "127.0.0.1:${VAG_MAIL_WEB_PORT:-26026}:8025"
     volumes:
       - mailpit-data:/data
 
@@ -36,7 +36,7 @@ services:
       context: ./frontend
       target: presentation
     ports:
-      - "127.0.0.1:2026:80"
+      - "127.0.0.1:${VAG_WEB_PORT:-2026}:80"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ && wget -q -O /dev/null http://127.0.0.1/api/public/ready"]
       interval: 5s
@@ -51,13 +51,13 @@ services:
     profiles: [app]
     build: ./backend
     ports:
-      - "127.0.0.1:28085:18085"
+      - "127.0.0.1:${VAG_API_PORT:-28085}:18085"
     environment:
       PORT: 18085
       BIND_ADDRESS: 0.0.0.0
       SPRING_PROFILES_ACTIVE: local
       VAG_SECURITY_LOGIN_TRUSTED_PROXY: frontend
-      PUBLIC_ORIGIN: http://localhost:2026
+      PUBLIC_ORIGIN: http://localhost:${VAG_WEB_PORT:-2026}
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env}
       MAIL_PORT: 1025
       MAIL_HOST: mail
@@ -65,8 +65,9 @@ services:
       DB_USER: vag_app
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      VAG_DEMO_PRUNING: ${VAG_DEMO_PRUNING:-false}
+      VAG_SAMPLE_DATA: ${VAG_SAMPLE_DATA:-false}
       DEMO_DATA: ${DEMO_DATA:-false}
-      VAG_DEMO_ADMIN_PASSWORD: ${VAG_DEMO_ADMIN_PASSWORD:-}
       VAG_DEMO_EMPLOYEE_PASSWORD: ${VAG_DEMO_EMPLOYEE_PASSWORD:-}
       VAG_DEMO_CUSTOMER_PASSWORD: ${VAG_DEMO_CUSTOMER_PASSWORD:-}
       ORIGINAL_MEDIA_DIRECTORY: /app/data/codex/seed-originals

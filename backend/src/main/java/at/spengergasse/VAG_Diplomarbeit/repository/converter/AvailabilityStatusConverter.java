@@ -36,5 +36,3 @@ public class AvailabilityStatusConverter implements AttributeConverter<Availabil
         };
     }
 }
-
-

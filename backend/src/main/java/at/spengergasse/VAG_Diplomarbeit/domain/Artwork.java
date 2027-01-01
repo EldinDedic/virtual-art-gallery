@@ -68,4 +68,3 @@ public class Artwork {
         this.price = sellPrice;
     }*/
 }
-

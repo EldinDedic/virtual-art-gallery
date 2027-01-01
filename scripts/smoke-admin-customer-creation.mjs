@@ -38,13 +38,16 @@ const browser = await chromium.launch({channel: 'msedge', headless: true});
 try {
   const page = await browser.newPage({locale: 'de-AT', viewport: {width: 390, height: 844}});
   const writes = [];
+  let capacity = true;
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
   await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-admin-session'));
   await page.route('**/api/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.pathname === '/api/me') {
+    if (url.pathname === '/api/public/access-policy') {
+      await route.fulfill({json:{registrationAllowed:capacity,accounts:[]}});
+    } else if (url.pathname === '/api/me') {
       await route.fulfill({json: {username: 'fixture-admin', roles: [{authority: 'ROLE_ADMIN'}]}});
     } else if (url.pathname === '/api/admin/accounts' && request.method() === 'POST') {
       writes.push({role: url.searchParams.get('role'), customer: request.postDataJSON()});
@@ -127,7 +130,7 @@ try {
   await field('zipCode').fill(String(validCustomer.zipCode));
 
   await save.click();
-  await page.getByText('Konto konnte nicht erstellt werden.', {exact: true}).waitFor();
+  await page.getByText('Das Demo-Limit von 10 Konten ist erreicht.', {exact: true}).waitFor();
   assert.equal(await field('phoneNumber').inputValue(), validCustomer.phoneNumber);
   assert.equal(await field('birthdate').inputValue(), validCustomer.birthdate);
   await save.click();
@@ -138,6 +141,12 @@ try {
   await openCustomerForm.click();
   assert.equal(await fieldErrors.count(), 0);
   assert.equal(await requiredError.count(), 0);
+  capacity = false;
+  await page.goto(new URL('/#/accounts', app).href);
+  await page.getByText('Demo-Limit von 10 Konten erreicht.', {exact:true}).waitFor();
+  for (const label of ['Kunde anlegen','Mitarbeiter anlegen','Administrator anlegen']) {
+    assert(await page.getByRole('button',{name:label,exact:true}).isDisabled());
+  }
   console.log('Edge: Pflichtfelder, Fokus, Korrekturen, Formaterkennung, Eingabeerhalt und CUSTOMER-Request geprüft.');
 } finally {
   await browser.close();

@@ -331,7 +331,7 @@ export class OrderHistoryComponent {
   protected readonly openTask = openTask;
 
   protected readonly visibleOrders = computed(() => {
-    if (!this.staff()) return this.orders();
+    if (!this.staff()) return this.orders().filter(order => !['COMPLETED', 'CANCELLED', 'REJECTED', 'REFUNDED'].includes(order.status));
     const id = this.focusedOrderId();
     const orders = id === null ? this.orders() : this.orders().filter(order => String(order.id) === id);
     if (!this.employee()) return orders;

@@ -29,6 +29,8 @@ public class GalleryController {
  private final LoginClientAddress loginClientAddress;
  private final JwtService jwt;
  private final RegistrationService registration;
+ private final DemoPresentation demoPresentation;
+ private final UserService userService;
  private final PasswordResetService passwords;
  private final Validator validator;
  private final org.springframework.boot.availability.ApplicationAvailability availability;
@@ -105,6 +107,10 @@ public class GalleryController {
      } finally {
          loginAttempts.finish(username, failed);
      }
+ }
+ @GetMapping("/access-policy")
+ ResponseEntity<DemoPresentation.AccessPolicy> accessPolicy() {
+     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(demoPresentation.accessPolicy(userService.hasAccountCapacity()));
  }
  @PostMapping("/register")
  void register(@RequestBody CustomerDtos.RegistrationDto dto) {

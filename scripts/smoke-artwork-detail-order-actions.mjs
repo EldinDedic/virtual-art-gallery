@@ -199,9 +199,9 @@ try {
   await date(13).click();
   await checkout.getByRole('button', {name: 'Zeitraum übernehmen', exact: true}).click();
   await checkout.getByText('Leihe von Fr, 11. Dez. 2026 bis So, 13. Dez. 2026', {exact: true}).waitFor();
-  assert.equal(await checkout.getByText('Lieferung am Do, 10. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
-  const rentalPickup = checkout.getByText('Abholung am Mo, 14. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true});
-  assert.equal(await rentalPickup.isVisible(), true);
+  assert.equal(await checkout.getByText('Abholung am Do, 10. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
+  const rentalReturn = checkout.getByText('Rückgabe am Mo, 14. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true});
+  assert.equal(await rentalReturn.isVisible(), true);
   assert.match(await checkout.locator('.checkout-total').innerText(), /370,00/);
   assert.equal(await checkout.getByText(/^Kaution · .*175,00/).isVisible(), true);
   assert.equal(await checkout.getByText(/Kaution bereits bezahlt/).count(), 0);
@@ -211,24 +211,24 @@ try {
   const rentalEdit = rentalLine.getByRole('button', {name: 'Zeitraum ändern', exact: true});
   assert.deepEqual(await rentalLine.locator('time').evaluateAll(elements => elements.map(date => date.dateTime)),
     ['2026-12-11', '2026-12-13', '2026-12-10', '2026-12-14']);
-  const depositRefund = 'Ist das Bild bei der Abholung nach der letzten Leihperiode in einwandfreiem Zustand, '
+  const depositRefund = 'Ist das Bild bei der Rückgabe nach der letzten Leihperiode in einwandfreiem Zustand, '
     + 'wird die Kaution per Sofortüberweisung zurückgezahlt.';
   assert.equal(await rentalLine.getByText(/250,00/).count(), 0);
   assert.equal(await purchaseLine.getByText(/120,00/).isVisible(), true);
   assert.equal(await purchaseLine.getByText(/Mietgebühr pro Tag/).count(), 0);
   for (const width of [1380, 800, 320]) {
     await page.setViewportSize({width, height: 900});
-    const [edit, remove, pickup, fee, dailyRate, note, deposit] = await Promise.all([
+    const [edit, remove, returnDate, fee, dailyRate, note, deposit] = await Promise.all([
       rentalEdit,
       rentalLine.getByRole('button', {name: 'Entfernen', exact: true}),
-      rentalPickup,
+      rentalReturn,
       rentalLine.getByText(/^Mietgebühr · .*75,00/),
       rentalLine.getByText(/^Mietgebühr pro Tag · .*25,00/),
       rentalLine.getByText('Der Kaufpreis des Bildes dient als Kaution. ' + depositRefund, {exact: true}),
       rentalLine.getByText(/^Kaution · .*175,00/)
     ].map(locator => locator.boundingBox()));
-    assert.ok(edit && remove && pickup && fee && dailyRate && note && deposit);
-    assert.ok(dailyRate.y >= pickup.y + pickup.height && fee.y >= pickup.y + pickup.height);
+    assert.ok(edit && remove && returnDate && fee && dailyRate && note && deposit);
+    assert.ok(dailyRate.y >= returnDate.y + returnDate.height && fee.y >= returnDate.y + returnDate.height);
     assert.ok(edit.y >= Math.max(fee.y + fee.height, dailyRate.y + dailyRate.height));
     assert.ok(note.y >= Math.max(edit.y + edit.height, remove.y + remove.height) && deposit.y >= note.y + note.height);
     assert.ok(Math.abs((fee.x + fee.width) - (deposit.x + deposit.width)) <= 1);
@@ -277,8 +277,8 @@ try {
   assert.equal(await rentalLine.getByText(depositRefund, {exact: true}).isVisible(), true);
   assert.equal(await checkout.getByText(/^Kaution ·/).count(), 0);
   assert.equal(await checkout.getByText('Das Bild bleibt bei dir.', {exact: true}).isVisible(), true);
-  assert.equal(await rentalLine.getByText('Abholung am Di, 15. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
-  assert.equal(await rentalLine.getByText(/^Lieferung am/).count(), 0);
+  assert.equal(await rentalLine.getByText('Rückgabe am Di, 15. Dez. 2026 zwischen 08:00 – 17:00 Uhr', {exact: true}).isVisible(), true);
+  assert.equal(await rentalLine.getByText(/^Abholung am/).count(), 0);
   assert.match(await checkout.locator('.checkout-total').innerText(), /145,00/);
   assert.deepEqual(rentalQuotes.at(-1), {from:'2026-12-14', through:'2026-12-14', continuationOnly:'true'});
   await purchaseLine.getByRole('button', {name: 'Entfernen', exact: true}).click();

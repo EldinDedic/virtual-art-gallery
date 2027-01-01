@@ -15,13 +15,11 @@ public class DemoPresentation {
 
     public DemoPresentation(Environment environment,
                             @Value("${vag.checkout.demo-enabled:false}") boolean demo,
-                            @Value("${VAG_DEMO_ADMIN_PASSWORD:}") String adminPassword,
                             @Value("${VAG_DEMO_EMPLOYEE_PASSWORD:}") String employeePassword,
                             @Value("${VAG_DEMO_CUSTOMER_PASSWORD:}") String customerPassword) {
         enabled = demo && environment.acceptsProfiles(Profiles.of("(local | demo) & !prod & !production"));
         var configured = new ArrayList<DemoAccount>();
         if (enabled) {
-            addAccount(configured, "Admin", "admin", adminPassword);
             addAccount(configured, "Employee", "employee", employeePassword);
             addAccount(configured, "Customer", "customer", customerPassword);
         }
@@ -29,7 +27,7 @@ public class DemoPresentation {
     }
 
     private static void addAccount(List<DemoAccount> accounts, String role, String username, String password) {
-        if (!password.isBlank()) accounts.add(new DemoAccount(role, username, password));
+        if (!password.isBlank()) accounts.add(new DemoAccount(role, username));
     }
 
     public boolean enabled() {
@@ -40,6 +38,6 @@ public class DemoPresentation {
         return new AccessPolicy(!enabled || accountSlotAvailable, accounts);
     }
 
-    public record DemoAccount(String role, String username, String password) {}
+    public record DemoAccount(String role, String username) {}
     public record AccessPolicy(boolean registrationAllowed, List<DemoAccount> accounts) {}
 }

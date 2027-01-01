@@ -43,17 +43,17 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     void deleteByUsername(String username);
 
     @Query("""
-                SELECT u 
-                FROM User u 
-                JOIN u.roles r 
+                SELECT u
+                FROM User u
+                JOIN u.roles r
                 WHERE r = :role
             """)
     Page<User> findAllByRole(Role role, Pageable pageable);
 
     @Query("""
-                SELECT COUNT(u) 
-                FROM User u 
-                JOIN u.roles r 
+                SELECT COUNT(u)
+                FROM User u
+                JOIN u.roles r
                 WHERE r = :role
             """)
     Integer countByRole(Role role);

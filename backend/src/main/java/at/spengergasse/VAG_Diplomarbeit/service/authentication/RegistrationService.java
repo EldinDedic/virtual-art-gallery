@@ -158,4 +158,3 @@ public class RegistrationService {
         return userService.getUserByEmail(email).isPresent();
     }
 }
-

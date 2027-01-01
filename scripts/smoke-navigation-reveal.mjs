@@ -31,6 +31,7 @@ try {
     if (role) await page.addInitScript(() => sessionStorage.setItem('vag-token', 'fixture-session'));
     await page.route('**/api/**', route => {
       const {pathname} = new URL(route.request().url());
+      if (pathname === '/api/public/access-policy') return route.fulfill({json: {registrationAllowed:true, accounts:[]}});
       if (pathname === '/api/public/artists') return route.fulfill({json: artists});
       if (pathname === '/api/public/artworks') return route.fulfill({json: artworks});
       if (pathname === '/api/me') {

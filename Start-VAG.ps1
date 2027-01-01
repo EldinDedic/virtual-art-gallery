@@ -11,4 +11,5 @@ if ($Mode -eq 'Development') {
 }
 docker compose @composeFiles --profile app up -d --build --wait
 if ($LASTEXITCODE -ne 0) { throw 'Docker-Start fehlgeschlagen. Bitte Docker Desktop und die angezeigte Fehlermeldung prüfen.' }
-Write-Host "Virtual Art Gallery ($Mode): http://localhost:2026"
+$port = if ($env:VAG_WEB_PORT) { $env:VAG_WEB_PORT } else { 2026 }
+Write-Host "Virtual Art Gallery ($Mode): http://localhost:$port"

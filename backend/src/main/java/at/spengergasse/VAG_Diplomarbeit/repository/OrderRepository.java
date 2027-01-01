@@ -17,7 +17,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     Optional<OrderEntity> findByCustomerIdAndCheckoutRequestId(long customerId, UUID requestId);
 
     @EntityGraph(attributePaths = {"customer", "orderPositionList.artwork", "orderPositionList.rentalDeposit"})
-    List<OrderEntity> findByCustomerUserUsernameOrderByOrderIdDesc(String username);
+    List<OrderEntity> findByCustomerUserUsernameAndOrderStatusInOrderByOrderIdDesc(String username, Set<OrderStatus> statuses);
 
     @EntityGraph(attributePaths = {"customer", "orderPositionList.artwork", "orderPositionList.rentalDeposit"})
     List<OrderEntity> findAllByOrderByOrderIdDesc();

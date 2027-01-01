@@ -47,14 +47,14 @@ import {RentalPeriodComponent} from './rental-period.component';
                     </p>
                     @if (quote?.deliveryOn; as delivery) {
                       <p>
-                        Lieferung am <time [attr.datetime]="delivery">{{(delivery + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>&ngsp;<span class="checkout-appointment-hours">zwischen <span class="checkout-time-range">08:00 – 17:00 Uhr</span></span>
+                        Abholung am <time [attr.datetime]="delivery">{{(delivery + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>&ngsp;<span class="checkout-appointment-hours">zwischen <span class="checkout-time-range">08:00 – 17:00 Uhr</span></span>
                       </p>
                     } @else if (quote?.continuation) {
                       <p>Das Bild bleibt bei dir.</p>
                     }
                     @if (quote?.pickupOn; as pickup) {
                       <p>
-                        Abholung am <time [attr.datetime]="pickup">{{(pickup + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>&ngsp;<span class="checkout-appointment-hours">zwischen <span class="checkout-time-range">08:00 – 17:00 Uhr</span></span>
+                        Rückgabe am <time [attr.datetime]="pickup">{{(pickup + 'T00:00:00Z') | date:rentalDateFormat:'UTC'}}</time>&ngsp;<span class="checkout-appointment-hours">zwischen <span class="checkout-time-range">08:00 – 17:00 Uhr</span></span>
                       </p>
                     }
                   } @else {
@@ -90,7 +90,7 @@ import {RentalPeriodComponent} from './rental-period.component';
                   <div class="checkout-rental-deposit">
                     <p>
                       {{quote.paidDeposit === null ? 'Der Kaufpreis des Bildes dient als Kaution. ' : ''}}Ist das Bild
-                      bei der Abholung nach der letzten Leihperiode in einwandfreiem Zustand, wird die Kaution per
+                      bei der Rückgabe nach der letzten Leihperiode in einwandfreiem Zustand, wird die Kaution per
                       Sofortüberweisung zurückgezahlt.
                     </p>
                     @if (quote.paidDeposit !== null) {

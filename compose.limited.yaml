@@ -1,0 +1,9 @@
+# Optionales lokales Profil für einen knappen Arbeitsspeicher.
+services:
+  app:
+    mem_limit: 512000000
+    memswap_limit: 512000000
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:TieredStopAtLevel=1 -Xmx192m"
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "4"
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "0"

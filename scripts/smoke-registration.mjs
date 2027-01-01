@@ -31,6 +31,13 @@ const registration = {
   firstname: 'Demo', lastname: 'Fixture', birthdate: '1990-01-01', phoneNumber: '+431234567',
   street: 'Beispielgasse', houseNumber: '1', zipCode: 1010, city: 'Wien', country: 'Österreich',
 };
+const policy = await fetch(new URL('/api/public/access-policy', app)).then(response => response.json());
+if (!policy.registrationAllowed) {
+  assert.equal((await post('/api/public/register', registration)).status, 409);
+  assert.equal((await post('/api/public/login', {username,password})).status, 401);
+  console.log('Demo-Kontolimit erreicht. Registrierung wird abgewiesen.');
+  process.exit(0);
+}
 assert.equal((await post('/api/public/register', registration)).status, 200);
 assert.equal((await post('/api/public/register', registration)).status, 409);
 assert.equal((await post('/api/public/login', {username, password})).status, 401);

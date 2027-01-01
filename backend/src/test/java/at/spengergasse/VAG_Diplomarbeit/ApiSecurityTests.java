@@ -22,4 +22,3 @@ class ApiSecurityTests {
  @Test void authenticatedProfileHasNoPassword()throws Exception{mvc.perform(get("/api/me").with(user("customer").roles("CUSTOMER"))).andExpect(status().isOk()).andExpect(jsonPath("$.username").value("customer")).andExpect(jsonPath("$.password").doesNotExist());}
  @Test void customerCannotModifyArtists()throws Exception{mvc.perform(post("/api/admin/artists").with(user("customer").roles("CUSTOMER"))).andExpect(status().isForbidden());}
 }
-

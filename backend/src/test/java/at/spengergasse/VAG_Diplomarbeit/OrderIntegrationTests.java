@@ -285,6 +285,10 @@ class OrderIntegrationTests {
         var afterHoliday = holiday.plusDays(1);
         verifyRental("owner", beforeHoliday, beforeHoliday, 400);
         verifyRental("owner", afterHoliday, afterHoliday, 400);
+        mvc.perform(get("/api/orders/rental-quote/" + artworkId).with(user("owner").roles("CUSTOMER"))
+                        .param("from", beforeHoliday.toString()).param("through", beforeHoliday.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("Wähle ein Mietende, auf das ein Rückgabetag folgt."));
         quote("owner", beforeHoliday, holiday)
                 .andExpect(jsonPath("$.rentalAmount").value(30))
                 .andExpect(jsonPath("$.deliveryOn").value("2027-01-04"))
@@ -310,7 +314,8 @@ class OrderIntegrationTests {
             verifyRental("owner", start, start, 400);
             mvc.perform(get("/api/orders/rental-quote/" + artworkId).with(user("owner").roles("CUSTOMER"))
                             .param("from", start.toString()).param("through", start.toString()))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isBadRequest())
+                    .andExpect(status().reason("Für eine neue Leihe muss der Abholtag am Vortag des Mietbeginns frühestens morgen liegen."));
             rent("owner", start, start, 140).andExpect(status().isBadRequest());
         }
         long id = paidOrderId(rent("owner", friday, sunday, 170)
@@ -343,6 +348,29 @@ class OrderIntegrationTests {
                 .andExpect(jsonPath("$[0].items[0].rentThrough").value("2027-01-08"))
                 .andExpect(jsonPath("$[0].items[0].deliveryOn").value("2027-01-05"))
                 .andExpect(jsonPath("$[0].items[0].pickupOn").value("2027-01-11"));
+    }
+
+    @Test
+    void cancellingExtensionAfterPickupRestoresOriginalReturnObligation() throws Exception {
+        var friday = next(DayOfWeek.FRIDAY);
+        var sunday = friday.plusDays(2);
+        var monday = sunday.plusDays(1);
+        long first = paidOrderId(rent("owner", friday, sunday, 170));
+        long continuation = paidOrderId(rent("owner", monday, monday, 15));
+        var handover = "/api/staff/orders/" + first + "/items/" + artworkId + "/handover";
+        mvc.perform(post(handover).with(user("staff").roles("EMPLOYEE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(simulated(handover, "RENTAL_PICKUP", RENTAL_CHECKS)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SHIPPED"));
+        changeStatus(first, "CANCEL").andExpect(status().isConflict());
+        changeStatus(continuation, "CANCEL").andExpect(status().isOk());
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(first))
+                .andExpect(jsonPath("$[0].items[0].qrPurpose").value("RENTAL_RETURN"))
+                .andExpect(jsonPath("$[0].items[0].scheduledReturnOn").value(monday.toString()));
+        mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(first));
+        verifyBookingStatus(artworkId, "RENTED");
     }
 
     @Test
@@ -426,7 +454,9 @@ class OrderIntegrationTests {
                 .andExpect(jsonPath("$[0].id").value(continuation))
                 .andExpect(jsonPath("$[0].items[0].pickupReportedAt").value(NOW.toString()));
         mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/orders/deposit-notices").with(user("owner").roles("CUSTOMER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(post(transfer).with(user("staff").roles("EMPLOYEE"))).andExpect(status().isForbidden());
@@ -617,8 +647,7 @@ class OrderIntegrationTests {
         mvc.perform(post(adminBase + "/deposit-transfer").with(user("admin").roles("ADMIN"))).andExpect(status().isConflict());
         mvc.perform(post(adminBase + "/damage-review").with(user("staff").roles("EMPLOYEE"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER"))).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].customerFirstname").doesNotExist())
-                .andExpect(jsonPath("$[0].items[0].returnNotes").doesNotExist());
+                .andExpect(jsonPath("$.length()").value(0));
         mvc.perform(post(adminBase + "/damage-review").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
         mvc.perform(post(adminBase + "/deposit-transfer").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
     }
@@ -648,7 +677,8 @@ class OrderIntegrationTests {
         mvc.perform(get("/api/staff/orders").with(user("admin").roles("ADMIN")))
                 .andExpect(jsonPath("$.length()").value(53));
         mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
-                .andExpect(jsonPath("$.length()").value(53));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(openPurchase));
     }
 
     @Test
@@ -841,6 +871,8 @@ class OrderIntegrationTests {
         mvc.perform(get("/api/staff/orders").with(user("staff").roles("EMPLOYEE")))
                 .andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/orders").with(user("owner").roles("CUSTOMER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/staff/orders").with(user("admin").roles("ADMIN")))
                 .andExpect(jsonPath("$[0].status").value("COMPLETED"))
                 .andExpect(jsonPath("$[0].items[0].qrToken").doesNotExist());
         assertThat(positionCount(id)).isEqualTo(1);

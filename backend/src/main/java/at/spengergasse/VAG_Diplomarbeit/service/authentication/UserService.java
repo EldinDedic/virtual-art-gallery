@@ -14,6 +14,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import at.spengergasse.VAG_Diplomarbeit.service.DemoPresentation;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -25,8 +29,26 @@ public class UserService {
 
     @Autowired private UserRepository userRepository;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private DemoPresentation demoPresentation;
+    @Autowired private JdbcTemplate database;
+    private static final long DEMO_ACCOUNT_LIMIT = 10;
 
+    public boolean hasAccountCapacity() {
+        return !demoPresentation.enabled() || userRepository.count() < DEMO_ACCOUNT_LIMIT;
+    }
+
+    private void requireAccountCapacity() {
+        if (!demoPresentation.enabled()) return;
+        // Alle Kontoanlagen laufen in einer Transaktion. Diese Sperre serialisiert konkurrierende Inserts.
+        database.execute("LOCK TABLE registered_user IN SHARE ROW EXCLUSIVE MODE");
+        if (!hasAccountCapacity()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Das Demo-Limit von 10 Konten ist erreicht.");
+        }
+    }
+
+    @Transactional
     public String add(User user) {
+        requireAccountCapacity();
         // Encode password before saving the user
         user.setPassword(passwordEncoder.encode(user.getPassword()));
         userRepository.save(user);
@@ -34,7 +56,9 @@ public class UserService {
                 .formatted(user.getUsername());
     }
 
+    @Transactional
     public User add(String username, String password, String email, Set<Role> roles) {
+        requireAccountCapacity();
         User newUser = new User();
         newUser.setUsername(username);
         newUser.setPassword(passwordEncoder.encode(password));
@@ -51,7 +75,9 @@ public class UserService {
         return userRepository.save(newUser);
     }
 
+    @Transactional
     public User add(String username, String email, Set<Role> roles) {
+        requireAccountCapacity();
         User newUser = new User();
         newUser.setUsername(username);
         newUser.setPassword(passwordEncoder.encode(PasswordGenerator.generatePassword()));

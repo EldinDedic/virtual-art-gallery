@@ -112,4 +112,3 @@ if(createTechniqueDto.getCreateMaterialDtoList()==null)createTechniqueDto.setCre
     }
 
 }
-

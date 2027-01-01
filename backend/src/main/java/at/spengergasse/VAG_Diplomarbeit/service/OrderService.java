@@ -215,7 +215,7 @@ public class OrderService {
             }
             if (!RentalLogistics.isServiceDay(through.plusDays(1))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Wähle ein Mietende, auf das ein Abholtag folgt.");
+                        "Wähle ein Mietende, auf das ein Rückgabetag folgt.");
             }
         }
 
@@ -235,7 +235,7 @@ public class OrderService {
         }
         if (predecessor.isEmpty() && (!precedingDay.isAfter(today) || !RentalLogistics.isServiceDay(precedingDay))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Für eine neue Leihe muss der Liefertag am Vortag des Mietbeginns frühestens morgen liegen.");
+                    "Für eine neue Leihe muss der Abholtag am Vortag des Mietbeginns frühestens morgen liegen.");
         }
         var deposit = predecessor.map(Reservation::getDeposit).filter(RentalDeposit::isHeld).orElse(null);
         return new RentalPeriod(days, predecessor.isPresent(), deposit,
@@ -302,7 +302,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderView> history(String username) {
-        return orders.findByCustomerUserUsernameOrderByOrderIdDesc(username)
+        return orders.findByCustomerUserUsernameAndOrderStatusInOrderByOrderIdDesc(username, OPEN)
                 .stream().map(this::view).toList();
     }
 
