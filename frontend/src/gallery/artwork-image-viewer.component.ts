@@ -19,7 +19,7 @@ interface DetailImage {
   },
   template: `
     @if (wallView) {
-      <vag-customer-wall [gallerySource]="gallerySource()" [title]="title()" [size]="size()" />
+      <vag-customer-wall [artworkId]="artworkId()" [gallerySource]="gallerySource()" [title]="title()" [size]="size()" />
     } @else {
     <div #viewport class="image-viewport" role="group" tabindex="0"
          aria-label="Werkbild. Mit Mausrad oder Plus- und Minustaste zoomen."

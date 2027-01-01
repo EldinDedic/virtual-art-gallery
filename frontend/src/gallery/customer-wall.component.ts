@@ -20,13 +20,14 @@ const maxBytes = 5 * 1024 * 1024;
           <img [src]="photoUrl" alt="Ihre Wand" (load)="photoLoaded($event)">
           @if (placement(); as frame) {
             <div class="placement" [style.width.%]="frame.width" [style.height.%]="frame.height">
-              <img class="artwork-room-frame" [src]="gallerySource()" [alt]="title() + ' an Ihrer Wand'">
+              <img class="artwork-room-frame" [src]="gallerySource()" [alt]="title() + ' an Ihrer Wand'"
+                   (load)="matchGalleryFrame($event)">
             </div>
           }
         </div>
       }
     </div>
-    <p class="instructions">Laden Sie ein Bild von Ihrer Wand hoch oder machen Sie ein Foto von Ihrer Wand, an der Sie Ihr Kunstwerk anbringen möchten.</p>
+    <p class="instructions">Wandfoto hochladen oder frontal aufnehmen. Maße des sichtbaren Wandbereichs eingeben.</p>
     <div class="wall-actions">
       <input #file hidden type="file" accept="image/jpeg,image/png" (change)="chooseFile(file)">
       @if (cameraActive) {
@@ -38,14 +39,14 @@ const maxBytes = 5 * 1024 * 1024;
       }
     </div>
     <form #wallForm="ngForm" (ngSubmit)="save()">
-      <vag-artwork-size-input name="wallSize" [ngModel]="wallSize()" (ngModelChange)="wallSize.set($event)"
+      <vag-artwork-size-input caption="Wandmaße" name="wallSize" [ngModel]="wallSize()" (ngModelChange)="wallSize.set($event)"
                               required [disabled]="busy || cameraActive" />
       <div class="wall-actions">
         <button type="submit" [disabled]="busy || cameraActive || !photoUrl || wallForm.invalid || !changed">
-          Wand speichern
+          Referenz speichern
         </button>
         @if (savedSize) {
-          <button type="button" [disabled]="busy || cameraActive" (click)="deleteWall()">Wand löschen</button>
+          <button type="button" [disabled]="busy || cameraActive" (click)="deleteWall()">Referenz löschen</button>
         }
       </div>
     </form>
@@ -57,7 +58,7 @@ const maxBytes = 5 * 1024 * 1024;
     :host {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(8rem, 1fr) auto auto auto;
+      grid-template-rows: 1fr auto auto auto;
       gap: .45rem;
       min-block-size: 0;
       min-inline-size: 0;
@@ -69,9 +70,10 @@ const maxBytes = 5 * 1024 * 1024;
       container-type: size;
       display: grid;
       place-items: center;
-      background: #fff;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
       overflow: hidden;
     }
+    .wall-preview:has(.wall-photo, video:not([hidden])) { min-block-size: 4rem; }
     video { width: 100%; height: 100%; object-fit: contain; }
     .wall-photo {
       inline-size: min(100%, calc(100cqh * var(--photo-ratio)));
@@ -86,18 +88,38 @@ const maxBytes = 5 * 1024 * 1024;
       transform: translate(-50%, -50%);
       container-type: size;
     }
-    .placement img { --frame-unit: min(.25cqw, .25cqh); }
+    .placement img {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: var(--card-width, 100%);
+      height: var(--card-height, 100%);
+      max-width: none;
+      max-height: none;
+      transform: translate(-50%, -50%) scale(min(
+        tan(atan2(100cqw, var(--card-width, 100cqw))),
+        tan(atan2(100cqh, var(--card-height, 100cqh)))));
+    }
     .instructions { background: #ffc49f; color: #482b20; padding: .5rem .65rem; }
     p { margin: 0; font-size: .875rem; line-height: 1.35; }
     p[role="alert"] { color: #98211b; }
-    .wall-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .wall-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+    button:only-child { grid-column: 1 / -1; }
     input[hidden] { display: none; }
-    button { flex: 1 1 9rem; padding: .55rem .5rem; min-block-size: 2.5rem; }
-    form { margin: 0; padding: .5rem .65rem; background: #fff9; }
-    vag-artwork-size-input { display: block; --size-field-gap: .5rem; }
+    button { font-size: .8rem; padding: .4rem .2rem; min-block-size: 2.2rem; }
+    form { margin: 0; padding: .35rem; background: #fff9; font-size: .825rem; }
+    vag-artwork-size-input { display: block; --size-field-gap: .35rem; --size-padding: .45rem; }
+    @media (max-width: 62rem), (max-height: 46rem) {
+      :host { gap: .25rem; }
+      .instructions, form { padding: .25rem .35rem; }
+      p { font-size: .8rem; line-height: 1.2; }
+      button { min-block-size: 2rem; }
+      vag-artwork-size-input { --size-padding: .3rem; }
+    }
   `
 })
 export class CustomerWallComponent implements OnInit, OnDestroy {
+  readonly artworkId = input.required<number>();
   readonly gallerySource = input.required<string>();
   readonly title = input.required<string>();
   readonly size = input<string | null>();
@@ -173,6 +195,18 @@ export class CustomerWallComponent implements OnInit, OnDestroy {
     this.photoUrl = URL.createObjectURL(photo);
   }
 
+  matchGalleryFrame(event: Event): void {
+    const image = event.target as HTMLImageElement;
+    const card = image.ownerDocument.querySelector<HTMLImageElement>(
+      `.artwork-card[data-artwork-id="${this.artworkId()}"] .image-button img`);
+    // Scale the complete gallery card image, including its mat and border.
+    const bounds = card?.getBoundingClientRect();
+    const width = bounds?.width || 260 * Math.min(1, image.naturalWidth / image.naturalHeight);
+    const height = bounds?.height || 260 * Math.min(1, image.naturalHeight / image.naturalWidth);
+    image.style.setProperty('--card-width', width + 'px');
+    image.style.setProperty('--card-height', height + 'px');
+  }
+
   photoLoaded(event: Event): void {
     const image = event.target as HTMLImageElement;
     this.photoRatio.set(image.naturalWidth / image.naturalHeight);
@@ -193,7 +227,7 @@ export class CustomerWallComponent implements OnInit, OnDestroy {
         this.savedSize = this.wallSize();
         this.pendingPhoto = undefined;
         this.busy = false;
-        this.message = 'Ihre Wand ist im Kundenkonto gespeichert.';
+        this.message = 'Ihre Referenz ist im Kundenkonto gespeichert.';
       },
       error: () => this.fail('Die Wand konnte nicht gespeichert werden. Prüfen Sie Foto und Maße.')
     });
@@ -211,7 +245,7 @@ export class CustomerWallComponent implements OnInit, OnDestroy {
         this.savedSize = null;
         this.wallSize.set(null);
         this.busy = false;
-        this.message = 'Ihre Wand wurde gelöscht.';
+        this.message = 'Ihre Referenz wurde gelöscht.';
       },
       error: () => this.fail('Die Wand konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.')
     });

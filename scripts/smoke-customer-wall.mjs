@@ -60,25 +60,41 @@ async function open(account, artworkId, width) {
   });
   await page.goto(new URL('/#/artworks', app).href);
   await page.locator('.navbar-username').waitFor();
-  await page.locator(`[data-artwork-id="${artworkId}"] .image-button`).click();
+  const card = page.locator(`[data-artwork-id="${artworkId}"] .image-button`);
+  await card.locator('img').evaluate(img => img.decode());
+  const bounds = await card.locator('img').boundingBox();
+  await card.click();
   await page.getByRole('button', {name: 'Vorheriges Bild', exact: true}).click();
   const wall = page.locator('vag-customer-wall');
   await wall.getByRole('button', {name: 'Bild hochladen', exact: true}).waitFor();
-  return {page, wall};
+  const preview = wall.locator('.wall-preview');
+  assert.equal(await preview.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+  const buttons = await wall.locator('.wall-actions').first().locator('button').evaluateAll(
+    list => list.map(el => el.getBoundingClientRect().top));
+  assert.equal(buttons[0], buttons[1]);
+  return {page, wall, bounds};
 }
 
-async function checkPlacement(wall, width, height) {
+async function checkPlacement({wall, bounds}, width, height) {
   const frame = wall.locator('.artwork-room-frame');
   await frame.waitFor();
   await frame.evaluate(image => image.decode());
   await wall.locator('.wall-photo > img').evaluate(image => image.decode());
   await wall.evaluate(element => new Promise(resolve => requestAnimationFrame(() => resolve())));
-  const ratio = await frame.evaluate(image => {
-    const box = image.getBoundingClientRect();
+  assert.ok(await wall.evaluate(el => el.scrollHeight <= el.clientHeight + 2), 'Referenzformular zu hoch');
+  const ratio = await frame.evaluate((image, card) => {
+    const box = image.parentElement.getBoundingClientRect();
+    const frame = image.getBoundingClientRect();
+    if (Math.abs(frame.width / frame.height - card.width / card.height) > .01 ||
+        Math.abs(Math.max(frame.width / box.width, frame.height / box.height) - 1) > .01 ||
+        Math.abs(frame.x + frame.width / 2 - box.x - box.width / 2) > 1 ||
+        Math.abs(frame.y + frame.height / 2 - box.y - box.height / 2) > 1) {
+      throw Error('Galerierahmen oder Zentrierung abweichend: ' + JSON.stringify({frame,card,box}));
+    }
     const photo = image.closest('.wall-photo').getBoundingClientRect();
     return [box.width / photo.width, box.height / photo.height,
       (box.x + box.width / 2 - photo.x) / photo.width, (box.y + box.height / 2 - photo.y) / photo.height];
-  });
+  }, bounds);
   for (const [index, expected] of [width, height, .5, .5].entries()) {
     assert.ok(Math.abs(ratio[index] - expected) < .003, `Position ${index}: ${ratio[index]}, erwartet ${expected}`);
   }
@@ -88,27 +104,27 @@ try {
   const first = await open('fixture-one', 1, 1200);
   const wall = first.wall;
   const size = wall.locator('vag-artwork-size-input');
-  const save = wall.getByRole('button', {name: 'Wand speichern'});
+  const save = wall.getByRole('button', {name: 'Referenz speichern'});
   const photo = await first.page.request.get(new URL('/assets/vag/artwork-room.jpg', app).href);
   await wall.locator('input[type="file"]').setInputFiles({
     name: 'wand.jpg', mimeType: 'image/jpeg', buffer: await photo.body()
   });
   await size.getByLabel('Höhe', {exact: true}).fill('240');
   await size.getByLabel('Breite', {exact: true}).fill('360');
-  await checkPlacement(wall, 1 / 3, 1 / 4);
+  await checkPlacement(first, 1 / 3, 1 / 4);
   await save.click();
-  await wall.getByText('Ihre Wand ist im Kundenkonto gespeichert.').waitFor();
+  await wall.getByText('Ihre Referenz ist im Kundenkonto gespeichert.').waitFor();
   await first.page.close();
 
   const second = await open('fixture-one', 2, 390);
-  await checkPlacement(second.wall, 40 / 360, 90 / 240);
+  await checkPlacement(second, 40 / 360, 90 / 240);
   assert.equal(await second.wall.getByLabel('Höhe', {exact: true}).inputValue(), '240');
   assert.equal(await second.wall.getByLabel('Breite', {exact: true}).inputValue(), '360');
   await second.wall.getByRole('button', {name: 'Foto aufnehmen'}).click();
   await second.wall.getByRole('button', {name: 'Snapshot erstellen'}).click();
   await second.page.waitForFunction(() => window.fixtureCamera.getTracks().every(t => t.readyState === 'ended'));
-  await second.wall.getByRole('button', {name: 'Wand speichern'}).click();
-  await second.wall.getByText('Ihre Wand ist im Kundenkonto gespeichert.').waitFor();
+  await second.wall.getByRole('button', {name: 'Referenz speichern'}).click();
+  await second.wall.getByText('Ihre Referenz ist im Kundenkonto gespeichert.').waitFor();
   assert.equal(walls.get('fixture-one').contentType, 'image/jpeg');
   await second.page.close();
 
@@ -116,10 +132,10 @@ try {
   assert.equal(await other.wall.locator('.wall-photo').count(), 0);
   await other.page.close();
   const last = await open('fixture-one', 1, 1200);
-  await checkPlacement(last.wall, 1 / 3, 1 / 4);
+  await checkPlacement(last, 1 / 3, 1 / 4);
   last.page.once('dialog', dialog => dialog.accept());
-  await last.wall.getByRole('button', {name: 'Wand löschen'}).click();
-  await last.wall.getByText('Ihre Wand wurde gelöscht.').waitFor();
+  await last.wall.getByRole('button', {name: 'Referenz löschen'}).click();
+  await last.wall.getByText('Ihre Referenz wurde gelöscht.').waitFor();
   assert.equal(walls.size, 0);
   assert.equal(await last.wall.locator('.wall-photo').count(), 0);
   await last.page.close();

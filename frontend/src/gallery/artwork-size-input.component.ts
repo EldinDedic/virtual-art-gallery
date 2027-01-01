@@ -1,4 +1,4 @@
-import {Component, forwardRef} from '@angular/core';
+import {Component, forwardRef, input} from '@angular/core';
 import {ControlValueAccessor, NG_VALUE_ACCESSOR} from '@angular/forms';
 import {ArtworkSize, formatArtworkSize, parseArtworkSize} from './artwork-size';
 
@@ -11,7 +11,7 @@ import {ArtworkSize, formatArtworkSize, parseArtworkSize} from './artwork-size';
   }],
   template: `
     <fieldset [disabled]="disabled">
-      <legend>Maße</legend>
+      <legend>{{caption()}}</legend>
       <div class="dimensions">
         <label>Höhe
           <input type="text" inputmode="decimal" required [value]="size.height"
@@ -42,13 +42,14 @@ import {ArtworkSize, formatArtworkSize, parseArtworkSize} from './artwork-size';
       margin-top: .5rem;
     }
     label { min-width: 0; }
-    input { margin: .35rem 0 0; }
-    span { padding-block: 12px; }
+    input { margin: .35rem 0 0; padding-block: var(--size-padding, 12px); }
+    span { padding-block: var(--size-padding, 12px); }
     input[aria-invalid="true"] { border-color: #c62828; }
     p { margin: .5rem 0 0; color: #a02222; }
   `
 })
 export class ArtworkSizeInputComponent implements ControlValueAccessor {
+  readonly caption = input('Maße');
   size: ArtworkSize = {height: '', width: ''};
   disabled = false;
   onTouched = () => {};
