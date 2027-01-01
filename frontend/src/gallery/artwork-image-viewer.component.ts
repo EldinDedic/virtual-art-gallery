@@ -3,6 +3,7 @@ import {Component, computed, DestroyRef, inject, input, OnInit, output} from '@a
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {catchError, forkJoin, map, of, switchMap} from 'rxjs';
 import {originalRoomEtag, roomPhoto, roomPlacement} from './artwork-room';
+import {CustomerWallComponent} from './customer-wall.component';
 
 interface DetailImage {
   imageUrl: string;
@@ -10,12 +11,16 @@ interface DetailImage {
 
 @Component({
   selector: 'vag-artwork-image-viewer',
+  imports: [CustomerWallComponent],
   host: {
     '(window:resize)': 'resetZoom()',
     '(window:keydown.arrowleft)': 'keyboardChangeImage($event, -1)',
     '(window:keydown.arrowright)': 'keyboardChangeImage($event, 1)'
   },
   template: `
+    @if (wallView) {
+      <vag-customer-wall [gallerySource]="gallerySource()" [title]="title()" [size]="size()" />
+    } @else {
     <div #viewport class="image-viewport" role="group" tabindex="0"
          aria-label="Werkbild. Mit Mausrad oder Plus- und Minustaste zoomen."
          [class.zoomed]="scale > 1" [class.panning]="drag !== null"
@@ -35,6 +40,7 @@ interface DetailImage {
         }
       </div>
     </div>
+    }
     <div class="image-pagination">
       @if (imageCount > 1) {
         <button type="button" class="image-arrow" aria-label="Vorheriges Bild" aria-keyshortcuts="ArrowLeft"
@@ -135,6 +141,7 @@ export class ArtworkImageViewerComponent implements OnInit {
   readonly gallerySource = input.required<string>();
   readonly title = input.required<string>();
   readonly size = input<string | null>();
+  readonly customer = input(false);
   readonly imageError = output<Event>();
   readonly roomPhoto = roomPhoto;
   readonly placement = computed(() => roomPlacement(this.size()));
@@ -160,21 +167,30 @@ export class ArtworkImageViewerComponent implements OnInit {
         )) : of([])),
         takeUntilDestroyed(this.destroyRef)
       ).subscribe({
-        next: images => this.images = images.filter((image): image is DetailImage => image !== null),
+        next: images => {
+          const wasPreview = this.index > this.images.length;
+          const previousCount = this.images.length;
+          this.images = images.filter((image): image is DetailImage => image !== null);
+          if (wasPreview) this.index += this.images.length - previousCount;
+        },
         error: () => this.images = []
       });
   }
 
   get imageCount(): number {
-    return this.images.length + (this.roomAvailable ? 2 : 1);
+    return 1 + this.images.length + Number(this.roomAvailable) + Number(this.customer());
   }
 
   get roomView(): boolean {
-    return this.roomAvailable && this.index === 1;
+    return this.roomAvailable && this.index === this.images.length + 1;
+  }
+
+  get wallView(): boolean {
+    return this.customer() && this.index === this.imageCount - 1;
   }
 
   get source(): string {
-    return this.images[this.index - (this.roomAvailable ? 2 : 1)]?.imageUrl ?? this.primarySource();
+    return this.images[this.index - 1]?.imageUrl ?? this.primarySource();
   }
 
   disableRoom(): void {

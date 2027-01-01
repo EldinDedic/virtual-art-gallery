@@ -13,6 +13,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.nio.file.StandardOpenOption;
+import java.util.UUID;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -119,6 +124,12 @@ public class ImageService {
     }
 
     private MediaType validateUpload(MultipartFile file, int maxMib) {
+        return decodeUpload(file, maxMib).type();
+    }
+
+    private record DecodedImage(MediaType type, BufferedImage image) {}
+
+    private DecodedImage decodeUpload(MultipartFile file, int maxMib) {
         if (file == null || file.isEmpty() || file.getSize() > maxMib * 1024L * 1024) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Bild ist leer oder größer als " + maxMib + " MiB.");
         }
@@ -134,8 +145,8 @@ public class ImageService {
                         || (long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) {
                     throw new IOException("Image format or dimensions are not allowed");
                 }
-                reader.read(0);
-                return format.equalsIgnoreCase("PNG") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+                var type = format.equalsIgnoreCase("PNG") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+                return new DecodedImage(type, reader.read(0));
             } finally {
                 reader.dispose();
             }
@@ -144,6 +155,60 @@ public class ImageService {
         }
     }
 
+
+    public UUID saveWallPhoto(MultipartFile file) throws IOException {
+        var source = decodeUpload(file, MAX_UPLOAD_MIB).image();
+        double scale = Math.min(1, 1920.0 / Math.max(source.getWidth(), source.getHeight()));
+        int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
+        int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
+        // Encode pixels only. Private uploads must not retain EXIF or location metadata.
+        var photo = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var graphics = photo.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            graphics.drawImage(source, 0, 0, width, height, Color.WHITE, null);
+        } finally {
+            graphics.dispose();
+        }
+        var key = UUID.randomUUID();
+        var path = wallPhotoPath(key);
+        Files.createDirectories(path.getParent());
+        var output = Files.newOutputStream(path, StandardOpenOption.CREATE_NEW);
+        try (output) {
+            if (!ImageIO.write(photo, "jpeg", output)) throw new IOException("JPEG encoder unavailable");
+        } catch (IOException | RuntimeException error) {
+            deleteQuietly(path);
+            throw error;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) deleteQuietly(path);
+            }
+        });
+        return key;
+    }
+
+    public byte[] readWallPhoto(UUID key) {
+        var path = wallPhotoPath(key);
+        try {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing wall photo");
+            return Files.readAllBytes(path);
+        } catch (IOException error) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Das Wandfoto ist derzeit nicht verfügbar.");
+        }
+    }
+
+    public void deleteWallPhotoAfterCommit(UUID key) {
+        var path = wallPhotoPath(key);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { deleteQuietly(path); }
+        });
+    }
+
+    private Path wallPhotoPath(UUID key) {
+        return Paths.get(uploadDirectoryrelativ).toAbsolutePath().normalize()
+                .resolve("private-walls").resolve(key + ".jpg");
+    }
 
     public ImageEntity saveNewImagePathForArtwork(String imagePath, Artwork artwork){
         return saveNewImagePathForArtwork(imagePath, artwork, false);

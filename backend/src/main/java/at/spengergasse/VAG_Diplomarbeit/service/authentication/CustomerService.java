@@ -8,6 +8,7 @@ import at.spengergasse.VAG_Diplomarbeit.dto.authentication.CustomerDtos;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.CustomerRepository;
 import at.spengergasse.VAG_Diplomarbeit.repository.authentication.UserRepository;
 import at.spengergasse.VAG_Diplomarbeit.service.AddressService;
+import at.spengergasse.VAG_Diplomarbeit.service.CustomerWallService;
 import at.spengergasse.VAG_Diplomarbeit.service.OrderService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,9 @@ public class CustomerService {
 
     @Autowired
     private OrderService orders;
+
+    @Autowired
+    private CustomerWallService walls;
 
     public String add(Customer customer) {
         customerRepository.save(customer);
@@ -107,6 +111,7 @@ public class CustomerService {
         // Use the same customer lock as checkout to prevent a concurrent purchase during deletion.
         customerRepository.findLockedByUserId(userId).ifPresent(customer -> {
             orders.requireNoOrderHistory(customer.getId());
+            walls.deleteForLockedCustomer(customer.getId());
             customerRepository.delete(customer);
         });
     }

@@ -57,7 +57,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.PUT, "/api/public/artworks/*/rating").access(publicRatingWriter)
                         .requestMatchers("/api/public/**", "/vag-assets/**", "/error").permitAll()
                         .requestMatchers("/api/orders", "/api/orders/**").access(customerOnly)
-                        .requestMatchers("/api/customer/artwork-interactions",
+                        .requestMatchers("/api/customer/wall", "/api/customer/artwork-interactions",
                                 "/api/customer/artwork-interactions/**").access(customerOnly)
                         .requestMatchers("/api/admin/artworks/*/details").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/staff/orders/*").hasRole("ADMIN")

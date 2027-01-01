@@ -537,7 +537,7 @@ template:`
   </div>
   @if (selected.artworkId != null) {
     <vag-artwork-image-viewer [artworkId]="selected.artworkId" [title]="selected.title" [size]="selected.size"
-      [primarySource]="picture(selected)" [gallerySource]="picture(selected, true)"
+      [primarySource]="picture(selected)" [gallerySource]="picture(selected, true)" [customer]="customer"
       (imageError)="useImageFallback($event, selected)" />
   } @else {
     <div class="artist-portrait">

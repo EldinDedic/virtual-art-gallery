@@ -32,7 +32,7 @@ import {ArtworkSize, formatArtworkSize, parseArtworkSize} from './artwork-size';
     </fieldset>
   `,
   styles: `
-    fieldset { border: 0; margin: 0 0 24px; padding: 0; min-inline-size: 0; }
+    fieldset { border: 0; margin: 0 0 var(--size-field-gap, 24px); padding: 0; min-inline-size: 0; }
     legend { padding: 0; }
     .dimensions {
       display: grid;

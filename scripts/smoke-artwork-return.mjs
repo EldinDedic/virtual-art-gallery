@@ -48,6 +48,7 @@ try {
         return route.fulfill({json: {username: `fixture-${role}`, roles: [{authority: `ROLE_${role.toUpperCase()}`}]}});
       }
       if (pathname === '/api/public/artists') return route.fulfill({json: artists});
+      if (pathname === '/api/customer/wall') return route.fulfill({status: 204});
       if (pathname === `/api/public/artworks/${target.artworkId}/additional-images`) {
         return route.fulfill({json: additional.map(imageUrl => ({imageUrl}))});
       }
@@ -173,12 +174,18 @@ try {
       const originalTop = await openDetails(target);
       const position = dialog.locator('.image-position');
       const next = dialog.getByRole('button', {name: 'Nächstes Bild', exact: true});
-      await dialog.getByText('Bild 1 von 4', {exact: true}).waitFor();
+      const count = role === 'customer' ? 5 : 4;
+      await dialog.getByText(`Bild 1 von ${count}`, {exact: true}).waitFor();
+      for (const url of additional) {
+        await next.click();
+        assert.equal(await dialog.locator('.artwork-room-frame').count(), 0);
+        assert.equal(await dialog.locator('.image-viewport img').getAttribute('src'), url);
+      }
       await next.click();
       const frame = dialog.locator('.artwork-room-frame');
       await frame.waitFor();
       await frame.evaluate(image => image.decode());
-      assert.equal(await position.innerText(), 'Bild 2 von 4');
+      assert.equal(await position.innerText(), `Bild 4 von ${count}`);
       assert.equal(await frame.getAttribute('src'), await card(target).locator('.image-button img').getAttribute('src'));
       const placement = await frame.evaluate(image => {
         const room = image.closest('.room').getBoundingClientRect();
@@ -197,13 +204,13 @@ try {
       assert.ok(Math.abs(placement.centerY - 190 / 557) < .002);
       await dialog.locator('.image-viewport').press('+');
       assert.match(await dialog.locator('.room').evaluate(room => room.style.transform), /scale\(1\.25\)/);
-      for (const url of additional) {
+      if (role === 'customer') {
         await next.click();
-        assert.equal(await frame.count(), 0);
-        assert.equal(await dialog.locator('.image-viewport img').getAttribute('src'), url);
+        await dialog.getByRole('button', {name: 'Bild hochladen', exact: true}).waitFor();
+        assert.equal(await position.innerText(), 'Bild 5 von 5');
       }
       await next.click();
-      assert.equal(await position.innerText(), 'Bild 1 von 4');
+      assert.equal(await position.innerText(), `Bild 1 von ${count}`);
       assert.equal(await dialog.locator('.image-viewport img').getAttribute('src'), target.imageDtoList.imageUrl);
       await returnToCard(target, originalTop, 'artworks');
       assert.equal(await cards.count(), artistGallery ? 20 : 26);
